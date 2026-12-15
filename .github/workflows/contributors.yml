@@ -1,0 +1,53 @@
+name: Contributors
+
+on:
+  schedule:
+    - cron: '17 20 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: contributors
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Render the gallery
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/contributors?per_page=100" |
+            node scripts/contributors.mjs "$RUNNER_TEMP/gallery"
+      - name: Publish changed files on the gallery branch
+        shell: bash
+        run: |
+          branch=codex/contributors
+          remote=$(git ls-remote --heads origin "refs/heads/$branch")
+          if [[ -n "$remote" ]]; then
+            git fetch --no-tags --depth=1 origin "refs/heads/$branch"
+            git switch -c "$branch" FETCH_HEAD
+          else
+            git switch --orphan "$branch"
+          fi
+          mv "$RUNNER_TEMP/gallery/"{README.md,contributors.svg} .
+          git add -- README.md contributors.svg
+          if git diff --cached --quiet; then
+            echo "Contributors unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "docs: refresh Tailfin contributors"
+          git push origin "HEAD:refs/heads/$branch"
