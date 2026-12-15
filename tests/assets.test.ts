@@ -1,13 +1,21 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, extname } from 'node:path';
+import { BoxGeometry, Vector3, type BufferGeometry } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
+import { isMesh } from '@/aircraft/mesh';
 import { AUDIO_CREDITS, RECORDINGS } from '@/config/audio-profiles';
 import { ASSET_BASE, CAMERA_SHOTS, CAMERA_MODE_BY_SHOT } from '@/config/constants';
-import { DEFAULT_AIRCRAFT, FLEET, type AircraftDefinition } from '@/config/fleet.catalog';
+import {
+  DEFAULT_AIRCRAFT,
+  FLEET,
+  type AircraftDefinition,
+  type AircraftId,
+} from '@/config/fleet.catalog';
 import { WEATHER_OPTIONS } from '@/config/weather.presets';
 import { GLOBAL_LANDMARKS } from '@/navigation';
 import { destinationArt, FEATURED_IDS, weatherArt } from '@/navigation/flight-previews';
-import { glbMetadata } from './glb';
+import { glbMetadata, loadTestModel } from './glb';
+import { parseGlb } from './parse-glb.mjs';
 
 const root = 'public' + ASSET_BASE + '/';
 const file = (name: string) => readFileSync(root + name);
@@ -20,6 +28,34 @@ const artwork = new Set([
   ...FEATURED_IDS.map((id) => destinationArt(id) + '.webp'),
 ]);
 const recordings = new Set(Object.values(RECORDINGS));
+
+// The glTF validator checks document references, but does not decode Draco streams.
+function checkGeometry(geometry: BufferGeometry, label: string) {
+  const position = geometry.getAttribute('position');
+  if (!position?.count || position.itemSize !== 3) throw new Error(label + ': missing positions');
+  for (const index of geometry.index?.array ?? []) {
+    if (!Number.isInteger(index) || index < 0 || index >= position.count)
+      throw new Error(`${label}: index ${index} outside ${position.count} vertices`);
+  }
+  for (const [name, attr] of Object.entries(geometry.attributes)) {
+    if (attr.count !== position.count) throw new Error(`${label}: inconsistent ${name} count`);
+    for (let vertex = 0; vertex < attr.count; vertex++) {
+      for (let component = 0; component < attr.itemSize; component++) {
+        if (!Number.isFinite(attr.getComponent(vertex, component)))
+          throw new Error(`${label}: non-finite ${name} at vertex ${vertex}`);
+      }
+    }
+  }
+  const normal = geometry.getAttribute('normal');
+  if (normal) {
+    // Signed-byte quantization can shift a unit vector's squared length by ~0.014.
+    const v = new Vector3();
+    for (let i = 0; i < normal.count; i++) {
+      if (normal.itemSize !== 3 || Math.abs(v.fromBufferAttribute(normal, i).lengthSq() - 1) > 0.02)
+        throw new Error(`${label}: invalid normal at vertex ${i}`);
+    }
+  }
+}
 
 describe('Flight assets', () => {
   it('matches every managed asset on disk to the runtime catalogs in both directions', () => {
@@ -46,7 +82,7 @@ describe('Flight assets', () => {
     for (const { id, mode } of CAMERA_SHOTS) expect(CAMERA_MODE_BY_SHOT[id]).toBe(mode);
     expect(new Set(CAMERA_SHOTS.map((c) => c.id)).size).toBe(CAMERA_SHOTS.length);
   });
-  it('keeps models within a per-aircraft budget and validates every declared node', () => {
+  it('checks the per-aircraft budget and GLB container', () => {
     expect(Object.hasOwn(FLEET, DEFAULT_AIRCRAFT)).toBe(true);
     for (const [id, definition] of Object.entries(FLEET)) {
       expect(id).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
@@ -71,17 +107,53 @@ describe('Flight assets', () => {
       expect(raw.readUInt32LE(8)).toBe(raw.length);
       expect(raw.toString('ascii', 16, 20)).toBe('JSON');
       const doc = glbMetadata(raw);
-      const names = new Set(doc.nodes.map((n) => n.name));
-      expect(
-        nodes.filter((n) => !names.has(n)),
-        name,
-      ).toEqual([]);
       expect(
         raw.length <= 512_000 || doc.extensionsUsed.includes('KHR_draco_mesh_compression'),
         name,
       ).toBe(true);
       expect(doc.buffers.every((buffer) => !buffer.uri)).toBe(true);
     }
+  });
+  it.each(Object.keys(FLEET) as AircraftId[])('decodes and checks all %s meshes', async (id) => {
+    const scene = await loadTestModel(id);
+    let meshes = 0;
+    const names = new Set<string>();
+    scene.traverse((node) => {
+      names.add(node.name);
+      if (!isMesh(node)) return;
+      checkGeometry(node.geometry, id + '/' + node.name);
+      meshes++;
+    });
+    expect(meshes).toBeGreaterThan(0);
+    expect(FLEET[id].assets.requiredNodes.filter((name) => !names.has(name))).toEqual([]);
+  });
+  it('detects invalid data after decompression', () => {
+    const mesh = new BoxGeometry();
+    const validate = () => checkGeometry(mesh, 'test');
+    mesh.index!.setX(0, mesh.getAttribute('position').count);
+    expect(validate).toThrow(/index/);
+    mesh.index!.setX(0, 0);
+    mesh.getAttribute('position').setX(0, Number.NaN);
+    expect(validate).toThrow(/non-finite position/);
+    mesh.getAttribute('position').setX(0, 0);
+    mesh.getAttribute('normal').setXYZ(0, 0, 0, 0);
+    expect(validate).toThrow(/invalid normal/);
+    mesh.dispose();
+  });
+  it('rejects dangling material and texture references', async () => {
+    const invalid = (data: object) =>
+      parseGlb(Buffer.from(JSON.stringify({ asset: { version: '2.0' }, ...data })));
+    await expect(
+      invalid({
+        accessors: [
+          { count: 3, componentType: 5126, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] },
+        ],
+        meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
+      }),
+    ).rejects.toThrow(/UNRESOLVED_REFERENCE .*material/);
+    await expect(invalid({ materials: [{ normalTexture: { index: 0 } }] })).rejects.toThrow(
+      /UNRESOLVED_REFERENCE .*normalTexture/,
+    );
   });
   it('ships valid WebP textures and previews for every featured location, aircraft and weather style', () => {
     for (const name of artwork) {
