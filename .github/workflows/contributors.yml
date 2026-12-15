@@ -33,6 +33,8 @@ jobs:
       - name: Publish changed files on the gallery branch
         shell: bash
         run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           branch=codex/contributors
           remote=$(git ls-remote --heads origin "refs/heads/$branch")
           if [[ -n "$remote" ]]; then
@@ -42,12 +44,35 @@ jobs:
             git switch --orphan "$branch"
           fi
           mv "$RUNNER_TEMP/gallery/"{README.md,contributors.svg} .
-          git add -- README.md contributors.svg
+          # Keep old IDs available until the matching README change has been merged.
+          mkdir -p avatars
+          mv "$RUNNER_TEMP/gallery/avatars/"*.svg avatars/
+          git add -- README.md contributors.svg avatars/
           if git diff --cached --quiet; then
             echo "Contributors unchanged."
             exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "docs: refresh Tailfin contributors"
           git push origin "HEAD:refs/heads/$branch"
+      - name: Prepare a pull request for changed profile links
+        shell: bash
+        run: |
+          git switch --detach "$GITHUB_SHA"
+          mv "$RUNNER_TEMP/gallery/site/"{README.md,README.zh-CN.md} .
+          git add -- README.md README.zh-CN.md
+          if git diff --cached --quiet; then
+            echo "README profile links are up to date." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          diff_id=$(git diff --cached | git hash-object --stdin)
+          branch=codex/contributor-links-${diff_id:0:12}
+          remote=$(git ls-remote --heads origin "refs/heads/$branch")
+          if [[ -n "$remote" ]]; then
+            git fetch --no-tags --depth=1 origin "refs/heads/$branch"
+            git diff --cached --exit-code FETCH_HEAD -- README.md README.zh-CN.md
+          else
+            git commit -m "docs: update contributor profile links"
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch"
+          echo "[Review the updated contributor links and open a pull request]($url?quick_pull=1)" >> "$GITHUB_STEP_SUMMARY"
