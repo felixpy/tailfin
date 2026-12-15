@@ -94,8 +94,8 @@ Please follow the [code of conduct](CODE_OF_CONDUCT.md) and [report security iss
 
 Thank you to everyone who builds, tests and translates Tailfin. [GitHub contribution graph](https://github.com/felixpy/tailfin/graphs/contributors).
 
-<a href="https://github.com/felixpy/tailfin/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=felixpy/tailfin" alt="Tailfin contributors">
+<a href="https://github.com/felixpy/tailfin/blob/codex/contributors/README.md">
+  <img src="https://raw.githubusercontent.com/felixpy/tailfin/refs/heads/codex/contributors/contributors.svg" alt="Browse Tailfin contributor profiles">
 </a>
 
 ## Star History
