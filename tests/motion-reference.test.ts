@@ -24,6 +24,7 @@ function runManeuver(profile: FlightProfile) {
       autoLevel: true,
       level: false,
       rollAxis: axis,
+      pitchAxis: 0,
       rudderAxis: axis,
       throttleAxis: -axis,
     };

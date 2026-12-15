@@ -69,6 +69,7 @@ export async function restoreFrame(handle: RevisitControls, photo: FlightFrame) 
     lon: photo.lon,
     headingDeg: photo.headingDeg,
     recommendedAltM: photo.altM,
+    exactAltitude: true,
   });
   handle.setCloudCoverage(photo.cloudCoverage);
   handle.setWeather(photo.weather);

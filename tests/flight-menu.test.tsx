@@ -5,6 +5,7 @@ import { createAgent, type AgentStep } from '@ui-sdk/react/agent';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { factoryFinish } from '@/aircraft/finish';
+import { FLIGHT_KEYS, STANDARD_PAD, keycap } from '@/config/flight-controls';
 import { DEFAULT_FLIGHT_SETTINGS } from '@/config/constants';
 import type { FinishPreview, FlightRuntime } from '@/contracts';
 import { LanguageProvider } from '@/i18n/LanguageProvider';
@@ -13,6 +14,7 @@ import { flightCode } from '@/navigation/flight-code';
 import { describeFrame, type RevisitControls } from '@/navigation/flight-frame';
 import { createInitialTelemetry } from '@/simulation/flight-atmosphere';
 import { FlybyDialog } from '@/ui/atlas/FlybyDialog';
+import { FlightShortcuts } from '@/ui/menu/FlightShortcuts';
 import { LiveryStudio } from '@/ui/hangar/LiveryStudio';
 import { PhotoCollage } from '@/ui/album/PhotoCollage';
 import { deferred } from './deferred';
@@ -99,6 +101,59 @@ function flyby() {
 }
 
 describe('Flight menu controls', () => {
+  it('keeps the chosen shortcut tab as the controller connects and disconnects', async () => {
+    const user = userEvent.setup();
+    let connected = false;
+    await show(
+      <FlightShortcuts
+        retractable
+        shots={[{ id: 1 }, { id: 3 }]}
+        getGamepadConnected={() => connected}
+        dismiss={vi.fn<() => void>()}
+      />,
+    );
+    const keyboard = screen.getByRole('tab', { name: 'Keyboard & mouse', selected: true });
+    await waitFor(() => expect(document.activeElement).toBe(keyboard));
+    const panel = () => within(screen.getByRole('tabpanel'));
+    expect(panel().getByText('1 3')).toBeDefined();
+    expect(panel().getByText('Landing gear').nextElementSibling?.textContent).toBe(
+      keycap(FLIGHT_KEYS.gear),
+    );
+    connected = true;
+    fireEvent(window, new Event('gamepadconnected'));
+    expect(keyboard.getAttribute('aria-selected')).toBe('true');
+    await user.keyboard('{ArrowRight}');
+    expect(panel().getByRole('status').textContent).toBe('Connected');
+    expect(panel().getByText('Landing gear').nextElementSibling?.textContent).toBe(
+      STANDARD_PAD.gear.name,
+    );
+    connected = false;
+    fireEvent(window, new Event('gamepaddisconnected'));
+    expect(panel().getByRole('status').textContent).toBe('Not connected');
+  });
+
+  it('routes both bindings to flaps on fixed-gear aircraft', async () => {
+    const user = userEvent.setup();
+    await show(
+      <FlightShortcuts
+        retractable={false}
+        shots={[{ id: 1 }]}
+        getGamepadConnected={() => true}
+        dismiss={vi.fn<() => void>()}
+      />,
+    );
+    const panel = () => within(screen.getByRole('tabpanel'));
+    expect(panel().queryByText('Landing gear')).toBeNull();
+    expect(panel().getByText('Flaps').nextElementSibling?.textContent).toBe(
+      [STANDARD_PAD.flaps.name, STANDARD_PAD.gear.name].join(' / '),
+    );
+    await user.click(screen.getByRole('tab', { name: 'Keyboard & mouse' }));
+    expect(panel().queryByText('Landing gear')).toBeNull();
+    expect(panel().getByText('Flaps').nextElementSibling?.textContent).toBe(
+      [FLIGHT_KEYS.flaps, FLIGHT_KEYS.gear].map(keycap).join(' / '),
+    );
+  });
+
   it('keeps the edited collage and active frame when the browser changes language', async () => {
     vi.stubGlobal(
       'URL',

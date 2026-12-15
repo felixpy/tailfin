@@ -39,6 +39,8 @@ export interface MotionSpawn {
 
 export interface MotionControls {
   readonly rollAxis: number;
+  /** Positive commands nose up. Release holds attitude or levels according to autoLevel. */
+  readonly pitchAxis: number;
   readonly rudderAxis: number;
   readonly throttleAxis: number;
   readonly level: boolean;
@@ -58,6 +60,8 @@ export interface FlightModel {
   readonly pose: Readonly<MotionPose>;
   readonly telemetry: FlightTelemetry;
   readonly autopilot: boolean;
+  /** A manual turn can leave altitude guidance engaged. */
+  readonly verticalMode: 'altitude' | 'pitch';
   readonly flapsTarget: number;
   /** Null while following the regional tour. */
   readonly headingHoldRad: number | null;

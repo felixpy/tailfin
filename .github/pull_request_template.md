@@ -1,9 +1,11 @@
-## What changes?
+## What changes for the player?
 
-<!-- Link an issue or a flyby if it helps. -->
+<!-- Link an issue or reproduction if helpful. -->
 
 ## How did you check it?
 
-<!-- For motion or rendering, include comparable views and flag flashing imagery. -->
+<!-- Point to the tests or steps that cover the main risk. For visual or motion changes, include comparable views or a reproducible flight. Link relevant real-world references and credit new assets. -->
 
-## What could still go wrong?
+## What still needs review?
+
+<!-- Note known limitations, deliberate simplifications, flashing imagery or checks you could not run. -->

@@ -1,13 +1,35 @@
 import { Group, PerspectiveCamera } from 'three/webgpu';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CAMERA_SHOTS, METERS_TO_FEET } from '@/config/constants';
-import type { CreateFlightDynamicsOptions, FlightDynamicsUpdateInput } from '@/contracts';
+import type { FlightDynamicsUpdateInput } from '@/contracts';
 import { DEG_TO_RAD, KT_TO_MPS } from '@/simulation/flight-atmosphere';
 import { createFlightModel, type FlightModelFactory } from '@/simulation/flight-model';
-import { createFlightDynamics } from '@/simulation/flight-dynamics';
+import {
+  createFlightDynamics,
+  type CreateFlightDynamicsOptions,
+} from '@/simulation/flight-dynamics';
 
 const fjord = { lat: 68, lon: 13, headingDeg: 90, altM: 6100, label: ' Lofoten ' };
 const flights = new Set<ReturnType<typeof createFlightDynamics>>();
+
+function gamepad(
+  axes: readonly number[] = [0, 0, 0, 0],
+  buttons: { pressed: boolean; value: number }[] = Array.from({ length: 16 }, () => ({
+    pressed: false,
+    value: 0,
+  })),
+): Gamepad {
+  return {
+    id: 'Xbox Wireless Controller (STANDARD GAMEPAD)',
+    index: 0,
+    connected: true,
+    timestamp: 0,
+    mapping: 'standard',
+    axes: [...axes],
+    buttons,
+    vibrationActuator: null,
+  } as unknown as Gamepad;
+}
 
 function simulator(
   overrides: Partial<CreateFlightDynamicsOptions> = {},
@@ -366,5 +388,102 @@ describe('flight dynamics and presentation', () => {
     flight.dispose();
     key('Digit2');
     expect(frame.cameraMode).toBe('chase');
+  });
+  it('climbs and descends when the arrow keys are held', () => {
+    const { flight, step, key, onAutopilotChange } = simulator();
+    const start = flight.getMotion().y;
+    key('ArrowUp');
+    for (let i = 0; i < 120; i++) step();
+    const climbed = flight.getMotion().y;
+    expect(climbed).toBeGreaterThan(start + 40);
+    expect(flight.getMotion().pitchRad).toBeGreaterThan(0.4);
+    expect(onAutopilotChange).toHaveBeenCalledWith(false);
+    key('ArrowUp', false);
+    key('ArrowDown');
+    for (let i = 0; i < 240; i++) step();
+    expect(flight.getMotion().y).toBeLessThan(climbed);
+    expect(flight.getMotion().pitchRad).toBeLessThan(-0.3);
+    key('ArrowDown', false);
+  });
+  it('starts in cruise and keeps gear travel independent of flap commands', () => {
+    const { flight, frame, step, key } = simulator({ initialAircraft: 'a350-1000' });
+    expect(flight.getGearState()).toEqual({ down: false, position: 0 });
+    key('KeyG');
+    key('KeyG', false);
+    for (let i = 0; i < 20; i++) step(0.2);
+    expect(flight.getGearState()).toEqual({ down: true, position: 1 });
+    expect(frame.flaps).toBe(0);
+    expect(flight.getTelemetry().flaps).toBe(0);
+    key('KeyX');
+    expect(frame.flaps).toBe(0.5);
+    key('KeyG');
+    for (let i = 0; i < 20; i++) step(0.2);
+    expect(flight.getGearState()).toEqual({ down: false, position: 0 });
+  });
+  it('freezes gear when paused, reverses smoothly and resets with the airframe', () => {
+    const { flight, step } = simulator({ initialAircraft: 'a350-1000' });
+    flight.toggleGear();
+    for (let i = 0; i < 120; i++) step();
+    const half = flight.getGearState().position;
+    expect(half).toBeCloseTo(0.5);
+    flight.toggleGear();
+    step(0);
+    expect(flight.getGearState()).toEqual({ down: false, position: half });
+    step();
+    expect(flight.getGearState().position).toBeCloseTo(half - 1 / 240, 6);
+    flight.reset();
+    expect(flight.getGearState().position).toBe(0);
+    flight.attachAircraft(new Group(), 'sr22t');
+    flight.toggleGear();
+    expect(flight.getGearState()).toEqual({ down: true, position: 1 });
+    flight.attachAircraft(new Group(), 'a350-1000');
+    expect(flight.getGearState()).toEqual({ down: false, position: 0 });
+  });
+  it('keeps keyboard controls available when gamepads are blocked', () => {
+    vi.stubGlobal('navigator', {
+      getGamepads: () => {
+        throw new DOMException('Denied', 'SecurityError');
+      },
+    });
+    const { flight, step, key } = simulator();
+    key('ArrowLeft');
+    for (let i = 0; i < 60; i++) step();
+    expect(flight.getMotion().bankRightRad).toBeLessThan(0);
+  });
+  it('flies with the Xbox left stick and inverts pitch', () => {
+    vi.stubGlobal('navigator', { getGamepads: () => [gamepad([0, -1, 0, 0])] });
+    const { flight, step } = simulator();
+    const start = flight.getMotion().y;
+    for (let i = 0; i < 180; i++) step();
+    expect(flight.getMotion().pitchRad).toBeLessThan(-0.1);
+    expect(flight.getMotion().y).toBeLessThan(start - 1);
+  });
+  it('looks around with the Xbox right stick', () => {
+    vi.stubGlobal('navigator', { getGamepads: () => [gamepad([0, 0, 1, -1])] });
+    const { flight, step } = simulator();
+    const before = flight.getView();
+    for (let i = 0; i < 60; i++) step();
+    const after = flight.getView();
+    expect(after.yaw).not.toBeCloseTo(before.yaw, 3);
+    expect(after.pitch).not.toBeCloseTo(before.pitch, 3);
+  });
+  it('maps Xbox buttons to autopilot, flaps, gear and camera', () => {
+    const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
+    vi.stubGlobal('navigator', { getGamepads: () => [gamepad([0, 0, 0, 0], buttons)] });
+    const { flight, frame, step, onAutopilotChange } = simulator({
+      initialAircraft: 'a350-1000',
+    });
+    step();
+    for (const index of [0, 1, 2, 3]) buttons[index] = { pressed: true, value: 1 };
+    step();
+    expect(frame.flaps).toBe(0.5);
+    expect(frame.cameraMode).not.toBe('chase');
+    expect(onAutopilotChange).toHaveBeenCalledWith(false);
+    expect(onAutopilotChange).toHaveBeenCalledTimes(1);
+    const first = flight.getGearState();
+    expect(first.down).toBe(true);
+    step();
+    expect(flight.getGearState().position).toBeGreaterThan(first.position);
+    expect(onAutopilotChange).toHaveBeenCalledTimes(1);
   });
 });

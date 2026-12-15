@@ -249,26 +249,97 @@
 .tf-camera-list button svg {
   margin-left: auto;
 }
+.tf-flight-controls .tf-section-title h2 {
+  margin-right: auto;
+}
+.tf-flight-controls .tf-link {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.tf-surfaces {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+}
+.tf-surfaces .tf-field {
+  flex: 1 0 min(250px, 100%);
+}
+.tf-surfaces .tf-toggle {
+  flex: 1 0 min(196px, 100%);
+}
 .tf-shortcuts {
   width: min(720px, calc(100vw - 28px));
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.tf-shortcuts header {
+  margin-bottom: 3px;
+}
+.tf-input-tabs {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+.tf-input-tabs .tf-tab-strip {
+  gap: clamp(14px, 4vw, 32px);
+}
+.tf-input-tabs .tf-tab-strip button {
+  white-space: normal;
+  overflow-wrap: normal;
+  gap: 7px;
+  text-align: left;
+}
+.tf-input-tabs [role='tabpanel'] {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #fff3 transparent;
+}
+.tf-pad-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding-top: 14px;
+}
+.tf-pad-info [data-connected] {
+  color: var(--tf-accent);
 }
 .tf-keys {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 30px;
 }
-.tf-keys span {
+.tf-keys > div {
   display: flex;
-  min-height: 46px;
-  padding: 8px 0;
-  border-top: 1px solid #cde1f416;
+  min-height: 44px;
+  padding: 7px 0;
+  border-bottom: 1px solid #cde1f416;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  font-size: 13px;
+  hyphens: auto;
+}
+.tf-keys dt {
   color: #cfdae3;
+  font-size: 13px;
+  margin: 0;
+}
+.tf-keys dd {
+  font-size: inherit;
+  text-align: right;
+  max-width: 47%;
+  flex-shrink: 0;
 }
 .tf-keys kbd {
-  min-width: 62px;
+  min-width: 28px;
+  max-width: 100%;
+  font-size: 11px;
+  text-align: center;
 }
 .tf-weathers {
   display: grid;
@@ -657,10 +728,6 @@
     font-size: 13px;
     padding: 10px;
   }
-  .tf-keys span {
-    font-size: 12px;
-    gap: 7px;
-  }
   .tf-album-header > span,
   .tf-album-header kbd {
     display: none;
@@ -691,6 +758,12 @@
   }
 }
 @media (max-width: 550px) {
+  .tf-input-tabs .tf-tab-strip button {
+    font-size: 13px;
+  }
+  .tf-input-tabs .tf-tab-strip svg {
+    display: none;
+  }
   .tf-keys {
     grid-template-columns: 1fr;
   }

@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { CDP_PORT, launchChrome, connectCDP, sleep } from './record-showcase/browser-recorder.mjs';
 import { lockFlight, captureFlightFrame } from './record-showcase/flight-capture.mjs';
+import { checkFlightTransitions } from './playtest-flight.mjs';
 
 const origin = new URL(process.env.PREVIEW_BASE_URL || 'http://127.0.0.1:4173/');
 if (!['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname))
@@ -101,6 +102,14 @@ try {
     stats.p95FrameTimeMs,
   );
   assert.match(stats.backend, /WebGPU/);
+  const adapter = await run(`(async () => {
+    const gpu = await navigator.gpu?.requestAdapter();
+    if (!gpu) return null;
+    const { vendor, architecture, isFallbackAdapter } = gpu.info;
+    return { vendor, architecture, isFallbackAdapter };
+  })()`);
+  console.log('WebGPU adapter', adapter);
+  assert.ok(adapter && !adapter.isFallbackAdapter, 'A hardware WebGPU adapter is required');
   await snap('wide');
   await press('KeyH', 'h', 72);
   assert.ok(await run("!!document.querySelector('.tf-hud')"));
@@ -185,6 +194,17 @@ try {
   await run(`document.querySelector('${shortcuts}').focus()`);
   await click(shortcuts);
   await wait("!!document.querySelector('.tf-shortcuts[data-open]')");
+  await snap('keyboard-ru');
+  await size(320, 640);
+  await press('ArrowRight', 'ArrowRight', 39);
+  await wait("!!document.querySelector('.tf-shortcuts output')?.offsetWidth");
+  assert.ok(
+    await run(`[...document.querySelectorAll('.tf-shortcuts .tf-keys')].every(
+    list => list.scrollWidth <= list.clientWidth + 1)`),
+    'Shortcut labels overflow on mobile',
+  );
+  await snap('gamepad-ru');
+  await size(1440, 700);
   await esc();
   await wait(`document.activeElement.matches('${shortcuts}')`);
   const toggle = "document.querySelector('.tf-toggle [role=switch]')";
@@ -265,6 +285,22 @@ try {
   await esc();
   await wait("!document.querySelector('dialog[open]')");
   await run("s.call('setAircraft','a350-1000')");
+  await esc();
+  await wait("!!document.querySelector('.tf-dialog[open]')");
+  await tab('flight');
+  const gearSwitch = '.tf-surfaces [role=switch]';
+  await wait(`!!document.querySelector('${gearSwitch}')`);
+  await snap('widebody-controls');
+  for (const down of [true, false]) {
+    await click(gearSwitch);
+    assert.equal(await run("s.call('getGearState').down"), down);
+    assert.equal(
+      await run(`document.querySelector('${gearSwitch}').getAttribute('aria-checked')`),
+      String(down),
+    );
+  }
+  await esc();
+  await wait("!document.querySelector('dialog[open]')");
   await run("s.call('setQuality','ultra')");
   await run("s.call('setShot',2)");
   await sleep(1400);
@@ -286,6 +322,7 @@ try {
   await run("s.call('endCaptureTake');s.setManualLoop(false)");
   const metrics = await run("s.call('getMetrics')");
   assert.equal(metrics.aircraft, 'a350-1000');
+  const transitions = await checkFlightTransitions(cdp, snap);
   await cdp.send('Page.navigate', {
     url: new URL('?flight=tf:version=1;landmark=yellowstone-spring', origin).href,
   });
@@ -403,7 +440,11 @@ try {
   );
   writeFileSync(
     resolve(out, 'report.json'),
-    JSON.stringify({ readyMs, stats, checks, errors, proof, sharedProof, metrics }, null, 2),
+    JSON.stringify(
+      { readyMs, stats, adapter, checks, errors, proof, sharedProof, metrics, transitions },
+      null,
+      2,
+    ),
   );
   assert.deepEqual(errors, []);
   console.log('All WebGPU checks passed', out);

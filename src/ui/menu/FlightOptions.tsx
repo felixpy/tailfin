@@ -1,3 +1,4 @@
+import { APP_KEYS, keycap } from '@/config/flight-controls';
 import { messages } from '@/i18n/messages/en';
 import { useUi } from '@/i18n/LanguageProvider';
 import { useFlightContext } from '@engine/core/FlightContext';
@@ -5,7 +6,7 @@ import { useViewportControls } from '@engine/core/viewport-controls';
 import { Button } from '@ui-sdk/react/button';
 import { Radio, RadioGroup } from '@ui-sdk/react/radio';
 import { useState } from 'react';
-import { MenuDialog } from '../MenuDialog';
+import { FlightShortcuts } from './FlightShortcuts';
 import { ArrowUpRight, Check, Keyboard, RotateCcw } from 'lucide-react';
 import { cameraLabel } from '@/config/camera-profiles';
 import { FLEET, supportsCamera } from '@/config/fleet.catalog';
@@ -29,27 +30,9 @@ export interface OptionProps {
   params: FlightSettings;
   telemetry: FlightTelemetry;
 }
-const shortcuts = [
-  ['A D', 'keys.bank'],
-  ['L', 'keys.level'],
-  ['Q E', 'keys.rudder'],
-  ['W S', 'keys.throttle'],
-  ['P', 'flight.auto'],
-  ['G', 'flight.flaps'],
-  ['1 – 7', 'keys.views'],
-  ['M', 'sky.weather'],
-  ['T', 'sky.time'],
-  ['B', 'keys.radio'],
-  ['H', 'keys.hud'],
-  ['K', 'menu.photograph'],
-  ['⇧ K', 'hud.shutter'],
-  ['Space', 'keys.pause'],
-  ['F', 'keys.fullscreen'],
-  ['Esc', 'menu.title'],
-] as const;
-
 export function FlightOptions({ params: p, telemetry: f, handle: h }: OptionProps) {
   const { t, format } = useUi();
+  const gear = FLEET[p.aircraft].retractableGear ? h.getGearState() : null;
   const [showKeys, setShowKeys] = useState(false);
   const shots = CAMERA_SHOTS.filter(({ mode }) => supportsCamera(p.aircraft, mode));
   const speeds = [0.25, 0.5, 1, 1.5, 2].map((id) => ({ id, label: format.number(id) + '×' }));
@@ -67,22 +50,36 @@ export function FlightOptions({ params: p, telemetry: f, handle: h }: OptionProp
   const altitude = h.getAltitudeState();
   return (
     <div className="tf-split">
-      <section className="tf-panel">
+      <section className="tf-panel tf-flight-controls">
         <SectionTitle
           title={t('flight.controls')}
           side={
-            <Button
-              className="tf-link"
-              onClick={() => {
-                h.reset();
-                viewportControls.setTimeScale(1);
-              }}
-            >
-              <RotateCcw size={15} />
-              {t('flight.reset')}
-            </Button>
+            <>
+              <Button className="tf-link" aria-haspopup="dialog" onClick={() => setShowKeys(true)}>
+                <Keyboard size={17} />
+                {t('keys.title')}
+              </Button>
+              <Button
+                className="tf-link"
+                onClick={() => {
+                  h.reset();
+                  viewportControls.setTimeScale(1);
+                }}
+              >
+                <RotateCcw size={15} />
+                {t('flight.reset')}
+              </Button>
+            </>
           }
         />
+        {showKeys && (
+          <FlightShortcuts
+            retractable={gear !== null}
+            shots={shots}
+            getGamepadConnected={h.getGamepadConnected}
+            dismiss={() => setShowKeys(false)}
+          />
+        )}
         <dl className="tf-instruments">
           <div>
             <dt>{t('flight.speed')}</dt>
@@ -142,14 +139,30 @@ export function FlightOptions({ params: p, telemetry: f, handle: h }: OptionProp
             {t('flight.clearance', { height: format.number(altitude.effectiveTargetAltM) + ' m' })}
           </p>
         )}
-        <div className="tf-field">
-          <span>{t('flight.flaps')}</span>
-          <Options
-            label={t('flight.flaps')}
-            options={flaps}
-            value={p.flaps}
-            onChange={h.setFlaps}
-          />
+        <div className="tf-surfaces">
+          <div className="tf-field">
+            <span>{t('flight.flaps')}</span>
+            <Options
+              label={t('flight.flaps')}
+              options={flaps}
+              value={p.flaps}
+              onChange={h.setFlaps}
+            />
+          </div>
+          {gear && (
+            <Toggle
+              label={t('keys.gear')}
+              checked={gear.down}
+              detail={
+                <span aria-live="polite">
+                  {gear.down
+                    ? t(gear.position === 1 ? 'flight.gearDown' : 'flight.gearLowering')
+                    : t(gear.position === 0 ? 'flight.gearUp' : 'flight.gearRaising')}
+                </span>
+              }
+              onChange={h.toggleGear}
+            />
+          )}
         </div>
         <div className="tf-field">
           <span>{t('flight.rate')}</span>
@@ -162,15 +175,7 @@ export function FlightOptions({ params: p, telemetry: f, handle: h }: OptionProp
         </div>
       </section>
       <section className="tf-panel">
-        <SectionTitle
-          title={t('flight.camera')}
-          side={
-            <Button className="tf-link" aria-haspopup="dialog" onClick={() => setShowKeys(true)}>
-              <Keyboard size={17} />
-              {t('keys.title')}
-            </Button>
-          }
-        />
+        <SectionTitle title={t('flight.camera')} />
         <RadioGroup
           className="tf-camera-list"
           aria-label={t('flight.camera')}
@@ -205,34 +210,6 @@ export function FlightOptions({ params: p, telemetry: f, handle: h }: OptionProp
             onChange={chrome.setHudVisible}
           />
         )}
-        {showKeys && (
-          <MenuDialog
-            name="tf-shortcuts"
-            title={t('keys.title')}
-            dismiss={() => setShowKeys(false)}
-          >
-            <div className="tf-keys">
-              <span>
-                <kbd>{t('keys.drag')}</kbd>
-                {t('keys.look')}
-              </span>
-              <span>
-                <kbd>{t('keys.scroll')}</kbd>
-                {t('keys.zoom')}
-              </span>
-              {shortcuts.map(([key, name]) => (
-                <span key={key}>
-                  <kbd>
-                    {name === 'keys.views' && shots.length !== CAMERA_SHOTS.length
-                      ? shots.map(({ id }) => id).join(' ')
-                      : key}
-                  </kbd>
-                  {t(name)}
-                </span>
-              ))}
-            </div>
-          </MenuDialog>
-        )}
       </section>
     </div>
   );
@@ -246,7 +223,7 @@ export function Conditions({ handle: h, params: p }: OptionProps) {
   return (
     <div className="tf-split">
       <section className="tf-panel">
-        <SectionTitle title={t('sky.weather')} side={<kbd>M</kbd>} />
+        <SectionTitle title={t('sky.weather')} side={<kbd>{keycap(APP_KEYS.weather)}</kbd>} />
         <RadioGroup
           className="tf-weathers"
           aria-label={t('sky.weather')}
@@ -278,7 +255,7 @@ export function Conditions({ handle: h, params: p }: OptionProps) {
         />
       </section>
       <section className="tf-panel">
-        <SectionTitle title={t('sky.time')} side={<kbd>T</kbd>} />
+        <SectionTitle title={t('sky.time')} side={<kbd>{keycap(APP_KEYS.time)}</kbd>} />
         <div className="tf-times">
           <Options
             label={t('sky.time')}

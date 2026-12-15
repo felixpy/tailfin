@@ -3,6 +3,7 @@ import { deckCoating, instrumentCarrier } from '@/avionics/deck-panels';
 import { createAirbusDisplays } from '@/avionics/widebody-displays';
 import type { FlightTelemetry } from '@/contracts';
 import type { Airframe, AssemblyContext } from '../../runtime';
+import { createAirbusLandingGear } from './gear';
 import { airlinerRig } from './paint';
 
 export async function assemble({
@@ -63,6 +64,7 @@ export async function assemble({
   const beacon = requireMaterial('Beacon');
   const skin = requireMaterial('Skin');
   const wing = requireMaterial('Wing');
+  body.add(createAirbusLandingGear(bag));
 
   const bounce = bag.track(new THREE.PointLight(0xabcff7, 0.4, 2.3));
   bounce.position.set(-0.47, 1.13, -31.42);

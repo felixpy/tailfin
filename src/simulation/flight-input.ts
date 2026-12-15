@@ -1,44 +1,80 @@
+import { acceptsShortcut, isEditingOrInDialog } from '@/platform/keyboard';
 import { CAMERA_MODE_BY_SHOT } from '@/config/constants';
+import { FLIGHT_KEYS as keys } from '@/config/flight-controls';
 import type { CameraMode } from '@/contracts';
+import { clamp } from './flight-atmosphere';
+import { type GamepadFlightAxes, type GamepadState, readGamepadState } from './gamepad-input';
 import type { MotionControls } from './flight-model';
 
-export function readManualFlightAxes(keysDown: ReadonlySet<string>): MotionControls {
-  const bankLeft = keysDown.has('KeyA') || keysDown.has('ArrowLeft');
-  const bankRight = keysDown.has('KeyD') || keysDown.has('ArrowRight');
-  const speedUp =
-    keysDown.has('KeyW') ||
-    keysDown.has('ArrowUp') ||
-    keysDown.has('ShiftLeft') ||
-    keysDown.has('ShiftRight');
-  const speedDown =
-    keysDown.has('KeyS') ||
-    keysDown.has('ArrowDown') ||
-    keysDown.has('ControlLeft') ||
-    keysDown.has('ControlRight');
+const NO_GAMEPAD_STATE: GamepadState = {
+  index: -1,
+  rollAxis: 0,
+  pitchAxis: 0,
+  rudderAxis: 0,
+  throttleAxis: 0,
+  lookX: 0,
+  lookY: 0,
+  autopilot: false,
+  flaps: false,
+  gear: false,
+  views: false,
+};
+
+const continuous = new Set<string>([
+  ...keys.left,
+  ...keys.right,
+  ...keys.up,
+  ...keys.down,
+  keys.yawLeft,
+  keys.yawRight,
+  keys.increase,
+  keys.decrease,
+  keys.level,
+]);
+
+function held(down: ReadonlySet<string>, codes: readonly string[]) {
+  for (const code of codes) if (down.has(code)) return 1;
+  return 0;
+}
+
+export function readManualFlightAxes(
+  keysDown: ReadonlySet<string>,
+  gamepad?: GamepadFlightAxes | null,
+): MotionControls {
   return {
-    level: keysDown.has('KeyL'),
-    rollAxis: (bankRight ? 1 : 0) - (bankLeft ? 1 : 0),
-    throttleAxis: (speedUp ? 1 : 0) - (speedDown ? 1 : 0),
-    rudderAxis: (keysDown.has('KeyE') ? 1 : 0) - (keysDown.has('KeyQ') ? 1 : 0),
+    level: keysDown.has(keys.level),
+    rollAxis: clamp(
+      held(keysDown, keys.right) - held(keysDown, keys.left) + (gamepad?.rollAxis ?? 0),
+      -1,
+      1,
+    ),
+    pitchAxis: clamp(
+      held(keysDown, keys.up) - held(keysDown, keys.down) + (gamepad?.pitchAxis ?? 0),
+      -1,
+      1,
+    ),
+    throttleAxis: clamp(
+      Number(keysDown.has(keys.increase)) -
+        Number(keysDown.has(keys.decrease)) +
+        (gamepad?.throttleAxis ?? 0),
+      -1,
+      1,
+    ),
+    rudderAxis: clamp(
+      Number(keysDown.has(keys.yawRight)) -
+        Number(keysDown.has(keys.yawLeft)) +
+        (gamepad?.rudderAxis ?? 0),
+      -1,
+      1,
+    ),
   };
 }
 
 export interface FlightInputBindings {
   sampleKeys(dt: number): ReadonlySet<string>;
+  sampleGamepad(): GamepadState;
   clear(): void;
   dispose(): void;
-}
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return (
-    tag === 'INPUT' ||
-    tag === 'TEXTAREA' ||
-    tag === 'SELECT' ||
-    target.isContentEditable ||
-    target.closest('dialog[open], [contenteditable=""], [contenteditable="true"]') !== null
-  );
 }
 
 export function bindFlightInputListeners(params: {
@@ -50,6 +86,9 @@ export function bindFlightInputListeners(params: {
   onSelectCameraMode: (mode: CameraMode) => void;
   onToggleAutopilot: () => void;
   onCycleFlaps: () => void;
+  onToggleGear?: () => void;
+  hasRetractableGear?: () => boolean;
+  onCycleCameraMode?: () => void;
   onPointerDrag: (dx: number, dy: number) => void;
   onWheelZoom: (deltaY: number) => void;
 }): FlightInputBindings {
@@ -61,22 +100,26 @@ export function bindFlightInputListeners(params: {
     onSelectCameraMode,
     onToggleAutopilot,
     onCycleFlaps,
+    onToggleGear,
+    onCycleCameraMode,
     onPointerDrag,
     onWheelZoom,
   } = params;
 
   const acceptsInput = () => {
     if (!isDisposed() && (params.isControlled?.() ?? true)) return true;
-    onWindowBlur();
+    clear();
     return false;
   };
   const keysDown = new Set<string>();
   const pending = new Set<string>();
+  let previous: GamepadState | null = null;
+  let blurred = false;
 
   // A press and release can both arrive between two rendered frames.
   const sampleKeys = (dt: number): ReadonlySet<string> => {
     if (!acceptsInput()) return keysDown;
-    if (dt <= 0 && isPaused()) {
+    if (isPaused()) {
       keysDown.clear();
       pending.clear();
     }
@@ -85,62 +128,54 @@ export function bindFlightInputListeners(params: {
     pending.clear();
     return sampled;
   };
+
+  const gearOrFlaps = () => {
+    if (onToggleGear && params.hasRetractableGear?.()) onToggleGear();
+    else onCycleFlaps();
+  };
+
+  const sampleGamepad = (): GamepadState => {
+    if (!acceptsInput()) return NO_GAMEPAD_STATE;
+    const state = readGamepadState();
+    const last = previous;
+    previous = state;
+    if (
+      !state ||
+      blurred ||
+      isPaused() ||
+      isEditingOrInDialog(globalThis.document?.activeElement ?? null)
+    )
+      return NO_GAMEPAD_STATE;
+    // A button may have woken or connected the controller.
+    if (!last || state.index !== last.index) return state;
+    if (state.autopilot && !last.autopilot) onToggleAutopilot();
+    if (state.flaps && !last.flaps) onCycleFlaps();
+    if (state.gear && !last.gear) gearOrFlaps();
+    if (state.views && !last.views) onCycleCameraMode?.();
+    return state;
+  };
   let activePointerId: number | null = null;
   let lastPointerX = 0;
   let lastPointerY = 0;
 
   const onKeyDown = (event: KeyboardEvent): void => {
-    if (!acceptsInput() || isTypingTarget(event.target)) return;
-    if (
-      event.isComposing ||
-      event.defaultPrevented ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.altKey
-    )
-      return;
-
+    if (!acceptsInput() || !acceptsShortcut(event)) return;
     const code = event.code;
 
-    if (
-      code === 'ArrowUp' ||
-      code === 'ArrowDown' ||
-      code === 'ArrowLeft' ||
-      code === 'ArrowRight'
-    ) {
-      event.preventDefault();
-    }
-
+    if (continuous.has(code) && code.startsWith('Arrow')) event.preventDefault();
     if (event.repeat) return;
-    if (
-      code === 'KeyA' ||
-      code === 'KeyD' ||
-      code === 'ArrowLeft' ||
-      code === 'ArrowRight' ||
-      code === 'KeyQ' ||
-      code === 'KeyE' ||
-      code === 'KeyL'
-    ) {
-      if (isPaused()) return;
-      pending.add(code);
-    }
-    keysDown.add(code);
-
     if (code.startsWith('Digit')) {
-      const digit = Number(code.slice(5));
-      const mode = CAMERA_MODE_BY_SHOT[digit];
+      const mode = CAMERA_MODE_BY_SHOT[Number(code.slice(5))];
       if (mode) onSelectCameraMode(mode);
       return;
     }
-
-    if (code === 'KeyP') {
-      onToggleAutopilot();
-      return;
-    }
-
-    if (code === 'KeyG') {
-      onCycleFlaps();
-    }
+    if (isPaused()) return;
+    if (continuous.has(code)) {
+      pending.add(code);
+      keysDown.add(code);
+    } else if (code === keys.autopilot) onToggleAutopilot();
+    else if (code === keys.gear) gearOrFlaps();
+    else if (code === keys.flaps) onCycleFlaps();
   };
 
   const onKeyUp = (event: KeyboardEvent): void => {
@@ -158,9 +193,10 @@ export function bindFlightInputListeners(params: {
     }
   };
 
-  const onWindowBlur = (): void => {
+  const clear = (): void => {
     keysDown.clear();
     pending.clear();
+    previous = null;
     endDrag();
   };
 
@@ -195,9 +231,17 @@ export function bindFlightInputListeners(params: {
     onWheelZoom(event.deltaY);
   };
 
-  const onFocus = (event: FocusEvent) => {
-    if (isTypingTarget(event.target)) onWindowBlur();
+  const onWindowBlur = () => {
+    blurred = true;
+    clear();
   };
+  const onWindowFocus = () => {
+    blurred = false;
+  };
+  const onFocus = (event: FocusEvent) => {
+    if (isEditingOrInDialog(event.target)) clear();
+  };
+  window.addEventListener('focus', onWindowFocus);
   window.addEventListener('focusin', onFocus);
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
@@ -211,9 +255,11 @@ export function bindFlightInputListeners(params: {
 
   return {
     sampleKeys,
-    clear: onWindowBlur,
+    sampleGamepad,
+    clear,
     dispose: () => {
-      onWindowBlur();
+      clear();
+      window.removeEventListener('focus', onWindowFocus);
       window.removeEventListener('focusin', onFocus);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

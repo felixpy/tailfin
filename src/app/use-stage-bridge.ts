@@ -1,3 +1,5 @@
+import { acceptsShortcut } from '@/platform/keyboard';
+import { APP_KEYS } from '@/config/flight-controls';
 import type { TelemetryStore, TelemetrySnapshot } from '@engine/core/telemetry';
 import type { ViewportControlStore } from '@engine/core/viewport-controls';
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useState } from 'react';
@@ -50,36 +52,30 @@ export function useStageBridge({
       setIsFullscreen(Boolean(document.fullscreenElement));
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat || event.defaultPrevented || event.isComposing) return;
-      if (event.target instanceof Element && event.target.closest('dialog[open]')) return;
-      if (event.key === 'Escape' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      if (event.repeat || !acceptsShortcut(event)) return;
+      if (event.key === 'Escape') {
         event.preventDefault();
         setControlsOpen(true);
         return;
       }
-      const target = event.target as HTMLElement | null;
+      const target = event.target;
       if (
-        target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+        event.code === APP_KEYS.pause &&
+        !(target instanceof Element && target.closest('button, a'))
       ) {
-        return;
-      }
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-
-      if (event.code === 'Space' && !(target instanceof Element && target.closest('button, a'))) {
         event.preventDefault();
         viewportControls.togglePaused();
         return;
       }
 
       const key = event.code;
-      if (key === 'KeyH') {
+      if (key === APP_KEYS.hud) {
         setHudVisible((prev) => !prev);
-      } else if (key === 'KeyC') {
+      } else if (key === APP_KEYS.menu) {
         setControlsOpen((prev) => !prev);
-      } else if (key === 'KeyR') {
+      } else if (key === APP_KEYS.reset) {
         viewportControls.triggerSceneReset();
-      } else if (key === 'KeyF') {
+      } else if (key === APP_KEYS.fullscreen) {
         toggleFullscreen();
       }
     };

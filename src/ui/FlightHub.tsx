@@ -1,3 +1,4 @@
+import { APP_KEYS, keycap } from '@/config/flight-controls';
 import { aircraftName } from '@/config/fleet.catalog';
 import { useUi } from '@/i18n/LanguageProvider';
 import { FlightToast, type FlightNotice } from './FlightToast';
@@ -162,7 +163,7 @@ export function FlightHub(props: HubProps) {
         e.altKey ||
         e.metaKey ||
         e.repeat ||
-        e.code !== 'KeyK'
+        e.code !== APP_KEYS.photograph
       )
         return;
       if (
@@ -190,12 +191,21 @@ export function FlightHub(props: HubProps) {
         <>
           <nav className="tf-hotspot" aria-label={t('hud.shortcuts')}>
             <div className="tf-quick">
-              <Button title={t('album.take') + ' (K)'} aria-label={t('album.take')} onClick={snap}>
+              <Button
+                title={t('album.take') + ' (' + keycap(APP_KEYS.photograph) + ')'}
+                aria-label={t('album.take')}
+                onClick={snap}
+              >
                 <Camera size={18} />
               </Button>
               {flashEnabled && (
                 <Button
-                  title={t(armed ? 'hud.cancelFlash' : 'hud.nextFlash') + ' (Shift + K)'}
+                  title={
+                    t(armed ? 'hud.cancelFlash' : 'hud.nextFlash') +
+                    ' (⇧ ' +
+                    keycap(APP_KEYS.photograph) +
+                    ')'
+                  }
                   aria-label={t('hud.shutter')}
                   aria-pressed={armed}
                   onClick={toggleFlash}
@@ -211,7 +221,7 @@ export function FlightHub(props: HubProps) {
                 <Images size={18} />
               </Button>
               <Button
-                title={t('flight.hud') + ' (H)'}
+                title={t('flight.hud') + ' (' + keycap(APP_KEYS.hud) + ')'}
                 aria-label={t('hud.toggle')}
                 aria-pressed={chrome.hudVisible}
                 onClick={() => chrome.setHudVisible((v) => !v)}
@@ -219,7 +229,7 @@ export function FlightHub(props: HubProps) {
                 {chrome.hudVisible ? <EyeOff size={18} /> : <Eye size={18} />}
               </Button>
               <Button
-                title={t('keys.fullscreen') + ' (F)'}
+                title={t('keys.fullscreen') + ' (' + keycap(APP_KEYS.fullscreen) + ')'}
                 aria-label={t('hud.fullscreen')}
                 onClick={chrome.toggleFullscreen}
               >

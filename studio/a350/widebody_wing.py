@@ -2,6 +2,7 @@
 
 from math import cos, pi, sin, sqrt
 
+from widebody_bays import cut_wells
 from widebody_mesh import TAU, Part, interp, subdivide
 
 # Semi-span, leading-edge station, chord, quarter chord height, section thickness, nose-up incidence
@@ -138,8 +139,8 @@ def wings(root):
     for side, label in ((1, "R"), (-1, "L")):
         for i, (lo, hi, t) in enumerate(
             (
-                (1.61, 4.33, 1),
-                (4.343, 11.82, 0.705),
+                (1.61, 6.34, 1),
+                (6.353, 11.82, 0.705),
                 (11.84, 18.51, 0.716),
                 (18.53, 22.4, 0.727),
                 (22.418, 27.65, 0.743),
@@ -176,4 +177,5 @@ def wings(root):
     fin = Part("JetYaw", skin(1.71, 0.683, 1, FIN))
     make_part(fin, 1.71, 12.041, 1, FIN, 0.684, 1, "Fin")
     fin.build(root)["hinge"] = [0, 1, 0.478]
+    cut_wells(base)
     base.build(root)

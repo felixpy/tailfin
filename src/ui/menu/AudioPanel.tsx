@@ -1,3 +1,4 @@
+import { APP_KEYS, keycap } from '@/config/flight-controls';
 import { useUi } from '@/i18n/LanguageProvider';
 import { withBaseUrl } from '@engine/core/asset-url';
 import { AUDIO_CREDITS } from '@/config/audio-profiles';
@@ -111,7 +112,7 @@ export function AudioPanel({ params, handle, radio }: OptionProps & { radio: Rad
         </a>
       </section>
       <section className="tf-panel">
-        <SectionTitle title={t('radio.stations')} side={<kbd>B</kbd>} />
+        <SectionTitle title={t('radio.stations')} side={<kbd>{keycap(APP_KEYS.radio)}</kbd>} />
         <div className="tf-stations">
           {(['local', 'live'] as const).map((source) => (
             <section key={source}>

@@ -1,3 +1,4 @@
+import { APP_KEYS, keycap } from '@/config/flight-controls';
 import { FLEET } from '@/config/fleet.catalog';
 import { useUi } from '@/i18n/LanguageProvider';
 import { FlybyDialog } from '../atlas/FlybyDialog';
@@ -160,7 +161,7 @@ export function FlightMenu({
           event.repeat
         )
           return;
-        if (event.code === 'KeyK' && !event.shiftKey) {
+        if (event.code === APP_KEYS.photograph && !event.shiftKey) {
           event.preventDefault();
           void snap();
         }
@@ -253,7 +254,7 @@ export function FlightMenu({
             {page !== 'album' && (
               <Button onClick={snap}>
                 <Camera size={16} />
-                {t('menu.photograph')} <kbd>K</kbd>
+                {t('menu.photograph')} <kbd>{keycap(APP_KEYS.photograph)}</kbd>
               </Button>
             )}
           </div>

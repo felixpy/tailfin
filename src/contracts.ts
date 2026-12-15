@@ -117,6 +117,7 @@ export interface FlightView {
 }
 
 export interface TeleportLocationInput {
+  readonly exactAltitude?: boolean;
   readonly target?: SurveyTarget;
   readonly view?: FlightView;
   readonly frameDestination?: boolean;
@@ -369,25 +370,6 @@ export interface FlightDynamicsUpdateInput {
   region: RegionPreset;
 }
 
-export interface CreateFlightDynamicsOptions {
-  initialAircraft?: AircraftId;
-  isControlled?: () => boolean;
-  domElement: HTMLElement;
-  isPaused: () => boolean;
-  /** Real-DEM terrain height sampler in meters (y = 0 m sea level). */
-  sampleElevation: (x: number, z: number) => number;
-  /** Optional fast regional DEM peak lookup for MSA terrain clearance protection. */
-  getMaxElevationNear?: (x: number, z: number, radiusM?: number) => number;
-  initialRegion?: RegionPreset;
-  initialCameraMode?: CameraMode;
-  initialAutopilot?: boolean;
-  initialTargetAltM?: number;
-  onCameraModeChange?: (mode: CameraMode) => void;
-  onAutopilotChange?: (enabled: boolean) => void;
-  onFlapsChange?: (flaps: number) => void;
-  onRegionChange?: (region: RegionPreset) => void;
-}
-
 export interface FlightDynamicsHandle {
   readonly aircraftPosition: THREE.Vector3;
   readonly aircraftVelocity: THREE.Vector3;
@@ -450,7 +432,16 @@ export interface FlightMetrics {
   readonly tileStats: TerrainTileStats;
 }
 
+export interface GearState {
+  readonly down: boolean;
+  /** Extension, from retracted (0) to fully deployed (1). */
+  readonly position: number;
+}
+
 export interface FlightCommands {
+  getGearState(): GearState;
+  toggleGear(): void;
+  getGamepadConnected(): boolean;
   setTurnResponse(response: TurnResponse): void;
   setAutoLevel(enabled: boolean): void;
   setShot(shotId: number): void;

@@ -11,6 +11,7 @@ export interface AircraftDefinition {
   readonly tag: string;
   readonly family: 'piston' | 'widebody' | null;
   readonly span: number;
+  readonly retractableGear: boolean;
   readonly liveries: readonly [LiveryId, ...LiveryId[]];
   readonly art: string;
   readonly motion: FlightProfile;
@@ -43,6 +44,7 @@ export const FLEET = {
     tag: 'N227SR',
     family: 'piston',
     span: 11.67,
+    retractableGear: false,
     liveries: ['cobalt', 'glacier', 'meridian'],
     art: SR22T,
     motion: LIGHT_CRUISE,
@@ -69,6 +71,7 @@ export const FLEET = {
     tag: 'N350FX',
     family: 'widebody',
     span: 64.75,
+    retractableGear: true,
     liveries: ['midnight', 'glacier', 'meridian'],
     art: A350,
     motion: HEAVY_CRUISE,
@@ -95,6 +98,15 @@ export const FLEET = {
         'JetPitchL',
         'JetPitchR',
         'JetYaw',
+        'WheelWells',
+        'DoorNoseL',
+        'DoorNoseR',
+        'DoorNoseLegL',
+        'DoorNoseLegR',
+        'DoorMainL',
+        'DoorMainR',
+        'DoorMainLegL',
+        'DoorMainLegR',
       ],
     },
   },

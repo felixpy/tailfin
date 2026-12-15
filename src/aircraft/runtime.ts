@@ -56,4 +56,6 @@ export interface AircraftRigUpdateInput {
   aileronDeflection: number;
   elevatorDeflection: number;
   rudderDeflection: number;
+  /** 0 = retracted, 1 = extended. Fixed-gear airframes ignore this. */
+  gearActual: number;
 }

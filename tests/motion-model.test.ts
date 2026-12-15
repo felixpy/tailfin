@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LIGHT_CRUISE, HEAVY_CRUISE, type FixedWingProfile } from '@/config/flight-profiles';
-import { KT_TO_MPS } from '@/simulation/flight-atmosphere';
-import { createFlightModel, type MotionStep } from '@/simulation/flight-model';
+import { KT_TO_MPS, HARD_TERRAIN_FLOOR_M, MANUAL_CEILING_M } from '@/simulation/flight-atmosphere';
+import { createFlightModel, type FlightModel, type MotionStep } from '@/simulation/flight-model';
 
 const environment = { sampleElevation: () => 0 };
 const spawn = { label: 'Example', headingDeg: 126, altM: 5432, exactAltitude: true };
@@ -13,10 +13,18 @@ const neutral: MotionStep = {
   turnResponse: 'standard',
   autoLevel: true,
   rollAxis: 0,
+  pitchAxis: 0,
   rudderAxis: 0,
   throttleAxis: 0,
   level: false,
 };
+
+function advance(model: FlightModel, frames: number, input: Partial<MotionStep> = {}, offset = 0) {
+  const step = { ...neutral, ...input };
+  for (let i = 1; i <= frames; i++) {
+    model.step({ ...step, elapsed: (i + offset) * step.dt });
+  }
+}
 
 const testProfile: FixedWingProfile = {
   ...LIGHT_CRUISE,
@@ -27,6 +35,7 @@ const testProfile: FixedWingProfile = {
   speedResponse: 2,
   turbulence: 0,
   pitch: { curve: 'path', trimRad: 0.05 },
+  longitudinal: { ...HEAVY_CRUISE.longitudinal, noseUp: 13, noseDown: 10 },
   lateral: { ...HEAVY_CRUISE.lateral, bank: 13 },
   rpm: {
     initial: 900,
@@ -121,11 +130,180 @@ describe('numerical flight model', () => {
     const pose = { ...model.pose };
     const index = model.telemetry.tourWaypointIndex;
     for (const dt of [0, -1, 0]) {
-      model.step({ ...neutral, dt, rollAxis: 1, throttleAxis: 1, rudderAxis: 1, level: true });
+      model.step({
+        ...neutral,
+        dt,
+        rollAxis: 1,
+        pitchAxis: 1,
+        throttleAxis: 1,
+        rudderAxis: 1,
+        level: true,
+      });
       expect(model.autopilot).toBe(true);
       expect(model.pose).toEqual(pose);
       expect(model.telemetry.tourWaypointIndex).toBe(index);
     }
+  });
+
+  it.each([LIGHT_CRUISE, HEAVY_CRUISE])(
+    'hands a climb to the pilot and back without a jump at $cruiseKt kt',
+    (profile) => {
+      const model = createFlightModel(profile, environment);
+      model.spawn({ ...spawn, altM: 7000 });
+      model.setTargetAltitude(12000);
+      advance(model, 120);
+      const before = { ...model.telemetry };
+      expect(before.pitchDeg).toBeGreaterThan(0);
+      advance(model, 1, { pitchAxis: -1 }, 120);
+      expect(model.autopilot).toBe(false);
+      expect(Math.abs(model.telemetry.pitchDeg - before.pitchDeg)).toBeLessThan(1);
+      expect(Math.abs(model.telemetry.vsiFpm / before.vsiFpm - 1)).toBeLessThan(0.05);
+      advance(model, 299, { pitchAxis: -1 }, 121);
+      expect(model.pose.vy).toBeLessThan(0);
+      expect(model.getAltitudeState().mode).toBe('DES');
+      const pitch = model.telemetry.pitchDeg;
+      model.setAutopilot(true);
+      advance(model, 1, {}, 420);
+      expect(Math.abs(model.telemetry.pitchDeg - pitch)).toBeLessThan(1);
+      advance(model, 239, {}, 421);
+      expect(model.telemetry.altMode).toBe('CLB');
+      expect(model.pose.vy).toBeGreaterThan(0);
+    },
+  );
+
+  it('preserves the magnitude of an analog pitch command up to full deflection', () => {
+    const pitchFor = (pitchAxis: number) => {
+      const model = createFlightModel(testProfile, environment);
+      advance(model, 480, { pitchAxis });
+      return model.telemetry.pitchDeg;
+    };
+    const { noseUp, noseDown } = testProfile.longitudinal;
+    expect(pitchFor(0.001)).toBeCloseTo(0.001 * noseUp);
+    expect(pitchFor(0.5)).toBeCloseTo(0.5 * noseUp);
+    expect(pitchFor(1)).toBeCloseTo(noseUp);
+    expect(pitchFor(-0.5)).toBeCloseTo(-0.5 * noseDown);
+    expect(pitchFor(-1)).toBeCloseTo(-noseDown);
+  });
+
+  it('sustains a pitch command as the stick fluctuates', () => {
+    const steady = createFlightModel(testProfile, environment);
+    const varying = createFlightModel(testProfile, environment);
+    advance(steady, 60, { pitchAxis: 1 });
+    for (let i = 0; i < 60; i++) {
+      advance(varying, 1, { pitchAxis: i % 2 ? 0.99 : 1 }, i);
+    }
+    expect(varying.telemetry.pitchDeg).toBeCloseTo(steady.telemetry.pitchDeg, 1);
+  });
+
+  it('keeps manual guidance and actual climb indications through an aircraft change', () => {
+    const model = createFlightModel(HEAVY_CRUISE, environment);
+    model.spawn({ ...spawn, altM: 7000 });
+    advance(model, 300, { pitchAxis: 1 });
+    expect(model.pose.vy).toBeGreaterThan(0);
+    expect(model.telemetry.altMode).toBe('CLB');
+    expect(model.getAltitudeState().mode).toBe('CLB');
+    const climbing = createFlightModel(LIGHT_CRUISE, environment, model);
+    advance(climbing, 1, { autoLevel: false }, 300);
+    expect(climbing.telemetry.pitchDeg).toBeCloseTo(model.telemetry.pitchDeg, 1);
+    expect(Math.abs(climbing.pose.vy / model.pose.vy - 1)).toBeLessThan(0.05);
+    advance(model, 600, {}, 300);
+    expect(model.telemetry.altMode).toBe('ALT');
+    expect(Math.abs(model.pose.vy)).toBeLessThan(1);
+    const next = createFlightModel(LIGHT_CRUISE, environment, model);
+    advance(next, 120, {}, 900);
+    expect(next.autopilot).toBe(false);
+    expect(Math.abs(next.pose.y - model.pose.y)).toBeLessThan(5);
+    expect(next.telemetry.altMode).toBe('ALT');
+  });
+
+  it('levels both axes on one command even when automatic leveling is disabled', () => {
+    const model = createFlightModel(testProfile, environment);
+    const hold = { autoLevel: false };
+    advance(model, 120, { ...hold, pitchAxis: 1, rollAxis: -1 });
+    advance(model, 60, hold, 120);
+    expect(model.pose.pitchRad).toBeGreaterThan(0.1);
+    expect(model.pose.bankRightRad).toBeLessThan(-0.1);
+    advance(model, 1, { ...hold, level: true }, 180);
+    advance(model, 360, hold, 181);
+    expect(model.pose.pitchRad).toBeCloseTo(0, 4);
+    expect(model.pose.bankRightRad).toBeCloseTo(0, 4);
+  });
+
+  it('replays a pitch reversal and release at different refresh rates', () => {
+    const fly = (fps: number) => {
+      const model = createFlightModel(testProfile, environment);
+      const dt = 1 / fps;
+      advance(model, fps, { pitchAxis: 0.75, dt });
+      advance(model, fps * 2, { pitchAxis: -1, dt }, fps);
+      advance(model, fps, { dt }, fps * 3);
+      return model.pose;
+    };
+    const reference = fly(120);
+    for (const fps of [15, 30, 60, 90, 240]) {
+      const result = fly(fps);
+      expect(Math.abs(result.y - reference.y)).toBeLessThan(0.1);
+      expect(Math.abs(result.pitchRad - reference.pitchRad)).toBeLessThan(0.001);
+    }
+  });
+
+  it('smoothly pitches to climb and descend and holds attitude when auto-level is off', () => {
+    const model = createFlightModel(testProfile, environment);
+    model.spawn(spawn);
+    const hold = { autoLevel: false };
+    advance(model, 1, { ...hold, pitchAxis: 1 });
+    expect(model.pose.pitchRad).toBeLessThan(0.01);
+    advance(model, 119, { ...hold, pitchAxis: 1 }, 1);
+    expect(model.autopilot).toBe(false);
+    expect(model.pose.pitchRad).toBeGreaterThan(0.15);
+    expect(model.pose.pitchRad).toBeLessThan(0.25);
+    expect(model.pose.vy).toBeGreaterThan(0);
+    const climbed = model.pose.y;
+    expect(climbed).toBeGreaterThan(spawn.altM + 1);
+    advance(model, 240, hold, 120);
+    expect(model.pose.pitchRad).toBeGreaterThan(0.15);
+    expect(model.pose.vy).toBeGreaterThan(0);
+    expect(model.pose.y).toBeGreaterThan(climbed + 10);
+    advance(model, 300, { ...hold, pitchAxis: -1 }, 360);
+    expect(model.pose.pitchRad).toBeLessThan(-0.1);
+    expect(model.pose.vy).toBeLessThan(0);
+    const released = model.pose.y;
+    advance(model, 300, hold, 660);
+    expect(model.pose.pitchRad).toBeLessThan(-0.05);
+    expect(model.pose.vy).toBeLessThan(0);
+    expect(model.pose.y).toBeLessThan(released - 10);
+  });
+
+  it('levels the nose without chasing the selected altitude when auto-level is on', () => {
+    const model = createFlightModel(testProfile, environment);
+    model.spawn(spawn);
+    model.setTargetAltitude(6000);
+    advance(model, 240, { pitchAxis: -1 });
+    expect(model.pose.y).toBeLessThan(6000);
+    expect(model.pose.pitchRad).toBeLessThan(-0.1);
+    advance(model, 600, {}, 240);
+    expect(Math.abs(model.pose.pitchRad)).toBeLessThan(0.02);
+    expect(Math.abs(model.pose.vy)).toBeLessThan(1);
+    expect(model.pose.y).toBeLessThan(5900);
+    const settled = model.pose.y;
+    advance(model, 120, {}, 840);
+    expect(Math.abs(model.pose.y - settled)).toBeLessThan(1);
+    model.setTargetAltitude(7000);
+    advance(model, 1, {}, 960);
+    expect(model.telemetry.altMode).toBe('CLB');
+  });
+
+  it.each([
+    { ground: -20, limit: HARD_TERRAIN_FLOOR_M, direction: -1 },
+    { ground: 2000, limit: 2000 + HARD_TERRAIN_FLOOR_M, direction: -1 },
+    { ground: 0, limit: MANUAL_CEILING_M, direction: 1 },
+  ])('stops at $limit m and responds to a reversal', ({ ground, limit, direction }) => {
+    const model = createFlightModel(LIGHT_CRUISE, { sampleElevation: () => ground });
+    model.spawn({ ...spawn, altM: limit - direction * 10 });
+    advance(model, 180, { pitchAxis: direction });
+    expect(model.pose.y).toBe(limit);
+    expect(model.pose.vy).toBe(0);
+    advance(model, 240, { pitchAxis: -direction }, 180);
+    expect((model.pose.y - limit) * direction).toBeLessThan(0);
   });
 
   it('refreshes terrain and altitude readouts when paused without changing position', () => {
@@ -152,6 +330,9 @@ describe('numerical flight model', () => {
     { turbulence: -1 },
     { lateral: { ...LIGHT_CRUISE.lateral, lag: 0 } },
     { lateral: { ...LIGHT_CRUISE.lateral, bank: 90 } },
+    { longitudinal: { ...LIGHT_CRUISE.longitudinal, noseUp: 90 } },
+    { longitudinal: { ...LIGHT_CRUISE.longitudinal, noseDown: 0 } },
+    { longitudinal: { ...LIGHT_CRUISE.longitudinal, ramp: NaN } },
     { throttle: { ...LIGHT_CRUISE.throttle, trim: 1.1 } },
     { rpm: { ...LIGHT_CRUISE.rpm, initial: 6000 } },
     { pitch: { ...LIGHT_CRUISE.pitch, exponent: 0 } },

@@ -6,10 +6,19 @@ import {
   checkFlightImport,
   checkPresentationImport,
   checkStorageAccess,
+  checkUiControl,
   isValueImport,
 } from '../scripts/source-boundaries.mjs';
 
 const parse = (code) => ts.createSourceFile('Example.tsx', code, ts.ScriptTarget.Latest, true);
+function scan(code, check) {
+  function visit(node) {
+    check(node);
+    ts.forEachChild(node, visit);
+  }
+  visit(parse(code));
+}
+
 describe('UI copy review', () => {
   it.each([
     '<Button>Resume flight</Button>',
@@ -31,6 +40,34 @@ describe('UI copy review', () => {
   });
 });
 
+describe('UI controls', () => {
+  it.each([
+    '<button>{label}</button>',
+    '<input type="range" />',
+    '<select />',
+    '<textarea />',
+    '<div role="button" />',
+    '<span role={"switch"} />',
+    'document.createElement("input")',
+    'React.createElement("button")',
+    'createElement("textarea")',
+  ])('directs %s to the SDK', (code) => {
+    expect(() => scan('const view =\n' + code, checkUiControl)).toThrow(
+      /Example\.tsx:2 .*@ui-sdk\/react/,
+    );
+  });
+  it('allows shared controls, semantic markup and non-control factories', () => {
+    const code = `
+      <dialog><form><Button role="button"><kbd>G</kbd></Button><Toggle />
+        <UI.Input /><a href={url} /><p role="alert">{message}</p>
+      </form></dialog>;
+      document.createElement('canvas');
+      querySelector('button');
+    `;
+    expect(() => scan(code, checkUiControl)).not.toThrow();
+  });
+});
+
 describe('Module policy', () => {
   it.each([
     'localStorage.getItem("key")',
@@ -39,15 +76,9 @@ describe('Module policy', () => {
     'globalThis.caches.keys()',
     'window["localStorage"]',
   ])('keeps raw storage inside its adapters (%s)', (code) => {
-    const scan = (file) => {
-      function visit(node) {
-        checkStorageAccess(file, node);
-        ts.forEachChild(node, visit);
-      }
-      visit(parse(code));
-    };
-    expect(() => scan('src/ui/Menu.tsx')).toThrow('typed store');
-    expect(() => scan('src/platform/storage/test.ts')).not.toThrow();
+    const check = (file) => scan(code, (node) => checkStorageAccess(file, node));
+    expect(() => check('src/ui/Menu.tsx')).toThrow('typed store');
+    expect(() => check('src/platform/storage/test.ts')).not.toThrow();
   });
   it.each([
     ['import type { Flight } from "./flight"', false],

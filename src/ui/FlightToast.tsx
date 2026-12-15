@@ -1,3 +1,4 @@
+import { APP_KEYS, keycap } from '@/config/flight-controls';
 import { Check } from 'lucide-react';
 import type { CockpitToastEvent } from '@/contracts';
 import { getRadioStation } from '@/config/radio.catalog';
@@ -66,7 +67,11 @@ function describe(event: FlightNotice, { t, format }: ReturnType<typeof useUi>) 
         case 'flashOff':
           return { tag, label: t('notice.flashOff'), detail: null };
         case 'waiting':
-          return { tag, label: t('notice.waiting'), detail: t('notice.cancel') };
+          return {
+            tag,
+            label: t('notice.waiting'),
+            detail: t('notice.cancel', { key: keycap(APP_KEYS.photograph) }),
+          };
       }
     }
   }
