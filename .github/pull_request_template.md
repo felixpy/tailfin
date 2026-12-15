@@ -1,11 +1,11 @@
 ## What changes for the player?
 
-<!-- Include reproduction steps or an issue link when relevant. -->
+<!-- Link an issue or reproduction if helpful. -->
 
 ## How did you check it?
 
-<!-- Link the test or flight. For UI, mention keyboard and narrow layouts. For motion, compare the same flight and flag flashing imagery. -->
+<!-- Point to the tests or steps that cover the main risk. For visual or motion changes, include comparable views or a reproducible flight. Link relevant real-world references and credit new assets. -->
 
-## Remaining risks
+## What still needs review?
 
-<!-- Mention compatibility changes and anything that still needs verification. -->
+<!-- Note known limitations, deliberate simplifications, flashing imagery or checks you could not run. -->
