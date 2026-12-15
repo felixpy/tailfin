@@ -1,9 +1,11 @@
-## What changes?
+## What changes for the player?
 
-<!-- Link an issue or a flyby if it helps. -->
+<!-- Include reproduction steps or an issue link when relevant. -->
 
 ## How did you check it?
 
-<!-- For motion or rendering, include comparable views and flag flashing imagery. -->
+<!-- Link the test or flight. For UI, mention keyboard and narrow layouts. For motion, compare the same flight and flag flashing imagery. -->
 
-## What could still go wrong?
+## Remaining risks
+
+<!-- Mention compatibility changes and anything that still needs verification. -->

@@ -6,11 +6,16 @@
 
 [Architecture](docs/architecture.md) maps a flight from input to rendering. [Aircraft and media](docs/assets.md) covers rebuilding the models.
 
-Run `pnpm check` for the [same checks as CI](.github/workflows/ci.yml). For a shorter loop, use `pnpm test` with a test path. Use a Conventional Commit title such as `fix(camera): keep the wing visible during a turn` for the pull request.
+An issue can help coordinate changes to default controls, saved flights or asset formats. Push a focused branch to your fork and open a PR against `main`. Use a Conventional Commit title such as `fix(camera): keep the wing visible during a turn`.
 
-After checks pass on `main`, CI updates the [changelog](CHANGELOG.md) by UTC date for features, fixes, performance improvements, reverts and breaking changes. Preview your branch with `pnpm changelog --dry-run`.
+## Before merge
 
-Describe what a player can do differently and how you checked it. For a visual change, compare the same flight, light and camera in motion. For an interface change, try a keyboard and a narrow window with a long translation. A [recording plan](docs/recording.md) can make a subtle issue easy to reproduce.
+Run `pnpm check` locally. [CI](.github/workflows/ci.yml) runs the same checks for every contributor. For a shorter loop, use `pnpm test` with a test path. Include a regression test for a reproducible defect.
+
+- **Interface** — Reuse [shared controls](src/ui/Controls.tsx) or `@ui-sdk/react`. Try keyboard navigation and a long translation in a narrow window.
+- **Flight or graphics** — After the build, start `pnpm preview`. In another terminal run `pnpm playtest:fleet` and `pnpm playtest` with WebGPU Chrome on macOS. Compare the same [flight](docs/recording.md), lighting and camera in motion. If you lack a GPU, include reproduction steps so a maintainer can verify before merge.
+
+Maintainers check the player-visible result, passing checks and unresolved risks. Coordinate follow-up commits in the PR and preserve the original authorship. CI updates the [changelog](CHANGELOG.md) on `main`. Preview it with `pnpm changelog --dry-run`.
 
 ## Repository media
 

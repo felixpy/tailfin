@@ -1,0 +1,50 @@
+name: WebGPU
+
+on:
+  schedule:
+    - cron: '17 19 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: webgpu-main
+  cancel-in-progress: false
+
+jobs:
+  flight:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      HUSKY: '0'
+      PREVIEW_BASE_URL: http://127.0.0.1:4173/
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Test the fleet and fly a reference route
+        shell: bash
+        run: |
+          mkdir -p exports/playtest
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort > exports/playtest/preview.log 2>&1 &
+          preview=$!
+          trap 'kill "$preview" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 "$PREVIEW_BASE_URL" -o /dev/null
+          pnpm playtest:fleet 2>&1 | tee exports/playtest/fleet.log
+          pnpm playtest 2>&1 | tee exports/playtest/flight.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: webgpu-${{ github.sha }}
+          path: exports/playtest/
+          retention-days: 7
+          if-no-files-found: ignore

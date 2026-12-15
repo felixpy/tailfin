@@ -57,6 +57,39 @@ export function checkStorageAccess(file, node) {
   }
 }
 
+const nativeControls = new Set(['button', 'input', 'select', 'textarea']);
+const controlRole = /^(button|checkbox|combobox|listbox|radio|slider|switch|textbox)$/;
+
+export function checkUiControl(node) {
+  let control;
+  if (ts.isJsxOpeningLikeElement(node)) {
+    if (!ts.isIdentifier(node.tagName) || !/^[a-z]/.test(node.tagName.text)) return;
+    const tag = node.tagName.text;
+    if (nativeControls.has(tag)) control = '<' + tag + '>';
+    else {
+      const role = node.attributes.properties.find(
+        (prop) => ts.isJsxAttribute(prop) && prop.name.text === 'role',
+      )?.initializer;
+      const value = role && ts.isJsxExpression(role) ? role.expression : role;
+      if (value && ts.isStringLiteralLike(value) && controlRole.test(value.text.trim()))
+        control = `<${tag} role="${value.text}">`;
+    }
+  } else if (ts.isCallExpression(node)) {
+    const tag = node.arguments[0];
+    if (!tag || !ts.isStringLiteralLike(tag) || !nativeControls.has(tag.text)) return;
+    const callee = node.expression;
+    const name = ts.isPropertyAccessExpression(callee) ? callee.name : callee;
+    if (ts.isIdentifier(name) && name.text === 'createElement') control = '<' + tag.text + '>';
+  }
+  if (control) {
+    const source = node.getSourceFile();
+    const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
+    throw new Error(
+      `${source.fileName}:${line} renders ${control}. Use @ui-sdk/react or a shared UI control.`,
+    );
+  }
+}
+
 export function checkPresentationImport(file, target, eager) {
   const from = file.split('/')[1];
   const to = target.split('/')[1];

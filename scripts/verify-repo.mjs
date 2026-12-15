@@ -10,6 +10,7 @@ import {
   checkFlightImport,
   checkPresentationImport,
   checkStorageAccess,
+  checkUiControl,
   isValueImport,
 } from './source-boundaries.mjs';
 
@@ -96,6 +97,7 @@ for (const path of src) {
   if (path.endsWith('.tsx')) untranslated.push(...uiCopyIssues(source));
   function visit(node) {
     checkStorageAccess(path, node);
+    checkUiControl(node);
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
       checkImport(path, node.moduleSpecifier.text, isValueImport(node));
     }

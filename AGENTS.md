@@ -1,5 +1,5 @@
 # Tailfin
 
-Protect the pilot’s sense of motion. Compare the same flight in live WebGPU, including the transition into a turn or a camera cut. A still frame can hide judder, ghosting and scale errors. Treat external data loss as part of the flight experience.
+## Code Review Rules
 
-Run `pnpm check` for automated verification and `pnpm playtest` for live WebGPU flight checks.
+Judge motion in live WebGPU through a handoff, turn or camera cut. Look for judder, ghosting and lost scale. When external data drops out, consider whether the pilot can still navigate and understand what happened.
