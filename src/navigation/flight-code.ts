@@ -2,7 +2,13 @@ import { CAMERA_MODE_BY_SHOT } from '@/config/constants';
 import { FLEET, supportsCamera } from '@/config/fleet.catalog';
 import { SOLAR_MAX_DEG, SOLAR_MIN_DEG, WEATHER_OPTIONS } from '@/config/weather.presets';
 import type { AircraftId, FlightView } from '@/contracts';
-import { ALTITUDE_MAX_M, ALTITUDE_MIN_M, clamp } from '@/simulation/flight-atmosphere';
+import {
+  ALTITUDE_MAX_M,
+  ALTITUDE_MIN_M,
+  HARD_TERRAIN_FLOOR_M,
+  MANUAL_CEILING_M,
+  clamp,
+} from '@/simulation/flight-atmosphere';
 import type { FlightFrame } from './flight-frame';
 import {
   coordinatePlace,
@@ -35,8 +41,12 @@ function frameFields(frame: FlightFrame) {
   const subject = view?.target;
   const includeSubject =
     subject && (shotId === 6 || shotId === 7) && Math.hypot(subject.x, subject.z) <= 250_000;
+  // Earlier v1 readers only accept alt in the selector's range and ignore unknown fields.
+  const actualAlt = clamp(Math.round(frame.altM), HARD_TERRAIN_FLOOR_M, MANUAL_CEILING_M);
+  const alt = clamp(actualAlt, ALTITUDE_MIN_M, ALTITUDE_MAX_M);
   return {
-    alt: clamp(Math.round(frame.altM), ALTITUDE_MIN_M, ALTITUDE_MAX_M),
+    alt,
+    ...(alt !== actualAlt && { actualAlt }),
     hdg: angle(frame.headingDeg),
     aircraft: frame.aircraft,
     shot: shotId,
@@ -89,6 +99,7 @@ const orbitKeys = ['yaw', 'pitch', 'zoom'] as const;
 const subjectKeys = ['targetX', 'targetZ', 'fov', 'elev'] as const;
 const viewKeys = [
   'alt',
+  'actualAlt',
   'hdg',
   'aircraft',
   'shot',
@@ -128,12 +139,25 @@ function isAircraft(id: string | undefined): id is AircraftId {
   return !!id && Object.hasOwn(FLEET, id);
 }
 
+function readAltitude(fields: ReadonlyMap<string, string>) {
+  const alt = scalar(fields.get('alt'), ALTITUDE_MIN_M, ALTITUDE_MAX_M);
+  if (!fields.has('actualAlt')) return alt;
+  const actual = scalar(fields.get('actualAlt'), HARD_TERRAIN_FLOOR_M, MANUAL_CEILING_M);
+  if (
+    actual === undefined ||
+    actual === alt ||
+    clamp(actual, ALTITUDE_MIN_M, ALTITUDE_MAX_M) !== alt
+  )
+    return;
+  return actual;
+}
+
 function readFrame(
   fields: ReadonlyMap<string, string>,
   lat: number,
   lon: number,
 ): FlightFrame | undefined {
-  const altM = scalar(fields.get('alt'), ALTITUDE_MIN_M, ALTITUDE_MAX_M);
+  const altM = readAltitude(fields);
   const headingDeg = scalar(fields.get('hdg'), 0, 360);
   const aircraft = fields.get('aircraft');
   const shotId = scalar(fields.get('shot'), 1, 99);

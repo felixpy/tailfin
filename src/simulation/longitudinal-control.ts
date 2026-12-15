@@ -1,83 +1,75 @@
 import type { FixedWingProfile } from '@/config/flight-profiles';
-import type { TurnResponse } from '@/contracts';
-import { clamp, damp, DEG_TO_RAD } from './flight-atmosphere';
+import { AttitudeAxis, type AttitudeStep } from './attitude-axis';
+import {
+  clamp,
+  computeFlightPathPitchRad,
+  computeTargetVerticalSpeedMps,
+  damp,
+  DEG_TO_RAD,
+} from './flight-atmosphere';
+import type { FlightModel, MotionPose } from './flight-model';
 
-const RESPONSE = { gentle: 0.7, standard: 1, quick: 1.25 };
-const DESCENT_RATIO = 0.8;
+const VERTICAL_SPEED_RESPONSE = 1.65;
 
-interface LongitudinalStep {
-  dt: number;
+interface LongitudinalStep extends AttitudeStep {
   pitchAxis: number;
-  tuning: FixedWingProfile['lateral'];
-  response: TurnResponse;
-  autoLevel: boolean;
-  gustRad: number;
+  speedMps: number;
+  targetAltitudeM: number;
+  heaveM: number;
+  tuning: FixedWingProfile['longitudinal'];
+  pitch: FixedWingProfile['pitch'];
 }
 
-/** Nose-up is positive. Mirrors the roll controller so both axes share the same feel. */
 export class LongitudinalControl {
-  pitchRad = 0;
-  pitchRateRadS = 0;
-  private heldSeconds = 0;
-  private lastAxis = 0;
-  private holdRad: number | null = null;
+  private readonly pitch = new AttitudeAxis();
+  private transferMps = 0;
+  mode: FlightModel['verticalMode'] = 'altitude';
 
-  reset(pitchRad = 0) {
-    this.pitchRad = pitchRad;
-    this.pitchRateRadS = 0;
-    this.heldSeconds = 0;
-    this.lastAxis = 0;
-    this.holdRad = null;
+  reset(
+    pose: Readonly<MotionPose>,
+    speedMps: number,
+    mode: FlightModel['verticalMode'] = 'altitude',
+  ) {
+    this.pitch.reset(pose.pitchRad);
+    if (mode === 'pitch') this.takePitch(pose, speedMps);
+    else this.mode = 'altitude';
   }
 
-  step(input: LongitudinalStep): number {
-    const { dt, pitchAxis, tuning, response, autoLevel, gustRad } = input;
-    if (dt <= 0) return this.pitchRad;
-    const scale = RESPONSE[response];
-    const rate = tuning.rate * scale * DEG_TO_RAD;
-    const acceleration = tuning.acceleration * scale * DEG_TO_RAD;
-    const limitUp = tuning.bank * DEG_TO_RAD;
-    const limitDown = limitUp * DESCENT_RATIO;
-    if (pitchAxis !== this.lastAxis) this.heldSeconds = 0;
-    this.lastAxis = pitchAxis;
+  private takePitch(pose: Readonly<MotionPose>, speedMps: number) {
+    // Assisted climbs compress the displayed angle. Carry the excess vertical
+    // velocity through the handover without pitching the nose to the path angle.
+    this.transferMps = pose.vy - speedMps * Math.tan(pose.pitchRad);
+    this.mode = 'pitch';
+  }
 
-    if (pitchAxis || autoLevel) this.holdRad = null;
-    else if (this.holdRad === null) {
-      // Capture the attitude at control release, including the remaining stopping distance.
-      const p = this.pitchRateRadS;
-      this.holdRad = clamp(
-        this.pitchRad + (p * Math.abs(p)) / (2 * acceleration),
-        -limitDown,
-        limitUp,
-      );
-    }
+  step(pose: MotionPose, input: LongitudinalStep): number {
+    const { dt, pitchAxis, level, speedMps, targetAltitudeM, heaveM } = input;
+    if (dt <= 0) return 0;
+    if (this.mode === 'altitude' && (pitchAxis !== 0 || level)) this.takePitch(pose, speedMps);
 
     const count = Math.ceil(dt * 120);
     const h = dt / count;
+    let demand = 0;
     for (let i = 0; i < count; i++) {
-      let target: number;
-      let maxRate = rate * 0.78;
-      if (pitchAxis) {
-        target = pitchAxis > 0 ? limitUp : -limitDown;
-        const t = Math.max(0, Math.min(1, (this.heldSeconds + 0.5 * h) / tuning.ramp));
-        const authority = 0.38 + 0.62 * t * t * (3 - 2 * t);
-        const recovery = clamp((-pitchAxis * this.pitchRad) / (8 * DEG_TO_RAD), 0, 1);
-        maxRate = rate * Math.max(authority, recovery);
-        this.heldSeconds += h;
-      } else {
-        target = autoLevel ? 0 : (this.holdRad ?? 0);
+      const previousVy = pose.vy;
+      let automaticPitch = null;
+      if (this.mode === 'altitude') {
+        const desiredVs = computeTargetVerticalSpeedMps(pose.y, targetAltitudeM, heaveM);
+        pose.vy = damp(pose.vy, desiredVs, VERTICAL_SPEED_RESPONSE, h);
+        automaticPitch = clamp(
+          computeFlightPathPitchRad(pose.vy, speedMps, input.pitch),
+          -8.5 * DEG_TO_RAD,
+          10.5 * DEG_TO_RAD,
+        );
       }
-      const error = clamp(target, -limitDown, limitUp) + gustRad - this.pitchRad;
-      const desiredRate = clamp(error * tuning.gain, -maxRate, maxRate);
-      const p = this.pitchRateRadS;
-      const delta = clamp(
-        damp(p, desiredRate, 1 / tuning.lag, h) - p,
-        -acceleration * h,
-        acceleration * h,
-      );
-      this.pitchRateRadS += delta;
-      this.pitchRad += (p + this.pitchRateRadS) * 0.5 * h;
+      demand += this.pitch.advance(h, input, pitchAxis, automaticPitch);
+      pose.pitchRad = this.pitch.angleRad;
+      if (this.mode === 'pitch') {
+        this.transferMps = damp(this.transferMps, 0, VERTICAL_SPEED_RESPONSE, h);
+        pose.vy = speedMps * Math.tan(pose.pitchRad) + this.transferMps;
+      }
+      pose.y += (previousVy + pose.vy) * 0.5 * h;
     }
-    return this.pitchRad;
+    return demand / count;
   }
 }

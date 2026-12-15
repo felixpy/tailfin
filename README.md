@@ -53,12 +53,24 @@ Choose **Esc → Flyby → Share** to send a friend your view. They can paste th
 
 In **Aircraft → Livery studio**, rotate the aircraft, choose a paint scheme and edit the airline and social handles. Each aircraft remembers its own finish.
 
-Tap <kbd>A</kbd> or <kbd>D</kbd> to steer. Hold to bank and release to level the wings. To hold a bank after releasing the key, turn off **Auto-level** in **Flight**. Press <kbd>L</kbd> to roll out.
+Tap to make small corrections. Hold to keep turning or pitching. When you let go, **Auto-level** returns the aircraft to level flight. Turn it off in **Flight** to hold your attitude.
 
-Hold <kbd>W</kbd> / <kbd>S</kbd> or <kbd>↑</kbd> / <kbd>↓</kbd> to pitch the nose up or down. The aircraft follows its nose; releasing returns to level flight when **Auto-level** is on, or holds the attitude when it is off.
+| Action                        | Keyboard & mouse                                      | Standard gamepad                                        |
+| ----------------------------- | ----------------------------------------------------- | ------------------------------------------------------- |
+| Pitch up / down               | <kbd>W</kbd> <kbd>S</kbd> / <kbd>↑</kbd> <kbd>↓</kbd> | <kbd>LS</kbd> <kbd>↓</kbd> <kbd>↑</kbd>                 |
+| Roll left / right             | <kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> | <kbd>LS</kbd> <kbd>←</kbd> <kbd>→</kbd>                 |
+| Yaw left / right              | <kbd>Q</kbd> <kbd>E</kbd>                             | <kbd>LB</kbd> <kbd>RB</kbd> / <kbd>←</kbd> <kbd>→</kbd> |
+| Increase / decrease throttle  | <kbd>=</kbd> <kbd>-</kbd>                             | <kbd>RT</kbd> <kbd>LT</kbd>                             |
+| Level aircraft                | <kbd>L</kbd>                                          | —                                                       |
+| Autopilot                     | <kbd>P</kbd>                                          | <kbd>A</kbd>                                            |
+| Landing gear on the A350-1000 | <kbd>G</kbd>                                          | <kbd>X</kbd>                                            |
+| Flaps                         | <kbd>X</kbd>                                          | <kbd>B</kbd>                                            |
+| Change view                   | <kbd>1–7</kbd>                                        | <kbd>Y</kbd>                                            |
+| Look around                   | <kbd>Drag</kbd>                                       | <kbd>RS</kbd>                                           |
+| Reset                         | <kbd>R</kbd>                                          | —                                                       |
 
-- **Aircraft** · <kbd>W</kbd> / <kbd>S</kbd> or <kbd>↑</kbd> / <kbd>↓</kbd> pitch, <kbd>=</kbd> / <kbd>-</kbd> throttle, <kbd>Q</kbd> / <kbd>E</kbd> rudder, <kbd>G</kbd> landing gear (A350-1000) or flaps (other aircraft), <kbd>X</kbd> flaps, <kbd>P</kbd> autopilot, <kbd>R</kbd> reset.
-- **Controller** · Left stick pitches (inverted) and rolls, right stick looks around, <kbd>LB</kbd> / <kbd>RB</kbd> or D-pad yaws, <kbd>LT</kbd> / <kbd>RT</kbd> throttle, <kbd>A</kbd> autopilot, <kbd>B</kbd> flaps, <kbd>X</kbd> gear or flaps, <kbd>Y</kbd> camera.
+Pull the left stick (LS) back to raise the nose. Push it forward to lower the nose. Use the right stick (RS) to look around. On fixed-gear aircraft the landing gear shortcuts also cycle the flaps.
+
 - **Camera** · <kbd>1</kbd>–<kbd>5</kbd> aircraft views, <kbd>6</kbd> landmark lens, <kbd>7</kbd> landmark chase. Drag to look around and scroll to zoom.
 - **Conditions** · <kbd>M</kbd> changes weather and <kbd>T</kbd> changes time. **Weather & time** lets you soften lightning flashes.
 - **Sound** · Click or press a key to hear the engines. Press <kbd>B</kbd> for music or a live station.

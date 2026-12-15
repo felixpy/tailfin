@@ -4,6 +4,15 @@ interface SpeedEnvelope {
   readonly maximumKt: number;
 }
 
+interface AttitudeResponse {
+  readonly rate: number;
+  readonly acceleration: number;
+  readonly ramp: number;
+  readonly gain: number;
+  readonly lag: number;
+  readonly autopilot: number;
+}
+
 /** Assisted flying parameters. Angles are in degrees and time constants in seconds. */
 export interface FixedWingProfile extends SpeedEnvelope {
   readonly model: 'fixed-wing';
@@ -33,15 +42,13 @@ export interface FixedWingProfile extends SpeedEnvelope {
         readonly descentDeg: number;
         readonly exponent: number;
       };
-  readonly lateral: {
+  readonly longitudinal: AttitudeResponse & {
+    readonly noseUp: number;
+    readonly noseDown: number;
+  };
+  readonly lateral: AttitudeResponse & {
     readonly bank: number;
-    readonly rate: number;
-    readonly acceleration: number;
-    readonly ramp: number;
-    readonly gain: number;
-    readonly lag: number;
     readonly pedal: number;
-    readonly autopilot: number;
   };
 }
 
@@ -66,6 +73,16 @@ export const LIGHT_CRUISE = {
     maximum: 2700,
   },
   pitch: { curve: 'assisted', climbDeg: 8.5, descentDeg: 6.2, exponent: 0.55 },
+  longitudinal: {
+    noseUp: 27,
+    noseDown: 21,
+    rate: 22,
+    acceleration: 76,
+    ramp: 0.48,
+    gain: 3.4,
+    lag: 0.075,
+    autopilot: 9,
+  },
   lateral: {
     bank: 30,
     rate: 22,
@@ -97,6 +114,16 @@ export const HEAVY_CRUISE = {
     maximum: 2518,
   },
   pitch: { curve: 'path', trimRad: 0.024 },
+  longitudinal: {
+    noseUp: 16,
+    noseDown: 12,
+    rate: 8,
+    acceleration: 24,
+    ramp: 0.72,
+    gain: 2.3,
+    lag: 0.11,
+    autopilot: 5,
+  },
   lateral: {
     bank: 25,
     rate: 10.5,

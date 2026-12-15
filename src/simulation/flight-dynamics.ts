@@ -7,11 +7,11 @@ import type {
   AircraftId,
   AltitudeState,
   CameraMode,
-  CreateFlightDynamicsOptions,
   FlightDynamicsHandle,
   FlightDynamicsUpdateInput,
   FlightTelemetry,
   FlightView,
+  GearState,
   RegionPreset,
   SurveyTarget,
 } from '@/contracts';
@@ -24,7 +24,27 @@ import {
   type MotionPose,
 } from './flight-model';
 
+export interface CreateFlightDynamicsOptions {
+  initialAircraft?: AircraftId;
+  isControlled?: () => boolean;
+  domElement: HTMLElement;
+  isPaused: () => boolean;
+  /** Real-DEM terrain height sampler in meters (y = 0 m sea level). */
+  sampleElevation: (x: number, z: number) => number;
+  /** Optional fast regional DEM peak lookup for MSA terrain clearance protection. */
+  getMaxElevationNear?: (x: number, z: number, radiusM?: number) => number;
+  initialRegion?: RegionPreset;
+  initialCameraMode?: CameraMode;
+  initialAutopilot?: boolean;
+  initialTargetAltM?: number;
+  onCameraModeChange?: (mode: CameraMode) => void;
+  onAutopilotChange?: (enabled: boolean) => void;
+  onFlapsChange?: (flaps: number) => void;
+  onRegionChange?: (region: RegionPreset) => void;
+}
+
 export interface GlobalSpawnOptions {
+  readonly exactAltitude?: boolean;
   readonly target?: SurveyTarget;
   readonly view?: FlightView;
   readonly frameDestination?: boolean;
@@ -43,7 +63,8 @@ export interface ExtendedFlightDynamicsHandle extends FlightDynamicsHandle {
   applyOriginShift(shiftX: number, shiftZ: number): void;
   getView(): FlightView;
   getMotion(): Readonly<MotionPose>;
-  getGear(): number;
+  getGearState(): GearState;
+  toggleGear(): void;
   releaseControls(): void;
 }
 
@@ -90,8 +111,13 @@ export function createFlightDynamics(
     : 'chase';
   let controlled = true;
   let disposed = false;
-  let gearDown = true;
-  let gearActual = 1;
+  let gearDown = !FLEET[aircraft].retractableGear;
+  let gearActual = Number(gearDown);
+
+  function resetGear(): void {
+    gearDown = !FLEET[aircraft].retractableGear;
+    gearActual = Number(gearDown);
+  }
 
   const aircraftPosition = new THREE.Vector3();
   const aircraftVelocity = new THREE.Vector3();
@@ -135,7 +161,7 @@ export function createFlightDynamics(
       headingDeg: opts.headingDeg,
       label: opts.label,
       immediate: opts.immediate ?? true,
-      exactAltitude: !!opts.view,
+      exactAltitude: opts.exactAltitude ?? !!opts.view,
     });
     cameraRig.resetForRegion(model.pose.yawRad, opts.frameDestination, opts.target, opts.view);
     syncAircraftTransform();
@@ -186,8 +212,7 @@ export function createFlightDynamics(
     if (aircraft !== id) {
       aircraft = id;
       model = next;
-      gearDown = true;
-      gearActual = 1;
+      resetGear();
       inputBindings.clear();
       if (!supportsCamera(id, cameraMode)) setCameraMode('chase');
       else cameraRig.onCameraModeChanged(cameraMode, FLEET[id].camera);
@@ -214,14 +239,6 @@ export function createFlightDynamics(
   function update(input: FlightDynamicsUpdateInput): FlightTelemetry {
     const dt = flightTimeStep(input.dt);
     const { elapsed, camera, weather, inCloud } = input;
-    const gearTarget = FLEET[aircraft].retractableGear && !gearDown ? 0 : 1;
-    if (dt > 0 && gearActual !== gearTarget) {
-      const gearStep = dt / GEAR_TRANSIT_SECONDS;
-      gearActual =
-        gearTarget > gearActual
-          ? Math.min(gearTarget, gearActual + gearStep)
-          : Math.max(gearTarget, gearActual - gearStep);
-    }
     controlled = input.controlled ?? true;
     const piloted = isControlled();
     if (piloted) {
@@ -247,6 +264,15 @@ export function createFlightDynamics(
         gamepad.lookY * GAMEPAD_LOOK_PIXELS_PER_SECOND * dt,
       );
     }
+    const distance = Number(gearDown) - gearActual;
+    if (dt > 0 && distance !== 0) {
+      const step = dt / GEAR_TRANSIT_SECONDS;
+      gearActual =
+        Math.abs(distance) <= step + 1e-12
+          ? Number(gearDown)
+          : gearActual + Math.sign(distance) * step;
+    }
+    const previousAutopilot = model.autopilot;
     const previousLoad = model.telemetry.gLoad;
     model.step({
       dt,
@@ -257,7 +283,7 @@ export function createFlightDynamics(
       turnResponse: input.turnResponse,
       autoLevel: input.autoLevel,
     });
-    if (piloted && model.autopilot !== input.autopilot) onAutopilotChange?.(model.autopilot);
+    if (piloted && model.autopilot !== previousAutopilot) onAutopilotChange?.(model.autopilot);
     syncAircraftTransform();
     const { rpm, throttle, flaps } = model.telemetry;
     aircraftRig.updateArticulated({
@@ -315,7 +341,8 @@ export function createFlightDynamics(
     getView: () => cameraRig.getView(cameraMode, aircraftPosition),
     getTelemetry: () => model.telemetry,
     getMotion: () => model.pose,
-    getGear: () => gearActual,
+    getGearState: () => ({ down: gearDown, position: gearActual }),
+    toggleGear,
     releaseControls: inputBindings.clear,
     update,
     reset: () => {
@@ -323,8 +350,7 @@ export function createFlightDynamics(
       setRegion(initialRegion);
       setAutopilot(initialAutopilot);
       setCameraMode(initialCameraMode);
-      gearDown = true;
-      gearActual = 1;
+      resetGear();
     },
     dispose: () => {
       if (disposed) return;

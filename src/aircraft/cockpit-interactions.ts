@@ -1,16 +1,6 @@
+import { acceptsShortcut } from '@/platform/keyboard';
+import { APP_KEYS } from '@/config/flight-controls';
 import type { DisposableBag } from '@engine/core/disposable';
-
-function isEditableEventTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return (
-    tag === 'INPUT' ||
-    tag === 'TEXTAREA' ||
-    tag === 'SELECT' ||
-    target.isContentEditable ||
-    target.closest('dialog[open], [contenteditable=""], [contenteditable="true"]') !== null
-  );
-}
 
 export function registerFlightShortcuts(params: {
   disposables: DisposableBag;
@@ -20,13 +10,12 @@ export function registerFlightShortcuts(params: {
 }): void {
   const { disposables, cycleWeather, cycleTimeOfDay, cycleRadio } = params;
   disposables.listen(window, 'keydown', (event: KeyboardEvent) => {
-    if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (isEditableEventTarget(event.target)) return;
-    if (event.code === 'KeyM') {
+    if (event.repeat || !acceptsShortcut(event)) return;
+    if (event.code === APP_KEYS.weather) {
       cycleWeather();
-    } else if (event.code === 'KeyT') {
+    } else if (event.code === APP_KEYS.time) {
       cycleTimeOfDay();
-    } else if (event.code === 'KeyB') {
+    } else if (event.code === APP_KEYS.radio) {
       cycleRadio();
     }
   });

@@ -1,3 +1,4 @@
+import { APP_KEYS, keycap } from '@/config/flight-controls';
 import { aircraftName } from '@/config/fleet.catalog';
 import { Button } from '@ui-sdk/react/button';
 import {
@@ -211,7 +212,7 @@ export function Album({
           )}
           <Button onClick={snap} className="tf-secondary">
             <Camera size={17} />
-            {t('album.take')} <kbd>K</kbd>
+            {t('album.take')} <kbd>{keycap(APP_KEYS.photograph)}</kbd>
           </Button>
         </div>
       )}
@@ -223,7 +224,7 @@ export function Album({
           <h2>{t('album.empty')}</h2>
           <p>{t('album.help')}</p>
           <Button className="tf-primary" onClick={snap}>
-            <Camera size={18} /> {t('album.take')} <kbd>K</kbd>
+            <Camera size={18} /> {t('album.take')} <kbd>{keycap(APP_KEYS.photograph)}</kbd>
           </Button>
         </div>
       ) : (

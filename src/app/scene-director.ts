@@ -33,6 +33,7 @@ import type {
   WeatherPreset,
 } from '@/contracts';
 import type { GlobalTerrainWorldHandle } from '@/world/terrain-world';
+import { hasStandardGamepad } from '@/simulation/gamepad-input';
 import { snapTargetAltitudeM } from '@/simulation/flight-atmosphere';
 import type { ExtendedFlightDynamicsHandle } from '@/simulation/flight-dynamics';
 
@@ -201,10 +202,8 @@ export function createSceneDirector(deps: {
       frameDestination: loc.frameDestination ?? false,
       ...(loc.target && { target: loc.target }),
       ...(loc.view && { view: loc.view }),
-      altM:
-        loc.view && loc.recommendedAltM !== undefined && Number.isFinite(loc.recommendedAltM)
-          ? loc.recommendedAltM
-          : desiredAltM,
+      ...(loc.exactAltitude !== undefined && { exactAltitude: loc.exactAltitude }),
+      altM: loc.recommendedAltM ?? desiredAltM,
       headingDeg,
       label,
       lat,
@@ -456,6 +455,12 @@ export function createSceneDirector(deps: {
     flyToRandomLandmark,
     setTargetAltitude,
     getAltitudeState,
+    getGearState: flightDynamics.getGearState,
+    toggleGear: () => {
+      flightDynamics.toggleGear();
+      callbacks?.onTelemetry?.({ ...state.lastTelemetry });
+    },
+    getGamepadConnected: hasStandardGamepad,
     cycleWeather,
     cycleTimeOfDay,
     cycleRadio,

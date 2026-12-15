@@ -35,12 +35,12 @@ export function bindAirbusControls(root: THREE.Object3D) {
     } = input;
     propAngleRad = (propAngleRad + (rpm / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
     for (const rotor of rotors) rotor.rotation.z = propAngleRad;
-    const gear = Math.min(1, Math.max(0, gearActual));
+    const gear = THREE.MathUtils.smoothstep(gearActual, 0, 1);
     const retract = (1 - gear) * LANDING_GEAR_RETRACT_RAD;
     for (const leg of gearLegs) {
       if (leg.axis === 'x') leg.part.rotation.x = retract;
       else leg.part.rotation.z = leg.sign * retract;
-      leg.part.visible = gear > 0.001;
+      leg.part.visible = gear > 0;
     }
     for (const { part, axis } of surfaces) {
       const direction = Math.sign(axis.x);

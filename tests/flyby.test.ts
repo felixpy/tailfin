@@ -3,8 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { destinationArt } from '@/navigation/flight-previews';
 import { findLandmarkById } from '@/navigation/global-landmarks.catalog';
 import { CAMERA_SHOTS, DEFAULT_FLIGHT_SETTINGS } from '@/config/constants';
+import { LIGHT_CRUISE } from '@/config/flight-profiles';
 import { WEATHER_OPTIONS } from '@/config/weather.presets';
 import { createInitialTelemetry } from '@/simulation/flight-atmosphere';
+import { createFlightModel } from '@/simulation/flight-model';
 import { describeFrame, type FlightFrame, type RevisitControls } from '@/navigation/flight-frame';
 import { decodeFlightCode, flightCode, MAX_FLIGHT_CODE_LENGTH } from '@/navigation/flight-code';
 import {
@@ -169,14 +171,27 @@ describe('Portable Flyby', () => {
       }
     }
   });
-  it('rounds bearings across north and bounds the altitude', () => {
-    expect(
-      readFrame(frameCode({ ...frame, headingDeg: 359.999, sunAzimuth: -0.02, altM: 13500 })),
-    ).toMatchObject({
+  it('rounds bearings across north and keeps the bounded altitude for earlier v1 readers', () => {
+    const token = frameCode({ ...frame, headingDeg: 359.999, sunAzimuth: -0.02, altM: 13500 });
+    expect(readFrame(token).altM).toBe(13500);
+    expect(readFrame(token.replace(';actualAlt=13500', ''))).toMatchObject({
       headingDeg: 0,
       sunAzimuth: 359.98,
       altM: 12000,
     });
+  });
+  it('rejects invalid or conflicting altitude extensions', () => {
+    for (const token of [
+      'tf:version=1;lat=0;lon=0;actualAlt=3500',
+      'tf:version=1;landmark=petra;actualAlt=3500',
+      changeField('alt') + ';actualAlt=3500',
+      code + ';actualAlt=3500',
+      changeField('alt', '12000') + ';actualAlt=3500',
+      changeField('alt', '12000') + ';actualAlt=20001',
+      changeField('alt', '4000') + ';actualAlt=64',
+      changeField('alt', '4000') + ';actualAlt=4000',
+    ])
+      expect(decodeFlightCode(token), token).toBeUndefined();
   });
   it('preserves an overhead subject without a height or ignores a stale distant subject', () => {
     const near = { x: -820, z: 830, fov: 3.5 };
@@ -423,6 +438,56 @@ function simulator() {
   };
 }
 describe('Applying a shared view', () => {
+  it.each([
+    [4000, -1],
+    [12000, 1],
+  ] as const)(
+    'round-trips a manual flight beyond the %i m selector limit without camera data',
+    async (altM, pitchAxis) => {
+      const model = createFlightModel(LIGHT_CRUISE, { sampleElevation: () => 0 });
+      model.spawn({ label: 'Over water', headingDeg: 90, altM });
+      for (let i = 1; i <= 600; i++) {
+        model.step({
+          dt: 1 / 60,
+          elapsed: i / 60,
+          weather: 'sky-clear',
+          inCloud: 0,
+          turnResponse: 'standard',
+          autoLevel: true,
+          rollAxis: 0,
+          pitchAxis,
+          rudderAxis: 0,
+          throttleAxis: 0,
+          level: false,
+        });
+      }
+      const actual = Math.round(model.pose.y);
+      expect((actual - altM) * pitchAxis).toBeGreaterThan(0);
+      const snapshot = describeFrame(
+        { ...DEFAULT_FLIGHT_SETTINGS, aircraft: 'sr22t' },
+        model.telemetry,
+      );
+      const token = frameCode(snapshot);
+      expect(readFrame(token).altM).toBe(actual);
+      expect(readFrame(token.replace(';actualAlt=' + actual, '')).altM).toBe(altM);
+      const handle = simulator();
+      await applyFlyby(handle, parseFlyby(token)!);
+      const loc = handle.teleportToLocation.mock.calls[0]![0];
+      expect(loc).toMatchObject({ recommendedAltM: actual, exactAltitude: true });
+      model.spawn({
+        label: loc.label,
+        altM: loc.recommendedAltM!,
+        headingDeg: loc.headingDeg!,
+        exactAltitude: loc.exactAltitude!,
+      });
+      expect(model.getAltitudeState()).toMatchObject({ currentAltM: actual, selectedAltM: altM });
+    },
+  );
+  it('keeps restored frames above the local terrain', () => {
+    const model = createFlightModel(LIGHT_CRUISE, { sampleElevation: () => 4100 });
+    model.spawn({ label: 'Ridge', headingDeg: 90, altM: 3500, exactAltitude: true });
+    expect(model.pose.y).toBe(4165);
+  });
   it('loads catalog and coordinate destinations as framed flybys', async () => {
     const h = simulator();
     await applyFlyby(h, parseFlyby('48.86,2.29')!);

@@ -4,7 +4,7 @@ import { bindFlightInputListeners, readManualFlightAxes } from '@/simulation/fli
 function controls() {
   class FocusTarget extends EventTarget {
     tagName = 'BODY';
-    closest() {
+    closest(): FocusTarget | null {
       return null;
     }
   }
@@ -85,6 +85,95 @@ describe('flight input sampling', () => {
       throttleAxis: -1,
     });
     expect(readManualFlightAxes(keys('KeyA', 'KeyD')).rollAxis).toBe(0);
+  });
+
+  it('samples simultaneous taps on the physical pitch, roll and throttle keys once', () => {
+    const { input, key } = controls();
+    for (const code of ['KeyW', 'KeyD', 'Minus']) {
+      key('keydown', code);
+      key('keyup', code);
+    }
+    expect(readManualFlightAxes(input.sampleKeys(1 / 60))).toMatchObject({
+      pitchAxis: 1,
+      rollAxis: 1,
+      throttleAxis: -1,
+      rudderAxis: 0,
+    });
+    expect(input.sampleKeys(1 / 60).size).toBe(0);
+    input.dispose();
+  });
+
+  it('keeps keyboard control when the hosting page blocks controller access', () => {
+    vi.stubGlobal('navigator', {
+      getGamepads: () => {
+        throw new DOMException('Denied', 'SecurityError');
+      },
+    });
+    const { input, key } = controls();
+    key('keydown', 'ArrowUp');
+    expect(readManualFlightAxes(input.sampleKeys(1 / 60), input.sampleGamepad()).pitchAxis).toBe(1);
+    input.dispose();
+  });
+
+  it('does not toggle on a controller wake-up, reconnection or device switch', () => {
+    const button = { pressed: true };
+    const device = {
+      index: 0,
+      connected: true,
+      mapping: 'standard',
+      axes: [0, 1],
+      buttons: [button],
+    };
+    vi.stubGlobal('navigator', { getGamepads: () => [device] });
+    const { input, actions } = controls();
+    expect(input.sampleGamepad().pitchAxis).toBe(1);
+    device.connected = false;
+    expect(input.sampleGamepad().pitchAxis).toBe(0);
+    device.connected = true;
+    input.sampleGamepad();
+    button.pressed = false;
+    input.sampleGamepad();
+    device.index++;
+    button.pressed = true;
+    input.sampleGamepad();
+    expect(actions.onToggleAutopilot).not.toHaveBeenCalled();
+    button.pressed = false;
+    input.sampleGamepad();
+    button.pressed = true;
+    input.sampleGamepad();
+    input.sampleGamepad();
+    expect(actions.onToggleAutopilot).toHaveBeenCalledOnce();
+    input.dispose();
+  });
+
+  it('ignores flight input inside a dialog, while paused or after a window blur', () => {
+    const button = { pressed: false };
+    vi.stubGlobal('navigator', {
+      getGamepads: () => [
+        { index: 0, connected: true, mapping: 'standard', axes: [0, 1], buttons: [button] },
+      ],
+    });
+    const { input, actions, events, key, pause } = controls();
+    vi.stubGlobal('document', { activeElement: events });
+    input.sampleGamepad();
+    const dialog = vi.spyOn(events, 'closest').mockReturnValue(events);
+    events.dispatchEvent(new Event('focusin'));
+    key('keydown', 'KeyP');
+    button.pressed = true;
+    expect(input.sampleGamepad().pitchAxis).toBe(0);
+    dialog.mockRestore();
+    expect(input.sampleGamepad().pitchAxis).toBe(1);
+    pause(true);
+    for (const code of ['KeyP', 'KeyG', 'KeyX']) key('keydown', code);
+    expect(input.sampleGamepad().pitchAxis).toBe(0);
+    pause(false);
+    events.dispatchEvent(new Event('blur'));
+    expect(input.sampleGamepad().pitchAxis).toBe(0);
+    events.dispatchEvent(new Event('focus'));
+    expect(input.sampleGamepad().pitchAxis).toBe(1);
+    expect(actions.onToggleAutopilot).not.toHaveBeenCalled();
+    expect(actions.onCycleFlaps).not.toHaveBeenCalled();
+    input.dispose();
   });
 
   it('merges analog gamepad axes with keyboard controls', () => {

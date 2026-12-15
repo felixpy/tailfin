@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { DisposableBag } from '@engine/core/disposable';
 
 export const LANDING_GEAR_NAMES = {
@@ -7,180 +8,168 @@ export const LANDING_GEAR_NAMES = {
   right: 'LandingGear_Main_R',
 } as const;
 
-/** Roughly 105°: just enough for the legs to swing up inside the belly. */
-export const LANDING_GEAR_RETRACT_RAD = (105 * Math.PI) / 180;
+export const LANDING_GEAR_RETRACT_RAD = THREE.MathUtils.degToRad(97);
 
-interface GearMaterials {
-  readonly strut: THREE.MeshStandardMaterial;
-  readonly chrome: THREE.MeshStandardMaterial;
-  readonly rubber: THREE.MeshStandardMaterial;
-  readonly hub: THREE.MeshStandardMaterial;
+// A350-1000 AC 2-2-0, fig. 002-C01. Stations run aft from the radome in widebody_mesh.py.
+const NOSE_Z = 5.43 - 36.895;
+const WHEELBASE = 32.48;
+const TRACK = 10.73;
+const MAIN_RAKE = 0.66;
+const HINGE_Y = -1.55;
+const CONTACT_Y = -6.22;
+
+type Point = [number, number, number];
+
+function link(from: Point, to: Point, radius: number, tipRadius = radius) {
+  const start = new THREE.Vector3(...from);
+  const delta = new THREE.Vector3(...to).sub(start);
+  const tube = new THREE.CylinderGeometry(tipRadius, radius, delta.length(), 12);
+  const middle = start.addScaledVector(delta, 0.5);
+  return tube
+    .applyQuaternion(
+      new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize()),
+    )
+    .translate(middle.x, middle.y, middle.z);
 }
 
-function createMaterials(bag: DisposableBag): GearMaterials {
-  const track = <T extends { dispose(): void }>(resource: T) => bag.track(resource);
-  return {
-    strut: track(
-      new THREE.MeshStandardMaterial({
-        name: 'GearStrut',
-        color: 0x6f757c,
-        metalness: 0.82,
-        roughness: 0.42,
-      }),
-    ),
-    chrome: track(
-      new THREE.MeshStandardMaterial({
-        name: 'GearChrome',
-        color: 0xc2c8cf,
-        metalness: 0.95,
-        roughness: 0.2,
-      }),
-    ),
-    rubber: track(
-      new THREE.MeshStandardMaterial({
-        name: 'GearRubber',
-        color: 0x111316,
-        metalness: 0.04,
-        roughness: 0.94,
-      }),
-    ),
-    hub: track(
-      new THREE.MeshStandardMaterial({
-        name: 'GearHub',
-        color: 0xa8aeb5,
-        metalness: 0.72,
-        roughness: 0.34,
-      }),
-    ),
-  };
+function revolved(profile: [number, number][], radius: number, width: number) {
+  const points = profile.map(([r, x]) => new THREE.Vector2(r * radius, x * width));
+  return new THREE.LatheGeometry(points, 24).rotateZ(-Math.PI / 2);
 }
 
-interface MeshSpec {
-  readonly bag: DisposableBag;
-  readonly parent: THREE.Object3D;
-  readonly geometry: THREE.BufferGeometry;
-  readonly material: THREE.Material;
-  readonly position: readonly [number, number, number];
-  readonly rotation?: readonly [number, number, number];
-}
-
-function addMesh({ bag, parent, geometry, material, position, rotation }: MeshSpec): THREE.Mesh {
-  bag.track(geometry);
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.set(position[0], position[1], position[2]);
-  if (rotation) mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  parent.add(mesh);
-  return mesh;
-}
-
-function addWheel(
+function buildLeg(
   bag: DisposableBag,
-  parent: THREE.Object3D,
-  materials: GearMaterials,
-  radius: number,
-  width: number,
-  x: number,
-  y: number,
-  z: number,
+  materials: { alloy: THREE.Material; chrome: THREE.Material; rubber: THREE.Material },
+  main: boolean,
 ) {
-  addMesh({
-    bag,
-    parent,
-    geometry: new THREE.CylinderGeometry(radius, radius, width, 22),
-    material: materials.rubber,
-    position: [x, y, z],
-    rotation: [0, 0, Math.PI / 2],
-  });
-  addMesh({
-    bag,
-    parent,
-    geometry: new THREE.CylinderGeometry(radius * 0.47, radius * 0.47, width * 1.08, 16),
-    material: materials.hub,
-    position: [x, y, z],
-    rotation: [0, 0, Math.PI / 2],
-  });
-}
+  const leg = new THREE.Group();
+  const radius = main ? 0.7 : 0.53;
+  const width = main ? 0.53 : 0.39;
+  const y = CONTACT_Y + radius - HINGE_Y;
+  const rake = main ? MAIN_RAKE : 0;
+  const strut = main ? 0.22 : 0.15;
+  const along = (t: number): Point => [0, t * y, rake * t];
+  const alloy: THREE.BufferGeometry[] = [
+    link(along(0), along(0.72), strut * 1.18, strut),
+    link(along(0.27), along(0.31), strut * 1.32),
+    link(along(0.56), along(0.61), strut * 1.24),
+    link(along(0.67), along(0.73), strut * 1.2),
+    link(along(0.93), along(1), strut),
+  ];
+  const chrome = [link(along(0.72), along(0.94), strut * 0.68)];
+  const rubber: THREE.BufferGeometry[] = [link(along(0.725), along(0.75), strut * 0.91)];
 
-function createNoseGear(bag: DisposableBag, materials: GearMaterials): THREE.Group {
-  const gear = new THREE.Group();
-  gear.name = LANDING_GEAR_NAMES.nose;
-  gear.position.set(0, -2.35, -26.5);
-  addMesh({
-    bag,
-    parent: gear,
-    geometry: new THREE.CylinderGeometry(0.17, 0.2, 1.4, 12),
-    material: materials.strut,
-    position: [0, -0.7, 0],
-  });
-  addMesh({
-    bag,
-    parent: gear,
-    geometry: new THREE.CylinderGeometry(0.11, 0.15, 1.15, 12),
-    material: materials.chrome,
-    position: [0, -1.85, 0],
-  });
-  addMesh({
-    bag,
-    parent: gear,
-    geometry: new THREE.CylinderGeometry(0.075, 0.075, 1.02, 10),
-    material: materials.strut,
-    position: [0, -2.42, 0],
-    rotation: [0, 0, Math.PI / 2],
-  });
-  addWheel(bag, gear, materials, 0.46, 0.27, 0.35, -2.42, 0);
-  addWheel(bag, gear, materials, 0.46, 0.27, -0.35, -2.42, 0);
-  return gear;
-}
-
-function createMainGear(
-  bag: DisposableBag,
-  materials: GearMaterials,
-  name: string,
-  side: 1 | -1,
-): THREE.Group {
-  const gear = new THREE.Group();
-  gear.name = name;
-  gear.position.set(side * 4.6, -2.45, -1.5);
-  addMesh({
-    bag,
-    parent: gear,
-    geometry: new THREE.CylinderGeometry(0.24, 0.28, 1.6, 14),
-    material: materials.strut,
-    position: [0, -0.8, 0],
-  });
-  addMesh({
-    bag,
-    parent: gear,
-    geometry: new THREE.CylinderGeometry(0.15, 0.2, 1.25, 14),
-    material: materials.chrome,
-    position: [0, -2.2, 0],
-  });
-  addMesh({
-    bag,
-    parent: gear,
-    geometry: new THREE.CylinderGeometry(0.14, 0.14, 1.75, 12),
-    material: materials.strut,
-    position: [0, -2.75, 0],
-    rotation: [Math.PI / 2, 0, 0],
-  });
-  for (const z of [-0.7, 0.7]) {
-    addWheel(bag, gear, materials, 0.62, 0.44, -0.4, -2.75, z);
-    addWheel(bag, gear, materials, 0.62, 0.44, 0.4, -2.75, z);
+  for (const side of [-1, 1]) {
+    const upper: Point = [side * strut, 0, main ? -1.65 : -1.28];
+    const knee: Point = [side * strut * 0.7, y * 0.8, rake - strut * 2.7];
+    const pipeX = side * strut;
+    chrome.push(link([pipeX, y * 0.21, rake * 0.21], [pipeX, y * 0.68, rake * 0.68], 0.024));
+    alloy.push(
+      link(upper, along(0.62), strut * 0.28, strut * 0.4),
+      link(along(0.69), knee, strut * 0.25),
+      link(knee, along(0.97), strut * 0.2),
+    );
   }
-  return gear;
+
+  const axlePitch = 1.55;
+  if (main) alloy.push(link([0, y, rake - axlePitch], [0, y, rake + axlePitch], 0.185));
+  const tire = revolved(
+    [
+      [0.43, -0.42],
+      [0.69, -0.5],
+      [0.84, -0.47],
+      [0.96, -0.37],
+      [1, -0.24],
+      [1, 0.24],
+      [0.96, 0.37],
+      [0.84, 0.47],
+      [0.69, 0.5],
+      [0.43, 0.42],
+    ],
+    radius,
+    width,
+  );
+  const rim = revolved(
+    [
+      [0, -0.49],
+      [0.16, -0.49],
+      [0.17, -0.31],
+      [0.33, -0.31],
+      [0.37, -0.47],
+      [0.46, -0.47],
+      [0.46, 0.47],
+      [0.37, 0.47],
+      [0.33, 0.31],
+      [0.17, 0.31],
+      [0.16, 0.49],
+      [0, 0.49],
+    ],
+    radius,
+    width,
+  );
+  const lug = new THREE.CylinderGeometry(radius * 0.042, radius * 0.042, width * 0.09, 6).rotateZ(
+    Math.PI / 2,
+  );
+  for (const offset of main ? [-axlePitch, 0, axlePitch] : [0]) {
+    const z = rake + offset;
+    const spacing = main ? (offset === 0 ? 1.47 : 1.4) : 0.75;
+    const half = spacing / 2;
+    alloy.push(link([-half, y, z], [half, y, z], strut * 0.65));
+    for (const x of [-half, half]) {
+      rubber.push(tire.clone().translate(x, y, z));
+      alloy.push(rim.clone().translate(x, y, z));
+      const face = x + Math.sign(x) * width * 0.34;
+      for (let i = 0; i < 8; i++) {
+        const angle = (i * Math.PI) / 4;
+        chrome.push(
+          lug
+            .clone()
+            .translate(
+              face,
+              y + Math.cos(angle) * radius * 0.255,
+              z + Math.sin(angle) * radius * 0.255,
+            ),
+        );
+      }
+    }
+  }
+
+  // Only the merged buffers reach the GPU. The two main legs share those buffers.
+  function batch(parts: THREE.BufferGeometry[], material: THREE.Material) {
+    const mesh = new THREE.Mesh(bag.track(mergeGeometries(parts)), material);
+    mesh.castShadow = mesh.receiveShadow = true;
+    leg.add(mesh);
+  }
+  batch(alloy, materials.alloy);
+  batch(chrome, materials.chrome);
+  batch(rubber, materials.rubber);
+  return leg;
 }
 
-/** Built in code because the A350 airframe asset ships with the belly closed. */
 export function createAirbusLandingGear(bag: DisposableBag): THREE.Group {
-  const materials = createMaterials(bag);
+  const finish = (name: string, color: number, metalness: number, roughness: number) =>
+    bag.track(new THREE.MeshStandardMaterial({ name, color, metalness, roughness }));
+  const materials = {
+    alloy: finish('GearAlloy', 0xc1c7c9, 0.46, 0.39),
+    chrome: finish('GearPiston', 0xe4e9ee, 0.88, 0.17),
+    rubber: finish('GearRubber', 0x282a30, 0.02, 0.81),
+  };
   const root = new THREE.Group();
   root.name = 'LandingGear';
-  root.add(
-    createNoseGear(bag, materials),
-    createMainGear(bag, materials, LANDING_GEAR_NAMES.left, -1),
-    createMainGear(bag, materials, LANDING_GEAR_NAMES.right, 1),
-  );
+  const nose = buildLeg(bag, materials, false);
+  const left = buildLeg(bag, materials, true);
+  const right = left.clone();
+  nose.name = LANDING_GEAR_NAMES.nose;
+  left.name = LANDING_GEAR_NAMES.left;
+  right.name = LANDING_GEAR_NAMES.right;
+  nose.position.set(0, HINGE_Y, NOSE_Z);
+  left.position.set(-TRACK / 2, HINGE_Y, NOSE_Z + WHEELBASE - MAIN_RAKE);
+  right.position.set(TRACK / 2, HINGE_Y, left.position.z);
+  nose.rotation.x = left.rotation.z = LANDING_GEAR_RETRACT_RAD;
+  right.rotation.z = -LANDING_GEAR_RETRACT_RAD;
+  nose.visible = left.visible = right.visible = false;
+  root.add(nose, left, right);
+  // Detach before the GLB loader traverses the airframe to dispose its own assets.
+  bag.add(() => root.removeFromParent());
   return root;
 }

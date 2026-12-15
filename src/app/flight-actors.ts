@@ -1,7 +1,10 @@
 import type { PerspectiveCamera, Quaternion, Vector3 } from 'three/webgpu';
-import type { CreateFlightDynamicsOptions, FlightSettings } from '@/contracts';
+import type { FlightSettings } from '@/contracts';
 import { FlightSession, type SessionActor } from '@/gameplay/session';
-import { createFlightDynamics } from '@/simulation/flight-dynamics';
+import {
+  createFlightDynamics,
+  type CreateFlightDynamicsOptions,
+} from '@/simulation/flight-dynamics';
 
 interface SceneActor extends SessionActor {
   readonly position: Vector3;

@@ -101,7 +101,35 @@ describe('visual aircraft rig', () => {
     rig.updateArticulated(input);
     expect(external.position.length()).toBe(0);
   });
-  it('builds and retracts the A350 landing gear', () => {
+
+  it('sets the A350-1000 twin nose wheels and both six-wheel bogies on one contact plane', () => {
+    const bag = new DisposableBag();
+    const gear = createAirbusLandingGear(bag);
+    const rig = createAircraftRig();
+    rig.attach(gear, 'a350-1000');
+    rig.updateArticulated(input);
+    gear.updateMatrixWorld();
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
+    function contact(x: number, z: number) {
+      ray.ray.origin.set(x, -10, z);
+      return ray.intersectObject(gear)[0]?.point.y;
+    }
+    const noseZ = gear.getObjectByName(LANDING_GEAR_NAMES.nose)!.position.z;
+    const plane = contact(-0.375, noseZ)!;
+    expect(plane).toBeLessThan(-5);
+    expect(contact(0.375, noseZ)).toBeCloseTo(plane);
+    for (const centerX of [-10.73 / 2, 10.73 / 2]) {
+      for (const offset of [-1.55, 0, 1.55]) {
+        const axleZ = noseZ + 32.48 + offset;
+        expect(contact(centerX - 0.7, axleZ)).toBeCloseTo(plane);
+        expect(contact(centerX + 0.7, axleZ)).toBeCloseTo(plane);
+      }
+    }
+    rig.dispose();
+    bag.dispose();
+  });
+
+  it('retracts the A350 legs inward and retraces the same pose after reversing', () => {
     const bag = new DisposableBag();
     const gear = createAirbusLandingGear(bag);
     expect(gear.children).toHaveLength(3);
@@ -118,6 +146,21 @@ describe('visual aircraft rig', () => {
     expect(left.rotation.z).toBeCloseTo(LANDING_GEAR_RETRACT_RAD);
     expect(right.rotation.z).toBeCloseTo(-LANDING_GEAR_RETRACT_RAD);
     expect(nose.visible).toBe(false);
+    const bounds = new THREE.Box3();
+    for (const leg of [left, right, nose])
+      expect(bounds.setFromObject(leg, true).min.y).toBeGreaterThan(-3);
+
+    rig.updateArticulated({ ...input, gearActual: 0.5 });
+    const midway = left.rotation.z;
+    expect(midway).toBeGreaterThan(0);
+    expect(midway).toBeLessThan(LANDING_GEAR_RETRACT_RAD);
+    expect(right.rotation.z).toBeCloseTo(-midway);
+    expect(left.visible && right.visible && nose.visible).toBe(true);
+    rig.updateArticulated({ ...input, gearActual: 0.6 });
+    expect(left.rotation.z).toBeLessThan(midway);
+    rig.updateArticulated({ ...input, gearActual: 0.5 });
+    expect(left.rotation.z).toBeCloseTo(midway);
+
     rig.updateArticulated({ ...input, gearActual: 1 });
     expect(nose.rotation.x).toBeCloseTo(0);
     expect(left.rotation.z).toBeCloseTo(0);
@@ -125,5 +168,27 @@ describe('visual aircraft rig', () => {
     expect(nose.visible).toBe(true);
     rig.dispose();
     bag.dispose();
+  });
+
+  it('releases shared landing gear buffers once and detaches them before airframe cleanup', () => {
+    const bag = new DisposableBag();
+    const gear = createAirbusLandingGear(bag);
+    part('Airframe').add(gear);
+    const buffers = new Set<THREE.BufferGeometry>();
+    let meshes = 0;
+    gear.traverse((node) => {
+      if (node instanceof THREE.Mesh) {
+        meshes++;
+        buffers.add(node.geometry as THREE.BufferGeometry);
+      }
+    });
+    expect(buffers.size).toBeLessThan(meshes);
+    const disposed: THREE.BufferGeometry[] = [];
+    for (const geometry of buffers)
+      geometry.addEventListener('dispose', () => disposed.push(geometry));
+    bag.dispose();
+    expect(gear.parent).toBeNull();
+    expect(disposed).toHaveLength(buffers.size);
+    expect(new Set(disposed)).toEqual(buffers);
   });
 });

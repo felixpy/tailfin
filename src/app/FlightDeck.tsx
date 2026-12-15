@@ -91,6 +91,8 @@ export default function FlightDeck() {
       },
       flyToRandomLandmark: () => handleRef.current?.flyToRandomLandmark(),
       setTargetAltitude: (meters: number) => handleRef.current?.setTargetAltitude(meters),
+      getGearState: () => handleRef.current?.getGearState(),
+      toggleGear: () => handleRef.current?.toggleGear(),
       getAltitudeState: () => handleRef.current?.getAltitudeState(),
       getTelemetry: () => handleRef.current?.getTelemetry(),
       setAircraft: (id: AircraftId) => handleRef.current?.setAircraft(id),

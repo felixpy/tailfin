@@ -3,19 +3,18 @@ import type { FixedWingProfile } from '@/config/flight-profiles';
 import { GRAND_TOUR_WAYPOINTS, REGION_SPAWNS } from '@/config/regions.catalog';
 import type { AltitudeState, RegionPreset } from '@/contracts';
 import {
-  ALTITUDE_MAX_M,
   ALTITUDE_MIN_M,
   clamp,
   flightTimeStep,
   computeAltitudeMode,
   computeEffectiveAltitudeTarget,
-  computeFlightPathPitchRad,
-  computeTargetVerticalSpeedMps,
   createInitialTelemetry,
   damp,
   DEG_TO_RAD,
   getWeatherTurbulenceScale,
   GRAVITY,
+  HARD_TERRAIN_FLOOR_M,
+  MANUAL_CEILING_M,
   sampleSurroundingTerrainPeak,
   sampleTurbulence,
   selectNearestTourWaypoint,
@@ -38,12 +37,9 @@ import { bankLoadFactor, cruisePropulsion, stepLongitudinalPropulsion } from './
 
 const MAX_AUTOPILOT_BANK_RAD = 24 * DEG_TO_RAD;
 const TERRAIN_CLEARANCE_M = 220;
-const HARD_TERRAIN_FLOOR_M = 65;
-const MANUAL_CEILING_M = 20000;
-const VERTICAL_SPEED_RESPONSE = 1.65;
 
 function validateProfile(profile: FixedWingProfile): void {
-  const { lateral, rpm, throttle, pitch, speedResponse, turbulence } = profile;
+  const { lateral, longitudinal, rpm, throttle, pitch, speedResponse, turbulence } = profile;
   for (const envelope of [profile, profile.fullFlaps]) {
     const { minimumKt, cruiseKt, maximumKt } = envelope;
     if (!(
@@ -62,6 +58,13 @@ function validateProfile(profile: FixedWingProfile): void {
   }
   if (!(Object.values(lateral).every(positive) && lateral.bank < 90)) {
     throw new RangeError('Invalid lateral response');
+  }
+  if (!(
+    Object.values(longitudinal).every(positive) &&
+    longitudinal.noseUp < 90 &&
+    longitudinal.noseDown < 90
+  )) {
+    throw new RangeError('Invalid longitudinal response');
   }
   const trim = throttle.trim ?? throttle.idle;
   if (!(
@@ -125,7 +128,6 @@ export function createFixedWingModel(
   let flapsActual = telemetry.flaps;
   let elevator = previous?.elevator ?? 0;
   let gLoadSmoothed = telemetry.gLoad;
-  let manualAttitude = false;
   const longitudinal = new LongitudinalControl();
 
   const altitude = previous?.getAltitudeState();
@@ -154,11 +156,18 @@ export function createFixedWingModel(
   }
 
   function setTargetAltitude(meters: number): number {
-    manualAttitude = false;
+    longitudinal.mode = 'altitude';
     selectedAltM = snapTargetAltitudeM(meters);
     effectiveTargetAltM = Math.max(selectedAltM, msaFloorM);
     syncAltitudeTelemetry();
     return selectedAltM;
+  }
+
+  function altitudeMode(): AltitudeState['mode'] {
+    if (longitudinal.mode === 'altitude')
+      return computeAltitudeMode(pose.y, effectiveTargetAltM, pose.vy);
+    if (Math.abs(pose.vy) < 0.5) return 'ALT';
+    return pose.vy > 0 ? 'CLB' : 'DES';
   }
 
   function getAltitudeState(): AltitudeState {
@@ -168,7 +177,7 @@ export function createFixedWingModel(
       currentAltM: pose.y,
       msaFloorM,
       msaActive: msaFloorM > selectedAltM,
-      mode: computeAltitudeMode(pose.y, effectiveTargetAltM, pose.vy),
+      mode: altitudeMode(),
     };
   }
 
@@ -176,7 +185,7 @@ export function createFixedWingModel(
     telemetry.selectedAltM = selectedAltM;
     telemetry.msaFloorM = msaFloorM;
     telemetry.msaActive = msaFloorM > selectedAltM;
-    telemetry.altMode = computeAltitudeMode(pose.y, effectiveTargetAltM, pose.vy);
+    telemetry.altMode = altitudeMode();
   }
 
   function syncTelemetry(groundY: number, loadFactorBase: number): void {
@@ -220,8 +229,7 @@ export function createFixedWingModel(
     flapsActual = flaps;
     elevator = 0;
     gLoadSmoothed = 1;
-    manualAttitude = false;
-    longitudinal.reset();
+    longitudinal.reset(pose, engine.speedMps);
     telemetry.inCloud = 0;
     syncTelemetry(Math.max(0, sampleElevation(pose.x, pose.z)), 1);
   }
@@ -248,10 +256,10 @@ export function createFixedWingModel(
     pose.z = 0;
     const floor = Math.max(0, sampleElevation(0, 0)) + HARD_TERRAIN_FLOOR_M;
     refreshAltitudeTarget();
-    // A shared frame can be mid-climb, between the selector's 1 km detents.
+    // A shared flight can be outside the autopilot's selectable altitude range.
     if (options.immediate === false) pose.y = Math.max(pose.y, floor);
     else if (options.exactAltitude && Number.isFinite(options.altM)) {
-      pose.y = Math.max(clamp(options.altM, ALTITUDE_MIN_M, ALTITUDE_MAX_M), msaFloorM, floor);
+      pose.y = Math.max(floor, Math.min(options.altM, MANUAL_CEILING_M));
     } else pose.y = effectiveTargetAltM;
     resetKinematics(0);
   }
@@ -272,7 +280,8 @@ export function createFixedWingModel(
     if (autopilot === enabled) return;
     autopilot = enabled;
     if (!enabled) return;
-    manualAttitude = false;
+    longitudinal.mode = 'altitude';
+    syncAltitudeTelemetry();
     if (headingHoldRad !== null) headingHoldRad = lateral.trackYawRad;
     else waypointIndex = selectNearestTourWaypoint(pose.x, pose.z, lateral.trackYawRad);
   }
@@ -346,37 +355,19 @@ export function createFixedWingModel(
     const heave = sampleTurbulence(elapsed * 0.55, 2.9) * (0.35 + turbulence * 0.65);
     const gust = sampleTurbulence(elapsed * 0.92, 3.1) * 0.85 * DEG_TO_RAD * turbulence;
 
-    if (pitchAxis !== 0 && !manualAttitude) {
-      // Enter manual flight from wherever the flight path already points.
-      longitudinal.reset(Math.atan2(pose.vy, engine.speedMps));
-      manualAttitude = true;
-    }
-
-    let pitchDemand = 0;
-    if (manualAttitude) {
-      pitchDemand = longitudinal.step({
-        dt,
-        pitchAxis,
-        tuning: profile.lateral,
-        response: input.turnResponse,
-        autoLevel: input.autoLevel,
-        gustRad: gust,
-      });
-      pose.pitchRad = longitudinal.pitchRad;
-      // The aircraft flies where its nose points.
-      pose.vy = engine.speedMps * Math.tan(pose.pitchRad);
-    } else {
-      const desiredVs = computeTargetVerticalSpeedMps(pose.y, effectiveTargetAltM, heave);
-      pose.vy = damp(pose.vy, desiredVs, VERTICAL_SPEED_RESPONSE, dt);
-      pitchDemand = computeFlightPathPitchRad(pose.vy, engine.speedMps, profile.pitch);
-      pose.pitchRad = damp(
-        pose.pitchRad,
-        clamp(pitchDemand + gust, -8.5 * DEG_TO_RAD, 10.5 * DEG_TO_RAD),
-        3.6,
-        dt,
-      );
-    }
-    pose.y += pose.vy * dt;
+    const pitchDemand = longitudinal.step(pose, {
+      dt,
+      pitchAxis,
+      level,
+      speedMps: engine.speedMps,
+      targetAltitudeM: effectiveTargetAltM,
+      heaveM: heave,
+      pitch: profile.pitch,
+      tuning: profile.longitudinal,
+      response: input.turnResponse,
+      autoLevel: input.autoLevel,
+      gustRad: gust,
+    });
 
     if (pose.y > MANUAL_CEILING_M) {
       pose.y = MANUAL_CEILING_M;
@@ -387,12 +378,7 @@ export function createFixedWingModel(
       pose.y = hardFloor;
       if (pose.vy < 0) pose.vy = 0;
     }
-    elevator = damp(
-      elevator,
-      clamp(pitchDemand * 2.6 + gust * 3.8 + (loadFactorBase - 1) * 0.45, -1, 1),
-      7.5,
-      dt,
-    );
+    elevator = damp(elevator, clamp(pitchDemand + (loadFactorBase - 1) * 0.45, -1, 1), 7.5, dt);
     const turbG = sampleTurbulence(elapsed * 2.3, 5.4) * 0.065 * turbulence;
     gLoadSmoothed = damp(gLoadSmoothed, loadFactorBase + turbG, 6, dt);
     syncTelemetry(groundY, loadFactorBase);
@@ -402,6 +388,7 @@ export function createFixedWingModel(
     // Retain the ground track, not any transient yaw from the old model's pedals.
     const track = pose.vx || pose.vz ? Math.atan2(-pose.vx, -pose.vz) : pose.yawRad;
     lateral.reset(track, pose.bankRightRad);
+    longitudinal.reset(pose, engine.speedMps, previous.verticalMode);
     engine.rpm = telemetry.rpm;
     syncTelemetry(Math.max(0, sampleElevation(pose.x, pose.z)), bankLoadFactor(pose.bankRightRad));
   } else {
@@ -413,6 +400,9 @@ export function createFixedWingModel(
     telemetry,
     get autopilot() {
       return autopilot;
+    },
+    get verticalMode() {
+      return longitudinal.mode;
     },
     get flapsTarget() {
       return flapsTarget;
