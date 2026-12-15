@@ -17,15 +17,12 @@ jobs:
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    outputs:
-      changelog: ${{ steps.notes.outputs.changed }}
     env:
       HUSKY: '0'
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && '0' || '1' }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v6
         with:
@@ -38,47 +35,5 @@ jobs:
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: printf '%s\n' "$PR_TITLE" | pnpm exec commitlint
-      - name: Generate changelog
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        id: notes
-        run: |
-          pnpm changelog
-          if ! git diff --quiet -- CHANGELOG.md; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: Check source, core coverage, assets and build
         run: pnpm check
-      - uses: actions/upload-artifact@v7
-        if: steps.notes.outputs.changed == 'true'
-        with:
-          name: changelog
-          path: CHANGELOG.md
-          if-no-files-found: error
-          retention-days: 1
-          overwrite: true
-
-  changelog:
-    needs: check
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.check.outputs.changelog == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v8
-        with:
-          name: changelog
-          path: ${{ runner.temp }}/notes
-      - name: Commit changes to the checked revision
-        run: |
-          tip=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
-          if [ "$tip" != "$GITHUB_SHA" ]; then
-            echo "A newer push will refresh the changelog."
-            exit 0
-          fi
-          cp "$RUNNER_TEMP/notes/CHANGELOG.md" CHANGELOG.md
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'chore: update changelog' -- CHANGELOG.md
-          git push origin HEAD:refs/heads/main
