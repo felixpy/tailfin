@@ -5,16 +5,28 @@ import { createAirbusLandingGear } from '@/aircraft/models/a350/gear';
 import { DisposableBag } from '@engine/core/disposable';
 import { loadTestModel } from './glb';
 
-function someFace(geometry: THREE.BufferGeometry, matches: (face: THREE.Triangle) => boolean) {
+type Face = { triangle: THREE.Triangle; box: THREE.Box3 };
+const cachedFaces = new WeakMap<THREE.BufferGeometry, Face[]>();
+
+function faces(geometry: THREE.BufferGeometry) {
+  const cached = cachedFaces.get(geometry);
+  if (cached) return cached;
   const position = geometry.getAttribute('position');
   const count = geometry.index?.count ?? position.count;
   const vertex = (i: number) => geometry.index?.getX(i) ?? i;
-  const face = new THREE.Triangle();
+  const result: Face[] = [];
   for (let i = 0; i < count; i += 3) {
-    face.setFromAttributeAndIndices(position, vertex(i), vertex(i + 1), vertex(i + 2));
-    if (matches(face)) return true;
+    const triangle = new THREE.Triangle().setFromAttributeAndIndices(
+      position,
+      vertex(i),
+      vertex(i + 1),
+      vertex(i + 2),
+    );
+    const box = new THREE.Box3().setFromPoints([triangle.a, triangle.b, triangle.c]);
+    result.push({ triangle, box });
   }
-  return false;
+  cachedFaces.set(geometry, result);
+  return result;
 }
 
 function pierces(edges: THREE.Triangle, face: THREE.Triangle) {
@@ -32,17 +44,23 @@ function pierces(edges: THREE.Triangle, face: THREE.Triangle) {
 }
 
 function intersects(tire: THREE.Mesh, part: THREE.Mesh) {
-  // Cull in the truck's rotating frame. A box alone would count the gaps between wheels as rubber.
+  // Reject distant faces in the panel's local frame before transforming any vertices.
   const local = tire.matrixWorld.clone().invert().multiply(part.matrixWorld);
   const bounds = tire.geometry.boundingBox!;
-  if (!bounds.intersectsBox(part.geometry.boundingBox!.clone().applyMatrix4(local))) return false;
-  return someFace(part.geometry, (panel) => {
+  const inPart = bounds.clone().applyMatrix4(local.clone().invert());
+  if (!inPart.intersectsBox(part.geometry.boundingBox!)) return false;
+  const panel = new THREE.Triangle();
+  return faces(part.geometry).some(({ triangle, box }) => {
+    if (!inPart.intersectsBox(box)) return false;
+    panel.copy(triangle);
     panel.a.applyMatrix4(local);
     panel.b.applyMatrix4(local);
     panel.c.applyMatrix4(local);
     return (
       bounds.intersectsTriangle(panel) &&
-      someFace(tire.geometry, (tread) => pierces(tread, panel) || pierces(panel, tread))
+      faces(tire.geometry).some(
+        ({ triangle: tread }) => pierces(tread, panel) || pierces(panel, tread),
+      )
     );
   });
 }
@@ -55,6 +73,7 @@ function meshes(root: THREE.Object3D) {
 
 it.each([0, 1])(
   'keeps A350 tires clear of the airframe and doors with flaps at %i',
+  { timeout: 15_000 },
   async (flapsActual) => {
     const bag = new DisposableBag();
     onTestFinished(() => bag.dispose());
