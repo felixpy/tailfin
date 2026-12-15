@@ -8,7 +8,7 @@
 
 Run `pnpm check` for the [same checks as CI](.github/workflows/ci.yml). For a shorter loop, use `pnpm test` with a test path. Use a Conventional Commit title such as `fix(camera): keep the wing visible during a turn` for the pull request.
 
-After checks pass on `main`, CI updates the [changelog](CHANGELOG.md) by UTC date for features, fixes, performance improvements, reverts and breaking changes. Preview your branch with `pnpm changelog --dry-run`.
+The [changelog](CHANGELOG.md) is updated when preparing a release. With a full Git history, preview the entries with `pnpm changelog --dry-run` and run `pnpm changelog` to update the file for review.
 
 Describe what a player can do differently and how you checked it. For a visual change, compare the same flight, light and camera in motion. For an interface change, try a keyboard and a narrow window with a long translation. A [recording plan](docs/recording.md) can make a subtle issue easy to reproduce.
 
