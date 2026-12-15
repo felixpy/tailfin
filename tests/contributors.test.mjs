@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { gallery } from '../scripts/contributors.mjs';
+import { gallery, insertProfiles } from '../scripts/contributors.mjs';
 
 function person(id, contributions = 1) {
   return { id, login: `pilot-${id}`, contributions, type: 'User' };
@@ -50,4 +50,37 @@ it('fails before publishing an empty, unsafe or incomplete gallery', async () =>
   const users = [[person(1)]];
   await expect(gallery(users, () => new Response(null, { status: 503 }))).rejects.toThrow('503');
   await expect(gallery(users, () => new Response('<svg/>'))).rejects.toThrow('Invalid avatar type');
+});
+
+it('gives each profile a separately linked, round portrait with a stable asset URL', async () => {
+  const first = await gallery([[person(2, 3), person(1)]], avatar);
+  const updated = await gallery([[person(1, 4), person(2)]], () => avatar('new picture'));
+  expect(updated.links).toBe(first.links);
+  expect(updated.files.get('1.svg')).not.toBe(first.files.get('1.svg'));
+  expect(first.files.size).toBe(2);
+  for (const id of [1, 2]) {
+    const link = first.links.split('\n')[id - 1];
+    expect(link).toContain(`<a href="https://github.com/pilot-${id}"><img`);
+    expect(link).toContain(`/avatars/${id}.svg"`);
+    expect(link).toContain(`alt="@pilot-${id}"`);
+    expect(first.files.get(`${id}.svg`)).toContain('clip-path="url(#circle)"');
+    expect(first.files.get(`${id}.svg`)).toContain('href="data:image/png;base64,');
+  }
+});
+
+it('updates names, additions and removals without rewriting the surrounding copy', async () => {
+  const previous = await gallery([[person(1), person(2)]], avatar);
+  const next = await gallery([[{ ...person(1), login: 'renamed' }, person(3)]], avatar);
+  const block = (links) =>
+    `Intro\n<!-- contributors:start -->\n\n${links}\n\n<!-- contributors:end -->\n尾声`;
+  const text = insertProfiles(block(previous.links), next.links);
+  expect(text).toBe(block(next.links));
+  expect(insertProfiles(text, next.links)).toBe(text);
+  expect(text).toContain('github.com/renamed');
+  expect(text).toContain('avatars/1.svg');
+  expect(text).toContain('github.com/pilot-3');
+  expect(text).not.toContain('pilot-2');
+  for (const invalid of ['', text + text, '<!-- contributors:end --><!-- contributors:start -->']) {
+    expect(() => insertProfiles(invalid, next.links)).toThrow('exactly one contributor block');
+  }
 });
