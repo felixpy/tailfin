@@ -9,7 +9,7 @@ import {
   QUALITY_LEVELS,
   type QualityMode,
 } from '@engine/core/flight-quality';
-import { buildDischarge } from '@/atmosphere/leader';
+import { buildDischarge } from '@/atmosphere/weather/leader';
 import { sampleStormFlash } from '@/atmosphere/weather-lighting';
 import { Vector3 } from 'three/webgpu';
 

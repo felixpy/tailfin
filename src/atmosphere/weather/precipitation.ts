@@ -27,7 +27,7 @@ import {
   vec4,
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
-import type { AtmosphereUniforms } from './atmosphere-uniforms';
+import type { AtmosphereUniforms } from '../atmosphere-uniforms';
 
 export const VAPOR_BOX_X = 64;
 export const VAPOR_BOX_Y = 38;

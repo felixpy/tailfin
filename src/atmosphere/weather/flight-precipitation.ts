@@ -2,7 +2,7 @@ import type { DisposableBag } from '@engine/core/disposable';
 import * as THREE from 'three/webgpu';
 import { cockpitView } from '@/config/fleet.catalog';
 import type { AtmosphereUpdateInput } from '@/contracts';
-import type { AtmosphereUniforms } from './atmosphere-uniforms';
+import type { AtmosphereUniforms } from '../atmosphere-uniforms';
 import {
   createCloudVaporVolume,
   createRainVolume,

@@ -27,7 +27,7 @@ import {
   EARTH_CURVATURE_FACTOR,
   WEATHER_WORLD_SPAN,
   type AtmosphereUniforms,
-} from './atmosphere-uniforms';
+} from '../atmosphere-uniforms';
 import { createCloudField } from './cloud-density-shader';
 
 type Position = THREE.Node<'vec3'>;

@@ -24,7 +24,7 @@ import {
   vec4,
 } from 'three/tsl';
 import type * as THREE from 'three/webgpu';
-import { MAX_CLOUD_DIST, type AtmosphereUniforms } from './atmosphere-uniforms';
+import { MAX_CLOUD_DIST, type AtmosphereUniforms } from '../atmosphere-uniforms';
 
 const rgbToYCoCg = (c: THREE.Node<'vec3'>) =>
   vec3(

@@ -7,7 +7,7 @@ import type {
   WeatherPreset,
   WeatherStyle,
 } from '@/contracts';
-import type { WeatherMapData } from './cloud-noise';
+import type { WeatherMapData } from './clouds/cloud-noise';
 import type { SkyPalette } from './sky-shader';
 
 export const DEFAULT_CRUISE_ALT_M = 12_000;

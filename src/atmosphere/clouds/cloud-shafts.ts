@@ -18,7 +18,7 @@ import {
   vec4,
 } from 'three/tsl';
 import type * as THREE from 'three/webgpu';
-import type { AtmosphereUniforms } from './atmosphere-uniforms';
+import type { AtmosphereUniforms } from '../atmosphere-uniforms';
 import type { CloudVolume } from './cloud-volume';
 
 type Position = THREE.Node<'vec3'>;

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { DETAIL_3D_SIZE, NOISE_3D_SIZE, WEATHER_TEX_SIZE } from './atmosphere-uniforms';
+import { DETAIL_3D_SIZE, NOISE_3D_SIZE, WEATHER_TEX_SIZE } from '../atmosphere-uniforms';
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;

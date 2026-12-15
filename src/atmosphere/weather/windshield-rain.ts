@@ -27,7 +27,7 @@ import {
   vec3,
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
-import type { AtmosphereUniforms } from './atmosphere-uniforms';
+import type { AtmosphereUniforms } from '../atmosphere-uniforms';
 
 export interface WindshieldRainUniforms {
   readonly uCockpitInvRot: THREE.UniformNode<'mat3'>;

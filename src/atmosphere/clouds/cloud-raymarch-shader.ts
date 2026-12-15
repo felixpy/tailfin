@@ -38,7 +38,7 @@ import {
   MAX_CLOUD_DIST,
   type AtmosphereUniforms,
   type SkyRadianceEvalFn,
-} from './atmosphere-uniforms';
+} from '../atmosphere-uniforms';
 import { cloudPhase, cloudRadiance, createCloudOptics } from './cloud-scattering';
 import { createCloudShafts } from './cloud-shafts';
 import type { CloudVolume } from './cloud-volume';

@@ -13,9 +13,9 @@ import {
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { AtmosphereCloudsHandle, AtmosphereUpdateInput } from '@/contracts';
-import type { AtmosphereUniforms } from './atmosphere-uniforms';
+import type { AtmosphereUniforms } from '../atmosphere-uniforms';
 import { buildDischarge, type Discharge } from './leader';
-import { sampleStormFlash } from './weather-lighting';
+import { sampleStormFlash } from '../weather-lighting';
 
 const CAPACITY = 4200;
 type Sample = AtmosphereCloudsHandle['sampleCloudDensityCPU'];

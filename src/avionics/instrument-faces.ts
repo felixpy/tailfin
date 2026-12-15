@@ -118,7 +118,7 @@ export function createInstrumentFaces() {
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
-  // The panel transforms are shared with the tooling in studio/aircraft.
+  // The panel transforms are shared with the tooling in studio/sr22t.
   function panel(x: number, y: number, z: number, tilt: number) {
     const c = Math.cos(tilt * DEG_TO_RAD);
     const s = Math.sin(tilt * DEG_TO_RAD);

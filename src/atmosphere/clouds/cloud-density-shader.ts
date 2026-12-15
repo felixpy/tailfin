@@ -27,7 +27,7 @@ import {
   CLOUD_ROT58_SIN,
   INV_WEATHER_WORLD_SPAN,
   type AtmosphereUniforms,
-} from './atmosphere-uniforms';
+} from '../atmosphere-uniforms';
 
 export const evalCloudDomainWarpXZ = Fn(([xz]: [THREE.Node<'vec2'>]) => {
   const warpX = sin(dot(xz, vec2(0.000113, 0.000067)))

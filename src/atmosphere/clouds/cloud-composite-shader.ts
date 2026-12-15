@@ -18,10 +18,14 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import type { LightningPass } from './lightning-pass';
+import type { LightningPass } from '../weather/lightning-pass';
 import type * as THREE from 'three/webgpu';
-import { MAX_CLOUD_DIST, WEATHER_WORLD_SPAN, type AtmosphereUniforms } from './atmosphere-uniforms';
-import { createApplyWindscreenRain, type WindshieldRainUniforms } from './windshield-rain';
+import {
+  MAX_CLOUD_DIST,
+  WEATHER_WORLD_SPAN,
+  type AtmosphereUniforms,
+} from '../atmosphere-uniforms';
+import { createApplyWindscreenRain, type WindshieldRainUniforms } from '../weather/windshield-rain';
 
 export function buildCloudCompositeNode(params: {
   u: AtmosphereUniforms;

@@ -1,4 +1,4 @@
-import { createCloudHistory } from '@/atmosphere/cloud-history';
+import { createCloudHistory } from '@/atmosphere/clouds/cloud-history';
 import { Matrix4, PerspectiveCamera, Vector2, Vector3 } from 'three/webgpu';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
@@ -12,9 +12,9 @@ import {
   createCloudDetail3DTexture,
   createCloudNoise3DTexture,
   createWeatherMapTexture,
-} from '@/atmosphere/cloud-noise';
-import { cloudResolveSize } from '@/atmosphere/cloud-raymarch-pass';
-import { createCloudSamplingTexture, setCloudSubpixel } from '@/atmosphere/cloud-sampling';
+} from '@/atmosphere/clouds/cloud-noise';
+import { cloudResolveSize } from '@/atmosphere/clouds/cloud-raymarch-pass';
+import { createCloudSamplingTexture, setCloudSubpixel } from '@/atmosphere/clouds/cloud-sampling';
 import { createSkyPalette } from '@/atmosphere/sky-shader';
 import { WEATHER_STYLES } from '@/config/weather.presets';
 import type { WeatherPreset } from '@/contracts';

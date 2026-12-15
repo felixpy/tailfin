@@ -1,6 +1,6 @@
 import { DisposableBag } from '@engine/core/disposable';
-import { createLightningPass } from './lightning-pass';
-import { createFlightPrecipitation } from './flight-precipitation';
+import { createLightningPass } from './weather/lightning-pass';
+import { createFlightPrecipitation } from './weather/flight-precipitation';
 import { float } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import { cockpitView, FLEET } from '@/config/fleet.catalog';
@@ -33,15 +33,15 @@ import {
   type AtmosphereUniforms,
   type ExtendedAtmosphereCloudsHandle,
 } from './atmosphere-uniforms';
-import { buildCloudCompositeNode } from './cloud-composite-shader';
+import { buildCloudCompositeNode } from './clouds/cloud-composite-shader';
 import {
   createCloudDetail3DTexture,
   createCloudNoise3DTexture,
   createWeatherMapTexture,
-} from './cloud-noise';
-import { VolumetricCloudTemporalNode } from './cloud-raymarch-pass';
-import { createCloudHistory } from './cloud-history';
-import { createCloudVolume } from './cloud-volume';
+} from './clouds/cloud-noise';
+import { VolumetricCloudTemporalNode } from './clouds/cloud-raymarch-pass';
+import { createCloudHistory } from './clouds/cloud-history';
+import { createCloudVolume } from './clouds/cloud-volume';
 
 import {
   computeSunDirection,

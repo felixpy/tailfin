@@ -6,7 +6,7 @@ import {
   MAX_CLOUD_RESOLVE_EDGE,
   type AtmosphereUniforms,
   type SkyRadianceEvalFn,
-} from './atmosphere-uniforms';
+} from '../atmosphere-uniforms';
 import { buildCloudRaymarchMaterial } from './cloud-raymarch-shader';
 import { buildCloudResolveMaterial } from './cloud-resolve-shader';
 import { createCloudSamplingTexture, setCloudSubpixel } from './cloud-sampling';
