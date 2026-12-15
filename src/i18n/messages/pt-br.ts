@@ -186,6 +186,7 @@ export const messages = {
     bank: 'Inclinar esq. / dir.',
     level: 'Nivelar asas',
     rudder: 'Leme',
+    pitch: 'Nariz para baixo / cima',
     throttle: 'Potência',
     views: 'Vistas',
     radio: 'Rádio',

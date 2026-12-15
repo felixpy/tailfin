@@ -186,6 +186,7 @@ export const messages = {
     bank: 'Крен влево / вправо',
     level: 'Убрать крен',
     rudder: 'Руль направления',
+    pitch: 'Нос вниз / вверх',
     throttle: 'Тяга',
     views: 'Виды',
     radio: 'Радио',

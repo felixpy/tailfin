@@ -183,6 +183,7 @@ export const messages = {
     bank: '좌우 기울이기',
     level: '수평 복귀',
     rudder: '방향타',
+    pitch: '기수 내리기 / 올리기',
     throttle: '스로틀',
     views: '시점 전환',
     radio: '라디오',

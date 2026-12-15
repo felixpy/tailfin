@@ -186,6 +186,7 @@ export const messages = {
     bank: 'Rollio sx / dx',
     level: 'Livella le ali',
     rudder: 'Timone',
+    pitch: 'Muso giù / su',
     throttle: 'Manetta',
     views: 'Viste',
     radio: 'Radio',

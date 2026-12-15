@@ -46,7 +46,13 @@ export interface ExtendedFlightDynamicsHandle extends FlightDynamicsHandle {
   releaseControls(): void;
 }
 
-const NEUTRAL = { rollAxis: 0, rudderAxis: 0, throttleAxis: 0, level: false } as const;
+const NEUTRAL = {
+  rollAxis: 0,
+  pitchAxis: 0,
+  rudderAxis: 0,
+  throttleAxis: 0,
+  level: false,
+} as const;
 
 export function createFlightDynamics(
   options: CreateFlightDynamicsOptions,

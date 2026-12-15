@@ -186,6 +186,7 @@ export const messages = {
     bank: 'Links / rechts rollen',
     level: 'Flügel ausrichten',
     rudder: 'Seitenruder',
+    pitch: 'Nase runter / hoch',
     throttle: 'Schub',
     views: 'Ansichten',
     radio: 'Radio',

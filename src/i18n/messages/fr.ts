@@ -187,6 +187,7 @@ export const messages = {
     bank: 'Inclinaison G/D',
     level: 'Ailes à plat',
     rudder: 'Gouverne de direction',
+    pitch: 'Nez bas / haut',
     throttle: 'Gaz',
     views: 'Vues',
     radio: 'Radio',

@@ -183,6 +183,7 @@ export const messages = {
     bank: '向左 / 向右滾轉',
     level: '機翼改平',
     rudder: '方向舵',
+    pitch: '機頭下俯 / 上仰',
     throttle: '油門',
     views: '切換視角',
     radio: '切換電台',

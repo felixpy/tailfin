@@ -183,6 +183,7 @@ export const messages = {
     bank: '左旋回 / 右旋回',
     level: '水平に戻す',
     rudder: '方向舵',
+    pitch: '機首下げ / 上げ',
     throttle: 'スロットル',
     views: '視点切替',
     radio: 'ラジオ',

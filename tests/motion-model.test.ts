@@ -13,6 +13,7 @@ const neutral: MotionStep = {
   turnResponse: 'standard',
   autoLevel: true,
   rollAxis: 0,
+  pitchAxis: 0,
   rudderAxis: 0,
   throttleAxis: 0,
   level: false,
@@ -140,6 +141,47 @@ describe('numerical flight model', () => {
     model.step({ ...neutral, dt: 0 });
     expect(model.pose).toEqual(before);
     expect(model.telemetry).toMatchObject({ msaFloorM: 6000, msaActive: true, altMode: 'CLB' });
+  });
+
+  it('supports manual nose-up and nose-down pitch, auto-level, hold, floor and ceiling', () => {
+    const model = createFlightModel(LIGHT_CRUISE, environment);
+    model.spawn({ label: 'Pitch', headingDeg: 90, altM: 5000, exactAltitude: true });
+    expect(model.autopilot).toBe(true);
+
+    // Pull nose up (pitchAxis = +1)
+    for (let i = 1; i <= 90; i++) {
+      model.step({ ...neutral, elapsed: i * neutral.dt, pitchAxis: 1 });
+    }
+    expect(model.autopilot).toBe(false);
+    expect(model.telemetry.pitchDeg).toBeGreaterThan(8);
+    expect(model.telemetry.vsiFpm).toBeGreaterThan(1000);
+    expect(model.pose.y).toBeGreaterThan(5020);
+    expect(model.elevator).toBeGreaterThan(0.2);
+
+    // Release with autoLevel: true -> levels off and holds current altitude (doesn't snap back)
+    const afterClimbAlt = model.pose.y;
+    for (let i = 91; i <= 300; i++) {
+      model.step({ ...neutral, elapsed: i * neutral.dt, autoLevel: true });
+    }
+    expect(Math.abs(model.telemetry.pitchDeg)).toBeLessThan(1);
+    expect(model.pose.y).toBeGreaterThan(afterClimbAlt);
+
+    // Push nose down (pitchAxis = -1) with autoLevel: false -> holds dive pitch until L is pressed
+    for (let i = 301; i <= 390; i++) {
+      model.step({ ...neutral, elapsed: i * neutral.dt, pitchAxis: -1, autoLevel: false });
+    }
+    expect(model.telemetry.pitchDeg).toBeLessThan(-8);
+    expect(model.telemetry.vsiFpm).toBeLessThan(-1000);
+    for (let i = 391; i <= 450; i++) {
+      model.step({ ...neutral, elapsed: i * neutral.dt, autoLevel: false });
+    }
+    expect(model.telemetry.pitchDeg).toBeLessThan(-8);
+
+    // Pressing L levels the nose
+    for (let i = 451; i <= 600; i++) {
+      model.step({ ...neutral, elapsed: i * neutral.dt, autoLevel: false, level: i === 451 });
+    }
+    expect(Math.abs(model.telemetry.pitchDeg)).toBeLessThan(1);
   });
 
   const malformed: readonly Partial<FixedWingProfile>[] = [

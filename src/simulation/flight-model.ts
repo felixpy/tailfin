@@ -39,6 +39,7 @@ export interface MotionSpawn {
 
 export interface MotionControls {
   readonly rollAxis: number;
+  readonly pitchAxis: number;
   readonly rudderAxis: number;
   readonly throttleAxis: number;
   readonly level: boolean;

@@ -186,6 +186,7 @@ export const messages = {
     bank: 'Alabeo izq. / der.',
     level: 'Nivelar alas',
     rudder: 'Timón',
+    pitch: 'Morro abajo / arriba',
     throttle: 'Potencia',
     views: 'Vistas',
     radio: 'Radio',

@@ -181,6 +181,7 @@ export const messages = {
     scroll: 'Scroll',
     zoom: 'Zoom view',
     bank: 'Bank left / right',
+    pitch: 'Nose down / up',
     level: 'Level wings',
     rudder: 'Rudder',
     throttle: 'Throttle',

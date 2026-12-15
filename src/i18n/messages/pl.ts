@@ -186,6 +186,7 @@ export const messages = {
     bank: 'Przechył lewo / prawo',
     level: 'Wyrównaj skrzydła',
     rudder: 'Ster kierunku',
+    pitch: 'Nos w dół / w górę',
     throttle: 'Przepustnica',
     views: 'Widoki',
     radio: 'Radio',

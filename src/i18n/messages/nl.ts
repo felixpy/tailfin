@@ -187,6 +187,7 @@ export const messages = {
     bank: 'Links / rechts rollen',
     level: 'Rechtzetten',
     rudder: 'Richtingsroer',
+    pitch: 'Neus omlaag / omhoog',
     throttle: 'Gashendel',
     views: 'Camera’s',
     radio: 'Radio',

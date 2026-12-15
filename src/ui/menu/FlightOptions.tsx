@@ -31,9 +31,10 @@ export interface OptionProps {
 }
 const shortcuts = [
   ['A D', 'keys.bank'],
+  ['W S', 'keys.pitch'],
   ['L', 'keys.level'],
   ['Q E', 'keys.rudder'],
-  ['W S', 'keys.throttle'],
+  ['⇧ ⌃', 'keys.throttle'],
   ['P', 'flight.auto'],
   ['G', 'flight.flaps'],
   ['1 – 7', 'keys.views'],

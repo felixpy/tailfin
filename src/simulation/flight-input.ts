@@ -5,19 +5,14 @@ import type { MotionControls } from './flight-model';
 export function readManualFlightAxes(keysDown: ReadonlySet<string>): MotionControls {
   const bankLeft = keysDown.has('KeyA') || keysDown.has('ArrowLeft');
   const bankRight = keysDown.has('KeyD') || keysDown.has('ArrowRight');
-  const speedUp =
-    keysDown.has('KeyW') ||
-    keysDown.has('ArrowUp') ||
-    keysDown.has('ShiftLeft') ||
-    keysDown.has('ShiftRight');
-  const speedDown =
-    keysDown.has('KeyS') ||
-    keysDown.has('ArrowDown') ||
-    keysDown.has('ControlLeft') ||
-    keysDown.has('ControlRight');
+  const pitchUp = keysDown.has('KeyS') || keysDown.has('ArrowDown');
+  const pitchDown = keysDown.has('KeyW') || keysDown.has('ArrowUp');
+  const speedUp = keysDown.has('ShiftLeft') || keysDown.has('ShiftRight');
+  const speedDown = keysDown.has('ControlLeft') || keysDown.has('ControlRight');
   return {
     level: keysDown.has('KeyL'),
     rollAxis: (bankRight ? 1 : 0) - (bankLeft ? 1 : 0),
+    pitchAxis: (pitchUp ? 1 : 0) - (pitchDown ? 1 : 0),
     throttleAxis: (speedUp ? 1 : 0) - (speedDown ? 1 : 0),
     rudderAxis: (keysDown.has('KeyE') ? 1 : 0) - (keysDown.has('KeyQ') ? 1 : 0),
   };
@@ -91,16 +86,16 @@ export function bindFlightInputListeners(params: {
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (!acceptsInput() || isTypingTarget(event.target)) return;
+    const code = event.code;
+    const isControlKey = code === 'ControlLeft' || code === 'ControlRight';
     if (
       event.isComposing ||
       event.defaultPrevented ||
       event.metaKey ||
-      event.ctrlKey ||
+      (event.ctrlKey && !isControlKey) ||
       event.altKey
     )
       return;
-
-    const code = event.code;
 
     if (
       code === 'ArrowUp' ||
@@ -117,6 +112,10 @@ export function bindFlightInputListeners(params: {
       code === 'KeyD' ||
       code === 'ArrowLeft' ||
       code === 'ArrowRight' ||
+      code === 'KeyW' ||
+      code === 'KeyS' ||
+      code === 'ArrowUp' ||
+      code === 'ArrowDown' ||
       code === 'KeyQ' ||
       code === 'KeyE' ||
       code === 'KeyL'

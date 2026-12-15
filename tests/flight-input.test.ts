@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { bindFlightInputListeners } from '@/simulation/flight-input';
+import { bindFlightInputListeners, readManualFlightAxes } from '@/simulation/flight-input';
 
 function controls() {
   class FocusTarget extends EventTarget {
@@ -205,5 +205,41 @@ describe('flight input sampling', () => {
     input.dispose();
     key('keydown', 'KeyD');
     expect(input.sampleKeys(1 / 30).size).toBe(0);
+  });
+  it('maps W/S and Up/Down to flight-sim pitch and Shift/Control to throttle', () => {
+    expect(readManualFlightAxes(new Set(['KeyW']))).toMatchObject({
+      pitchAxis: -1,
+      throttleAxis: 0,
+    });
+    expect(readManualFlightAxes(new Set(['ArrowUp']))).toMatchObject({
+      pitchAxis: -1,
+      throttleAxis: 0,
+    });
+    expect(readManualFlightAxes(new Set(['KeyS']))).toMatchObject({
+      pitchAxis: 1,
+      throttleAxis: 0,
+    });
+    expect(readManualFlightAxes(new Set(['ArrowDown']))).toMatchObject({
+      pitchAxis: 1,
+      throttleAxis: 0,
+    });
+    expect(readManualFlightAxes(new Set(['ShiftLeft']))).toMatchObject({
+      pitchAxis: 0,
+      throttleAxis: 1,
+    });
+    expect(readManualFlightAxes(new Set(['ControlLeft']))).toMatchObject({
+      pitchAxis: 0,
+      throttleAxis: -1,
+    });
+
+    const { input, events } = controls();
+    events.dispatchEvent(
+      Object.assign(new Event('keydown', { cancelable: true }), {
+        code: 'ControlLeft',
+        ctrlKey: true,
+      }),
+    );
+    expect(readManualFlightAxes(input.sampleKeys(1 / 60)).throttleAxis).toBe(-1);
+    input.dispose();
   });
 });
