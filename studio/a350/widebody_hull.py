@@ -2,7 +2,9 @@
 
 from math import cos, pi, sin, sqrt
 
+from widebody_bays import cut_wells, wheel_wells
 from widebody_mesh import TAU, Part, interp, subdivide
+from widebody_wing import WING, skin
 
 # Station, half beam, crown, keel. The APU duct exits above the fuselage centre.
 PROFILE = [
@@ -133,6 +135,7 @@ def fuselage(root):
     hull.loft(
         circles, lambda i: "Skin" if i >= 0 and stations[i] < 73.24 else "Thermal", mapper=map_skin
     )
+    cut_wells(hull, nose=True)
     hull.build(root)
     trim = Part("Doors_windows_and_ports")
     for side in (-1, 1):
@@ -206,4 +209,19 @@ def fuselage(root):
         w, y, h = interp(s, profile)
         rings.append([(w * cos(j * TAU / 56), y + h * sin(j * TAU / 56), s) for j in range(56)])
     belly.loft(rings, "Ink")
+    cut_wells(belly)
     belly.build(root)
+
+    def underside(x, s):
+        w, cy, h = interp(s, profile)
+        belly_y = cy - h * sqrt(max(0, 1 - (x / w) ** 2))
+        if x < WING[0][0]:
+            return belly_y
+        leading, chord, *_ = interp(x, WING)
+        t = (s - leading) / chord
+        if t >= 1:
+            return belly_y
+        wing_y = skin(x, t, 1, WING, False)[1]
+        return min(belly_y, wing_y) if x < w else wing_y
+
+    wheel_wells(root, section, map_skin, underside)

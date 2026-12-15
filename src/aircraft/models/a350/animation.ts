@@ -1,21 +1,30 @@
 import * as THREE from 'three/webgpu';
 import type { AircraftRigUpdateInput } from '../../runtime';
 import { bindNavigationLights } from '../../navigation-lights';
-import { LANDING_GEAR_NAMES, LANDING_GEAR_RETRACT_RAD } from './gear';
+import { bindGearLeg, LANDING_GEAR_NAMES } from './gear';
 
 export function bindAirbusControls(root: THREE.Object3D) {
   const lights = bindNavigationLights(root);
   const rotors: THREE.Object3D[] = [];
   const surfaces: { part: THREE.Object3D; axis: THREE.Vector3 }[] = [];
-  const gearLegs: { part: THREE.Object3D; axis: 'x' | 'z'; sign: number }[] = [];
+  const gearLegs: { part: THREE.Object3D; move: (retracted: number) => void }[] = [];
+  const doors: { part: THREE.Object3D; axis: THREE.Vector3; swing: number; leg: boolean }[] = [];
+  const legNames = new Set<string>(Object.values(LANDING_GEAR_NAMES));
   let propAngleRad = 0;
+  let lastGear: number | undefined;
 
   root.traverse((obj) => {
     if (obj.name.startsWith('Rotor_')) rotors.push(obj);
-    if (obj.name === LANDING_GEAR_NAMES.nose) gearLegs.push({ part: obj, axis: 'x', sign: 1 });
-    else if (obj.name === LANDING_GEAR_NAMES.left) gearLegs.push({ part: obj, axis: 'z', sign: 1 });
-    else if (obj.name === LANDING_GEAR_NAMES.right)
-      gearLegs.push({ part: obj, axis: 'z', sign: -1 });
+    if (legNames.has(obj.name)) gearLegs.push({ part: obj, move: bindGearLeg(obj) });
+    const { doorAxis, doorSwing, legDoor } = obj.userData;
+    if (Array.isArray(doorAxis) && typeof doorSwing === 'number' && typeof legDoor === 'boolean') {
+      doors.push({
+        part: obj,
+        axis: new THREE.Vector3().fromArray(doorAxis).normalize(),
+        swing: doorSwing,
+        leg: legDoor,
+      });
+    }
     if (Array.isArray(obj.userData['hinge']))
       surfaces.push({
         part: obj,
@@ -35,12 +44,20 @@ export function bindAirbusControls(root: THREE.Object3D) {
     } = input;
     propAngleRad = (propAngleRad + (rpm / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
     for (const rotor of rotors) rotor.rotation.z = propAngleRad;
-    const gear = THREE.MathUtils.smoothstep(gearActual, 0, 1);
-    const retract = (1 - gear) * LANDING_GEAR_RETRACT_RAD;
-    for (const leg of gearLegs) {
-      if (leg.axis === 'x') leg.part.rotation.x = retract;
-      else leg.part.rotation.z = leg.sign * retract;
-      leg.part.visible = gear > 0;
+    if (lastGear !== gearActual) {
+      lastGear = gearActual;
+      // A single reversible stroke keeps the doors clear even when commanded mid-cycle.
+      const opening = THREE.MathUtils.smoothstep(gearActual, 0, 0.2);
+      const extended = THREE.MathUtils.smoothstep(gearActual, 0.2, 0.8);
+      const closing = THREE.MathUtils.smoothstep(gearActual, 0.8, 1);
+      for (const door of doors) {
+        const open = door.leg ? opening : opening - closing;
+        door.part.quaternion.setFromAxisAngle(door.axis, door.swing * open);
+      }
+      for (const leg of gearLegs) {
+        leg.move(1 - extended);
+        leg.part.visible = opening > 0;
+      }
     }
     for (const { part, axis } of surfaces) {
       const direction = Math.sign(axis.x);

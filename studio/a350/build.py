@@ -66,7 +66,6 @@ def main():
 
     import bpy
     from _shared.export import export_draco_glb, save_blend_file
-    from coords import AIRCRAFT_DIR
     from widebody_deck import flight_deck
     from widebody_engine import engine
     from widebody_hull import fuselage
@@ -92,7 +91,7 @@ def main():
         raise ValueError("Unexpected geometry budget")
     bpy.context.preferences.filepaths.save_version = 0
     save_blend_file(str(Path(__file__).with_name("a350-1000.blend")))
-    path = Path(AIRCRAFT_DIR) / "a350-1000" / "a350-1000.glb"
+    path = Path(__file__).resolve().parents[2] / "public/assets/aircraft/a350-1000/a350-1000.glb"
     export_draco_glb(
         str(path),
         position_quantization=16,

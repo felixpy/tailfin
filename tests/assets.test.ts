@@ -7,6 +7,7 @@ import { DEFAULT_AIRCRAFT, FLEET, type AircraftDefinition } from '@/config/fleet
 import { WEATHER_OPTIONS } from '@/config/weather.presets';
 import { GLOBAL_LANDMARKS } from '@/navigation';
 import { destinationArt, FEATURED_IDS, weatherArt } from '@/navigation/flight-previews';
+import { glbMetadata } from './glb';
 
 const root = 'public' + ASSET_BASE + '/';
 const file = (name: string) => readFileSync(root + name);
@@ -69,11 +70,7 @@ describe('Flight assets', () => {
       expect(raw.readUInt32LE(4)).toBe(2);
       expect(raw.readUInt32LE(8)).toBe(raw.length);
       expect(raw.toString('ascii', 16, 20)).toBe('JSON');
-      const doc = JSON.parse(raw.toString('utf8', 20, 20 + raw.readUInt32LE(12))) as {
-        nodes: { name?: string }[];
-        extensionsUsed: string[];
-        buffers: { uri?: string }[];
-      };
+      const doc = glbMetadata(raw);
       const names = new Set(doc.nodes.map((n) => n.name));
       expect(
         nodes.filter((n) => !names.has(n)),
