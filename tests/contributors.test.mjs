@@ -68,6 +68,14 @@ it('gives each profile a separately linked, round portrait with a stable asset U
   }
 });
 
+it('leaves avatar height intrinsic to avoid GitHub’s tinted image placeholder', async () => {
+  const { links, readme } = await gallery([[person(1)]], avatar);
+  for (const markup of [links, readme]) {
+    expect(markup).toContain(' width="');
+    expect(markup).not.toContain(' height="');
+  }
+});
+
 it('updates names, additions and removals without rewriting the surrounding copy', async () => {
   const previous = await gallery([[person(1), person(2)]], avatar);
   const next = await gallery([[{ ...person(1), login: 'renamed' }, person(3)]], avatar);

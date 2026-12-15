@@ -96,12 +96,12 @@ ${portraits.join('\n')}
     .toSorted((a, b) => a.id - b.id)
     .map(
       ({ id, login }) =>
-        `<a href="https://github.com/${login}"><img src="${avatars}/${id}.svg" width="${size}" height="${size}" alt="@${login}" title="@${login}"></a>`,
+        `<a href="https://github.com/${login}"><img src="${avatars}/${id}.svg" width="${size}" alt="@${login}" title="@${login}"></a>`,
     )
     .join('\n');
   const profiles = users.map(
     ({ id, login }) =>
-      `<a href="https://github.com/${login}"><img src="avatars/${id}.svg" width="40" height="40" alt=""> @${login}</a>`,
+      `<a href="https://github.com/${login}"><img src="avatars/${id}.svg" width="40" alt=""> @${login}</a>`,
   );
   const readme = `# Tailfin contributors
 
