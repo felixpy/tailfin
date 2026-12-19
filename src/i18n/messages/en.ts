@@ -142,6 +142,10 @@ export const messages = {
     auto: 'Autopilot',
     takeOver: 'Pitch, roll or yaw to take control',
     response: 'Control response',
+    handling: 'Handling',
+    throttle: 'Throttle',
+    handlingHelp:
+      'The stick sets roll rate and angle of attack. Watch your airspeed: you can stall.',
     level: 'Auto-level',
     release: 'Release the controls to level out',
     hold: 'Release the controls to hold bank and pitch',
@@ -157,6 +161,10 @@ export const messages = {
     camera: 'Camera',
     hud: 'Flight HUD',
     hudHelp: 'Heading, altitude, speed and guidance',
+  },
+  handling: {
+    assisted: 'Assisted',
+    realistic: 'Realistic',
   },
   response: {
     gentle: 'Gentle',

@@ -12,6 +12,7 @@ export const storageCatalog = {
     reduceFlashes: setting('reduce-flashes'),
     turnResponse: setting('turn-response'),
     autoLevel: setting('auto-level'),
+    handling: setting('handling'),
     actionCamera: setting('action-camera'),
     saved: setting('saved'),
     recent: setting('recent'),

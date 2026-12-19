@@ -146,6 +146,10 @@ export const messages = {
     auto: 'Automatische piloot',
     takeOver: 'Neem over met het hoogte-, rol- of richtingsroer',
     response: 'Stuurrespons',
+    handling: 'Vlieggedrag',
+    throttle: 'Gashendel',
+    handlingHelp:
+      'De stuurknuppel regelt rolsnelheid en invalshoek. Let op je snelheid: overtrekken is mogelijk.',
     level: 'Automatisch rechtzetten',
     release: 'Laat los om weer horizontaal te vliegen',
     hold: 'Laat los om de stand van neus en vleugels te behouden',
@@ -161,6 +165,10 @@ export const messages = {
     camera: 'Camera',
     hud: 'Vlucht-HUD',
     hudHelp: 'Koers, hoogte, snelheid en begeleiding',
+  },
+  handling: {
+    assisted: 'Ondersteund',
+    realistic: 'Realistisch',
   },
   response: {
     gentle: 'Rustig',

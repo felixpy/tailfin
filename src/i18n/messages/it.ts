@@ -145,6 +145,10 @@ export const messages = {
     auto: 'Pilota automatico',
     takeOver: 'Usa la cloche o il timone per prendere il controllo',
     response: 'Risposta dei comandi',
+    handling: 'Pilotaggio',
+    throttle: 'Manetta',
+    handlingHelp:
+      'La cloche comanda la velocità di rollio e l’angolo d’attacco. Controlla la velocità: puoi andare in stallo.',
     level: 'Livellamento automatico',
     release: 'Rilascia i comandi per tornare in volo livellato',
     hold: 'Rilascia i comandi per mantenere rollio e beccheggio',
@@ -160,6 +164,10 @@ export const messages = {
     camera: 'Visuale',
     hud: 'HUD di volo',
     hudHelp: 'Prua, quota, velocità e guida',
+  },
+  handling: {
+    assisted: 'Assistito',
+    realistic: 'Realistico',
   },
   response: {
     gentle: 'Dolce',

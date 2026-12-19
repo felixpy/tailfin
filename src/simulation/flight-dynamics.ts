@@ -299,6 +299,7 @@ export function createFlightDynamics(
       ...controls,
       turnResponse: input.turnResponse,
       autoLevel: input.autoLevel,
+      handling: input.handling,
     });
     if (piloted && model.autopilot !== previousAutopilot) onAutopilotChange?.(model.autopilot);
     syncAircraftTransform();

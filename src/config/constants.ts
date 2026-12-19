@@ -15,6 +15,7 @@ export const ASSET_BASE = '/assets';
 export const DEFAULT_FLIGHT_SETTINGS: FlightSettings = {
   turnResponse: 'standard',
   autoLevel: true,
+  handling: 'assisted',
   actionCamera: true,
   aircraft: DEFAULT_AIRCRAFT,
   atlasWeather: true,

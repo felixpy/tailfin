@@ -47,6 +47,10 @@ export function FlightOptions({
     id,
     label: t(`response.${id}`),
   }));
+  const handlings = (['assisted', 'realistic'] as const).map((id) => ({
+    id,
+    label: t(`handling.${id}`),
+  }));
   const flaps = [
     { id: 0, label: t('flaps.up') },
     { id: 0.5, label: t('flaps.half') },
@@ -120,15 +124,30 @@ export function FlightOptions({
             }}
           />
         </div>
-        <Toggle
-          label={t('flight.level')}
-          checked={p.autoLevel}
-          detail={t(p.autoLevel ? 'flight.release' : 'flight.hold')}
-          onChange={(enabled) => {
-            preferences.autoLevel.write(enabled);
-            h.setAutoLevel(enabled);
-          }}
-        />
+        <div className="tf-field">
+          <span>{t('flight.handling')}</span>
+          <Options
+            label={t('flight.handling')}
+            options={handlings}
+            value={p.handling}
+            onChange={(handling) => {
+              preferences.handling.write(handling);
+              h.setHandling(handling);
+            }}
+          />
+          {p.handling === 'realistic' && <small>{t('flight.handlingHelp')}</small>}
+        </div>
+        {p.handling === 'assisted' && (
+          <Toggle
+            label={t('flight.level')}
+            checked={p.autoLevel}
+            detail={t(p.autoLevel ? 'flight.release' : 'flight.hold')}
+            onChange={(enabled) => {
+              preferences.autoLevel.write(enabled);
+              h.setAutoLevel(enabled);
+            }}
+          />
+        )}
         <Range
           label={t('flight.selected')}
           value={p.targetAltitudeMeters}

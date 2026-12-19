@@ -145,6 +145,10 @@ export const messages = {
     auto: 'Autopilot',
     takeOver: 'Mit Steuerknüppel oder Seitenruder übernehmen',
     response: 'Steuerreaktion',
+    handling: 'Flugverhalten',
+    throttle: 'Schub',
+    handlingHelp:
+      'Der Knüppel steuert Rollrate und Anstellwinkel. Achte auf die Fahrt: Strömungsabriss ist möglich.',
     level: 'Automatisch ausrichten',
     release: 'Loslassen, um in den Horizontalflug zurückzukehren',
     hold: 'Loslassen, um Quer- und Nicklage zu halten',
@@ -160,6 +164,10 @@ export const messages = {
     camera: 'Kamera',
     hud: 'Flug-HUD',
     hudHelp: 'Kurs, Höhe, Geschwindigkeit und Führung',
+  },
+  handling: {
+    assisted: 'Unterstützt',
+    realistic: 'Realistisch',
   },
   response: {
     gentle: 'Sanft',

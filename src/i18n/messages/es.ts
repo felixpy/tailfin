@@ -145,6 +145,10 @@ export const messages = {
     auto: 'Piloto automático',
     takeOver: 'Usa la palanca o el timón para tomar el control',
     response: 'Respuesta de los mandos',
+    handling: 'Manejo',
+    throttle: 'Potencia',
+    handlingHelp:
+      'La palanca controla el ritmo de alabeo y el ángulo de ataque. Vigila la velocidad: puedes entrar en pérdida.',
     level: 'Nivelación automática',
     release: 'Suelta los mandos para nivelar el avión',
     hold: 'Suelta los mandos para mantener alabeo y cabeceo',
@@ -160,6 +164,10 @@ export const messages = {
     camera: 'Cámara',
     hud: 'HUD de vuelo',
     hudHelp: 'Rumbo, altitud, velocidad y guía',
+  },
+  handling: {
+    assisted: 'Asistido',
+    realistic: 'Realista',
   },
   response: {
     gentle: 'Suave',

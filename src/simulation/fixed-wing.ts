@@ -15,6 +15,8 @@ import {
   GRAVITY,
   HARD_TERRAIN_FLOOR_M,
   MANUAL_CEILING_M,
+  MPS_TO_KT,
+  RAD_TO_DEG,
   sampleSurroundingTerrainPeak,
   sampleTurbulence,
   selectNearestTourWaypoint,
@@ -33,7 +35,13 @@ import type {
 } from './flight-model';
 import { LateralControl } from './lateral-control';
 import { LongitudinalControl } from './longitudinal-control';
-import { bankLoadFactor, cruisePropulsion, stepLongitudinalPropulsion } from './propulsion';
+import {
+  bankLoadFactor,
+  cruisePropulsion,
+  stepLongitudinalPropulsion,
+  stepManualThrottle,
+} from './propulsion';
+import { dynamicPressureRatio, RealisticLongitudinal } from './realistic-flight';
 
 const MAX_AUTOPILOT_BANK_RAD = 24 * DEG_TO_RAD;
 const TERRAIN_CLEARANCE_M = 220;
@@ -129,6 +137,10 @@ export function createFixedWingModel(
   let elevator = previous?.elevator ?? 0;
   let gLoadSmoothed = telemetry.gLoad;
   const longitudinal = new LongitudinalControl();
+  const realistic = new RealisticLongitudinal();
+  /** Realistic handling is flying the aircraft. */
+  let direct = false;
+  let wingDropRadS = 0;
 
   const altitude = previous?.getAltitudeState();
   let selectedAltM = altitude?.selectedAltM ?? snapTargetAltitudeM(initialTargetAltM);
@@ -189,8 +201,9 @@ export function createFixedWingModel(
   }
 
   function syncTelemetry(groundY: number, loadFactorBase: number): void {
-    pose.vx = -Math.sin(lateral.trackYawRad) * engine.speedMps;
-    pose.vz = -Math.cos(lateral.trackYawRad) * engine.speedMps;
+    const horizontalMps = engine.speedMps * (direct ? Math.cos(realistic.gammaRad) : 1);
+    pose.vx = -Math.sin(lateral.trackYawRad) * horizontalMps;
+    pose.vz = -Math.cos(lateral.trackYawRad) * horizontalMps;
     pose.yawRad = lateral.yawRad;
     pose.bankRightRad = lateral.bankRightRad;
     const waypoint = GRAND_TOUR_WAYPOINTS[waypointIndex] ?? GRAND_TOUR_WAYPOINTS[0];
@@ -218,10 +231,15 @@ export function createFixedWingModel(
           ? (waypoint?.name ?? telemetry.activeWaypoint)
           : telemetry.activeWaypoint,
       tourWaypointIndex: headingHoldRad === null ? waypointIndex : null,
+      aero: direct
+        ? { aoaDeg: realistic.alphaRad * RAD_TO_DEG, stall: realistic.stalled }
+        : undefined,
     });
   }
 
   function resetKinematics(flaps: number): void {
+    direct = false;
+    wingDropRadS = 0;
     engine = cruisePropulsion(profile);
     pose.pitchRad = 0;
     pose.vy = 0;
@@ -326,6 +344,11 @@ export function createFixedWingModel(
     }
     if (rollAxis !== 0 || pitchAxis !== 0 || rudderAxis !== 0 || level) setAutopilot(false);
     flapsActual = damp(flapsActual, flapsTarget, 2.8, dt);
+    if (input.handling === 'realistic' && !autopilot) {
+      stepRealistic(dt, input);
+      return;
+    }
+    if (direct) leaveRealistic();
     const loadFactorBase = stepLongitudinalPropulsion(profile, engine, {
       dt,
       autopilot,
@@ -382,6 +405,84 @@ export function createFixedWingModel(
     const turbG = sampleTurbulence(elapsed * 2.3, 5.4) * 0.065 * turbulence;
     gLoadSmoothed = damp(gLoadSmoothed, loadFactorBase + turbG, 6, dt);
     syncTelemetry(groundY, loadFactorBase);
+  }
+
+  function leaveRealistic(): void {
+    direct = false;
+    wingDropRadS = 0;
+    // Assisted speed control picks up the speed the pilot left it at.
+    engine.targetSpeedKt = engine.speedMps * MPS_TO_KT;
+    longitudinal.reset(pose, engine.speedMps, autopilot ? 'altitude' : 'pitch');
+  }
+
+  function stepRealistic(dt: number, input: MotionStep): void {
+    const { elapsed, weather, inCloud } = input;
+    if (!direct) {
+      realistic.begin(pose, engine.speedMps, profile);
+      longitudinal.mode = 'pitch';
+      direct = true;
+    }
+    stepManualThrottle(profile, engine, input.throttleAxis, pose.vy, dt);
+    const turbulence = (getWeatherTurbulenceScale(weather) + inCloud * 0.58) * profile.turbulence;
+    const gustAoaRad = sampleTurbulence(elapsed * 0.92, 3.1) * 0.6 * DEG_TO_RAD * turbulence;
+    const rollGustRadS = sampleTurbulence(elapsed * 0.85, 0.7) * 2 * DEG_TO_RAD * turbulence;
+    // A stall drops one wing; which one depends on the air at the time.
+    const dropSide = sampleTurbulence(elapsed * 0.37, 4.2) >= 0 ? 1 : -1;
+    const count = Math.ceil(dt * 120);
+    const h = dt / count;
+    for (let i = 0; i < count; i++) {
+      if (realistic.stalled) {
+        if (wingDropRadS === 0) wingDropRadS = dropSide * 1e-3;
+        const target = Math.sign(wingDropRadS) * profile.realistic.rollRate * 0.5 * DEG_TO_RAD;
+        wingDropRadS = damp(wingDropRadS, target, 2.5, h);
+      } else {
+        wingDropRadS = Math.abs(wingDropRadS) < 1e-3 ? 0 : damp(wingDropRadS, 0, 4, h);
+      }
+      const track = lateral.stepDirect({
+        h,
+        speedMps: engine.speedMps,
+        rollAxis: input.rollAxis,
+        rudderAxis: input.rudderAxis,
+        level: input.level,
+        response: input.turnResponse,
+        tuning: profile.lateral,
+        realistic: profile.realistic,
+        dynamicPressure: dynamicPressureRatio(profile, engine.speedMps, pose.y),
+        loadFactor: realistic.loadFactor,
+        flightPathRad: realistic.gammaRad,
+        stalled: realistic.stalled,
+        disturbanceRadS: rollGustRadS + wingDropRadS,
+      });
+      realistic.step(pose, engine, profile, {
+        h,
+        pitchAxis: input.pitchAxis,
+        flaps: flapsActual,
+        bankRightRad: lateral.bankRightRad,
+        response: input.turnResponse,
+        gustAoaRad,
+      });
+      const horizontalMps = engine.speedMps * Math.cos(realistic.gammaRad);
+      pose.x -= Math.sin(track) * horizontalMps * h;
+      pose.z -= Math.cos(track) * horizontalMps * h;
+    }
+
+    const groundY = Math.max(0, sampleElevation(pose.x, pose.z));
+    refreshAltitudeTarget();
+    if (pose.y > MANUAL_CEILING_M) {
+      pose.y = MANUAL_CEILING_M;
+      if (pose.vy > 0) pose.vy = 0;
+      realistic.stopVertical(1);
+    }
+    const hardFloor = groundY + HARD_TERRAIN_FLOOR_M;
+    if (pose.y < hardFloor) {
+      pose.y = hardFloor;
+      if (pose.vy < 0) pose.vy = 0;
+      realistic.stopVertical(-1);
+    }
+    elevator = damp(elevator, realistic.elevator, 7.5, dt);
+    const turbG = sampleTurbulence(elapsed * 2.3, 5.4) * 0.065 * turbulence;
+    gLoadSmoothed = damp(gLoadSmoothed, realistic.loadFactor + turbG, 6, dt);
+    syncTelemetry(groundY, realistic.loadFactor);
   }
 
   if (previous) {

@@ -142,6 +142,10 @@ export const messages = {
     auto: '自動操縦',
     takeOver: 'ピッチ、ロール、ヨーの操作で手動操縦に切り替え',
     response: '操縦の応答性',
+    handling: '操縦特性',
+    throttle: 'スロットル',
+    handlingHelp:
+      '操縦桿でロールレートと迎角を操作します。速度に注意してください。失速することがあります。',
     level: '自動水平復帰',
     release: '手を離すと水平飛行に戻ります',
     hold: '手を離すとバンク角とピッチ角を維持します',
@@ -157,6 +161,10 @@ export const messages = {
     camera: 'カメラ',
     hud: '飛行 HUD',
     hudHelp: '機首方位、高度、速度、飛行案内を表示',
+  },
+  handling: {
+    assisted: 'アシスト',
+    realistic: 'リアル',
   },
   response: {
     gentle: '緩やか',

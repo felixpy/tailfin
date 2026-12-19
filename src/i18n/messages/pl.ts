@@ -145,6 +145,10 @@ export const messages = {
     auto: 'Autopilot',
     takeOver: 'Przejmij sterowanie drążkiem lub sterem kierunku',
     response: 'Reakcja na stery',
+    handling: 'Pilotaż',
+    throttle: 'Przepustnica',
+    handlingHelp:
+      'Drążek steruje prędkością przechylania i kątem natarcia. Pilnuj prędkości: możliwe przeciągnięcie.',
     level: 'Automatyczne poziomowanie',
     release: 'Zwolnij stery, aby wrócić do lotu poziomego',
     hold: 'Zwolnij stery, aby utrzymać przechył i pochylenie',
@@ -160,6 +164,10 @@ export const messages = {
     camera: 'Kamera',
     hud: 'HUD lotu',
     hudHelp: 'Kurs, wysokość, prędkość i prowadzenie',
+  },
+  handling: {
+    assisted: 'Wspomagany',
+    realistic: 'Realistyczny',
   },
   response: {
     gentle: 'Łagodna',

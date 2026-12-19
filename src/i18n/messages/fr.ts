@@ -146,6 +146,10 @@ export const messages = {
     auto: 'Pilote automatique',
     takeOver: 'Agissez sur le manche ou le palonnier pour reprendre la main',
     response: 'Réactivité des commandes',
+    handling: 'Pilotage',
+    throttle: 'Puissance',
+    handlingHelp:
+      'Le manche commande le taux de roulis et l’incidence. Surveillez la vitesse : le décrochage est possible.',
     level: 'Remise à plat auto',
     release: 'Relâchez pour revenir en vol horizontal',
     hold: 'Relâchez pour garder l’inclinaison et l’assiette',
@@ -161,6 +165,10 @@ export const messages = {
     camera: 'Caméra',
     hud: 'HUD de vol',
     hudHelp: 'Cap, altitude, vitesse et guidage',
+  },
+  handling: {
+    assisted: 'Assisté',
+    realistic: 'Réaliste',
   },
   response: {
     gentle: 'Douce',

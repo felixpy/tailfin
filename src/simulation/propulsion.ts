@@ -50,7 +50,7 @@ export function stepLongitudinalPropulsion(
   input: PropulsionInput,
 ): number {
   const { dt, autopilot, throttleAxis, flapsActual, bankRightRad, verticalSpeedMps } = input;
-  const { fullFlaps, rpm } = profile;
+  const { fullFlaps } = profile;
   const minKt = profile.minimumKt + flapsActual * (fullFlaps.minimumKt - profile.minimumKt);
   const maxKt = profile.maximumKt + flapsActual * (fullFlaps.maximumKt - profile.maximumKt);
   const climb = computeClimbThrottleOffset(verticalSpeedMps);
@@ -89,11 +89,28 @@ export function stepLongitudinalPropulsion(
     limited ? maxKt : profile.maximumKt,
   );
   state.speedMps = damp(state.speedMps, equilibriumKt * KT_TO_MPS, profile.speedResponse, dt);
+  stepEngineRpm(profile, state, climb, dt);
+  return loadFactor;
+}
+
+/** Throttle held by the pilot alone, as in realistic handling. */
+export function stepManualThrottle(
+  profile: FixedWingProfile,
+  state: Propulsion,
+  throttleAxis: number,
+  verticalSpeedMps: number,
+  dt: number,
+) {
+  state.throttle = clamp(state.throttle + throttleAxis * 0.42 * dt, 0.24, 1.0);
+  stepEngineRpm(profile, state, computeClimbThrottleOffset(verticalSpeedMps), dt);
+}
+
+function stepEngineRpm(profile: FixedWingProfile, state: Propulsion, climb: number, dt: number) {
+  const { rpm } = profile;
   const targetRpm =
     rpm.base +
     state.throttle * rpm.throttleGain +
     climb * rpm.climbGain +
     (state.speedMps * MPS_TO_KT - profile.minimumKt) * rpm.speedGain;
   state.rpm = damp(state.rpm, clamp(targetRpm, rpm.minimum, rpm.maximum), 3.8, dt);
-  return loadFactor;
 }

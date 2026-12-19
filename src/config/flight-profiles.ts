@@ -50,6 +50,29 @@ export interface FixedWingProfile extends SpeedEnvelope {
     readonly bank: number;
     readonly pedal: number;
   };
+  readonly realistic: RealisticResponse;
+}
+
+/**
+ * Unassisted handling. The stick commands angle of attack and roll rate, and
+ * speed follows thrust, drag and gravity. Lift and drag are normalized to
+ * level flight at cruise speed and the reference altitude.
+ */
+export interface RealisticResponse {
+  /** Lift-to-drag ratio in level cruise. */
+  readonly glideRatio: number;
+  /** Angle of attack for level flight at cruise speed and the reference altitude. */
+  readonly trimAoaDeg: number;
+  /** Critical angle of attack, flaps up. */
+  readonly stallAoaDeg: number;
+  /** Full-aileron roll rate at cruise dynamic pressure, in degrees per second. */
+  readonly rollRate: number;
+  /** Roll-rate time constant in seconds. */
+  readonly rollLag: number;
+  /** Angle-of-attack response (short-period) rate, per second. */
+  readonly pitchResponse: number;
+  /** Positive limit load factor. Elevator authority stops near it. */
+  readonly loadLimit: number;
 }
 
 export type FlightProfile = FixedWingProfile;
@@ -93,6 +116,15 @@ export const LIGHT_CRUISE = {
     pedal: 2.5,
     autopilot: 7,
   },
+  realistic: {
+    glideRatio: 10,
+    trimAoaDeg: 3,
+    stallAoaDeg: 15,
+    rollRate: 55,
+    rollLag: 0.16,
+    pitchResponse: 5,
+    loadLimit: 3.8,
+  },
 } as const satisfies FlightProfile;
 
 export const HEAVY_CRUISE = {
@@ -134,6 +166,15 @@ export const HEAVY_CRUISE = {
     pedal: 1.2,
     autopilot: 4.5,
   },
+  realistic: {
+    glideRatio: 17,
+    trimAoaDeg: 2.5,
+    stallAoaDeg: 12,
+    rollRate: 18,
+    rollLag: 0.45,
+    pitchResponse: 2.2,
+    loadLimit: 2.5,
+  },
 } as const satisfies FlightProfile;
 
 export const TRANSPORT_CRUISE = {
@@ -147,4 +188,5 @@ export const TRANSPORT_CRUISE = {
   throttle: { ...HEAVY_CRUISE.throttle, trim: 0.868 },
   longitudinal: { ...HEAVY_CRUISE.longitudinal, rate: 10.5, acceleration: 29, noseUp: 18 },
   lateral: { ...HEAVY_CRUISE.lateral, bank: 31, rate: 13.5, acceleration: 38 },
+  realistic: { ...HEAVY_CRUISE.realistic, glideRatio: 15, stallAoaDeg: 13, rollRate: 24 },
 } as const satisfies FlightProfile;

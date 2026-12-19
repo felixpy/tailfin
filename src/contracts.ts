@@ -143,6 +143,7 @@ export type TurnResponse = 'gentle' | 'standard' | 'quick';
 export interface FlightSettings {
   turnResponse: TurnResponse;
   autoLevel: boolean;
+  handling: 'assisted' | 'realistic';
   actionCamera: boolean;
   atlasWeather: boolean;
   reduceFlashes: boolean;
@@ -364,6 +365,7 @@ export interface FlightDynamicsUpdateInput {
   controlled?: boolean;
   turnResponse: TurnResponse;
   autoLevel: boolean;
+  handling?: FlightSettings['handling'];
   dt: number;
   elapsed: number;
   camera: THREE.PerspectiveCamera;
@@ -450,6 +452,7 @@ export interface FlightCommands {
   getGamepadConnected(): boolean;
   setTurnResponse(response: TurnResponse): void;
   setAutoLevel(enabled: boolean): void;
+  setHandling(handling: FlightSettings['handling']): void;
   setShot(shotId: number): void;
   setWeather(weather: WeatherPreset): void;
   setAtlasWeather(enabled: boolean): void;

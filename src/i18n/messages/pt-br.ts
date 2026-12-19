@@ -145,6 +145,10 @@ export const messages = {
     auto: 'Piloto automático',
     takeOver: 'Mova o manche ou o leme para assumir o controle',
     response: 'Resposta dos comandos',
+    handling: 'Pilotagem',
+    throttle: 'Manete',
+    handlingHelp:
+      'O manche controla a razão de rolagem e o ângulo de ataque. Fique de olho na velocidade: é possível estolar.',
     level: 'Nivelamento automático',
     release: 'Solte os comandos para nivelar o avião',
     hold: 'Solte os comandos para manter a inclinação e a arfagem',
@@ -160,6 +164,10 @@ export const messages = {
     camera: 'Câmera',
     hud: 'HUD de voo',
     hudHelp: 'Proa, altitude, velocidade e orientação',
+  },
+  handling: {
+    assisted: 'Assistida',
+    realistic: 'Realista',
   },
   response: {
     gentle: 'Suave',

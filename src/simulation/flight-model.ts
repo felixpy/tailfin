@@ -2,6 +2,7 @@ import { createFixedWingModel } from './fixed-wing';
 import type { FlightProfile } from '@/config/flight-profiles';
 import type {
   AltitudeState,
+  FlightSettings,
   FlightTelemetry,
   RegionPreset,
   TurnResponse,
@@ -53,6 +54,8 @@ export interface MotionStep extends MotionControls {
   readonly inCloud: number;
   readonly turnResponse: TurnResponse;
   readonly autoLevel: boolean;
+  /** Assisted when omitted. Realistic handling applies only while the autopilot is off. */
+  readonly handling?: FlightSettings['handling'] | undefined;
 }
 
 /** Live values are borrowed until the next command or step. Copy the pose to keep a sample. */

@@ -47,6 +47,12 @@ export function LoadingFlight() {
   );
 }
 
+/** Lever position from idle (0) to full power (1). */
+function throttleLever(throttle: number) {
+  return Math.min(1, Math.max(0, (throttle - THROTTLE_IDLE) / (1 - THROTTLE_IDLE)));
+}
+const THROTTLE_IDLE = 0.24;
+
 function Instruments({ params, telemetry: f }: OptionProps) {
   const { t, format } = useUi();
   return (
@@ -79,6 +85,14 @@ function Instruments({ params, telemetry: f }: OptionProps) {
         </small>
         <span>{format.number(Math.round(f.vsiFpm / 10) * 10 || 0)} fpm</span>
       </div>
+      {params.handling === 'realistic' && !params.autopilot && (
+        <div>
+          <small title={t('flight.throttle')} aria-label={t('flight.throttle')}>
+            THR
+          </small>
+          <span>{format.percent(throttleLever(f.throttle))}</span>
+        </div>
+      )}
       <span className="tf-pill">
         {f.msaActive ? t('hud.terrain') : params.autopilot ? 'AP' : t('flight.manual')}
       </span>
