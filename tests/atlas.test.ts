@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three/webgpu';
 import { DEFAULT_AIRCRAFT, FLEET } from '@/config/fleet.catalog';
+import type { CameraProfile } from '@/config/camera-profiles';
 import { GLOBAL_LANDMARKS } from '@/navigation';
 import { approachPoint, atlasConditions, overflight } from '@/navigation/overflight';
 import { createCameraRig, type CameraRigUpdateInput } from '@/camera/camera-rig';
@@ -117,7 +118,18 @@ describe('Camera mounts', () => {
 
   it.each([
     { profile: FLEET.sr22t.camera, pitch: -4.5, cockpit: 60, side: 50, x: -7.95, near: 3.2 },
-    { profile: FLEET['a350-1000'].camera, pitch: -13, cockpit: 66, side: 58, x: -3.11, near: 0.18 },
+    {
+      // The A350-1000 ships without a flight deck; its cabin-window mount is tested with a widebody deck.
+      profile: {
+        ...FLEET['a350-1000'].camera,
+        cockpit: { pitchDeg: -13, fov: 66, shadowHalfExtentM: 2.35, eyeOffsetM: [0, 0.08, -0.03] },
+      } satisfies CameraProfile,
+      pitch: -13,
+      cockpit: 66,
+      side: 58,
+      x: -3.11,
+      near: 0.18,
+    },
   ])(
     'preserves the $cockpit° flight deck and the side mount through a camera cut',
     ({ profile, pitch, cockpit, side, x, near }) => {

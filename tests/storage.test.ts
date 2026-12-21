@@ -95,7 +95,7 @@ describe('Tile cache ownership', () => {
     device();
     vi.stubGlobal('indexedDB', new IDBFactory());
     await albumTransaction(true, (_, originals) => originals.put(new Blob(['flight']), 'picture'));
-    preferences.finish('a350-1000').write({ ...factoryFinish('a350-1000'), livery: 'glacier' });
+    preferences.finish('a350-1000').write({ ...factoryFinish('a350-1000'), livery: 'delta' });
     expect(await tiles.getBlob('dem', 13, 1, 2)).toBeNull();
     tiles.putBlob('dem', 13, 1, 2, new Blob([]));
     tiles.putBlob('sat', 13, 1, 2, new Blob(['a'], { type: 'image/webp' }));
@@ -112,7 +112,7 @@ describe('Tile cache ownership', () => {
     expect(records.size).toBe(0);
     expect(await tiles.usage(new AbortController().signal)).toEqual({ count: 0, bytes: 0 });
     expect(caches.open).toHaveBeenCalledTimes(2);
-    expect(preferences.finish('a350-1000').read().livery).toBe('glacier');
+    expect(preferences.finish('a350-1000').read().livery).toBe('delta');
     expect(await (await readOriginal('picture')).text()).toBe('flight');
   });
   it('prunes oldest entries down to a low watermark after a write batch', async () => {

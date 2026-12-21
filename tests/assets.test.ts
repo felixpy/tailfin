@@ -3,6 +3,7 @@ import { basename, extname } from 'node:path';
 import { BoxGeometry, Vector3, type BufferGeometry } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { isMesh } from '@/aircraft/mesh';
+import { A350_LIVERY_ART, A350_LIVERY_DIR } from '@/aircraft/models/a350/paint';
 import { AUDIO_CREDITS, RECORDINGS } from '@/config/audio-profiles';
 import { ASSET_BASE, CAMERA_SHOTS, CAMERA_MODE_BY_SHOT } from '@/config/constants';
 import {
@@ -26,6 +27,9 @@ const artwork = new Set([
   ...fleet.filter(({ camera }) => camera.cockpit).map(({ art }) => art + '/cockpit.webp'),
   ...WEATHER_OPTIONS.map(({ id }) => weatherArt(id) + '.webp'),
   ...FEATURED_IDS.map((id) => destinationArt(id) + '.webp'),
+  ...Object.values(A350_LIVERY_ART).flatMap((art) =>
+    Object.values(art).map((name) => A350_LIVERY_DIR + '/' + name),
+  ),
 ]);
 const recordings = new Set(Object.values(RECORDINGS));
 

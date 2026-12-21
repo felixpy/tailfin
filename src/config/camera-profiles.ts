@@ -48,7 +48,8 @@ export const HEAVY_CAMERA: CameraProfile = {
     airToAir: { distance: 8.2, lead: 5.7 },
     valley: { distance: 7.15, lead: 5.7 },
   },
-  cockpit: { pitchDeg: -13, fov: 66, shadowHalfExtentM: 2.35, eyeOffsetM: [0, 0.08, -0.03] },
+  // The shipped A350-1000 model has no flight-deck interior.
+  cockpit: null,
   wing: {
     kind: 'window',
     eyeM: [-3.11, 0.585, -15.2],

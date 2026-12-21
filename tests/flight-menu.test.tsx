@@ -368,9 +368,9 @@ describe('Flight menu controls', () => {
       'Apply',
     );
     const livery = controls.find((entry) => entry.label === 'Livery');
-    const glacier = livery?.items?.find((item) => item.label === 'Glacier');
-    expect(glacier).toBeDefined();
-    await operate({ ref: 'Livery', action: 'setValue', args: [glacier!.value] });
+    const delta = livery?.items?.find((item) => item.label === 'Delta Air Lines');
+    expect(delta).toBeDefined();
+    await operate({ ref: 'Livery', action: 'setValue', args: [delta!.value] });
     for (const name of ['Show Airline', 'Show GitHub', 'Show X']) {
       const toggle = screen.getByRole('switch', { name });
       const initial = toggle.getAttribute('aria-checked');
@@ -387,7 +387,7 @@ describe('Flight menu controls', () => {
       { ref: 'Side', action: 'press' },
     );
     const draft = {
-      livery: 'glacier',
+      livery: 'delta',
       airline: { text: 'Pacific', visible: true },
       github: { text: 'local-pilot', visible: true },
       x: { text: 'local_pilot', visible: true },

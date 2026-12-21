@@ -77,9 +77,10 @@ export async function parseGlb(raw, externalResourceFunction) {
     .setMeshoptDecoder(MeshoptDecoder)
     // The validator reads image data. Pixel decoding belongs to the browser fleet test.
     .register(() => ({ name: 'headless-textures', loadTexture: async () => new Texture() }));
-  const { scene } = await loader.parseAsync(
+  const { scene, animations } = await loader.parseAsync(
     raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length),
     '',
   );
+  scene.animations = animations;
   return scene;
 }
