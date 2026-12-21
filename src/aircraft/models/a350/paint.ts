@@ -19,6 +19,8 @@ export const A350_LIVERY_DIR = 'aircraft/a350-1000/liveries';
 
 /** Liveries with art files. The house livery is the one baked into the model and has no entry. */
 export const A350_LIVERY_ART: { readonly [Id in LiveryId]?: Art } = {
+  // Tailfin's factory A350 finish (Midnight Gold, N350FX) painted into our atlases; gear stays the model's own.
+  'tailfin-original': { body: 'tailfin-original.body.webp', wing: 'tailfin-original.wing.webp' },
   'cathay-pacific': {
     body: 'cathay-pacific.body.webp',
     wing: 'cathay-pacific.wing.webp',
@@ -40,6 +42,9 @@ export const A350_LIVERY_ART: { readonly [Id in LiveryId]?: Art } = {
     wing: 'turkish-airlines.wing.webp',
     gear: 'turkish-airlines.gear.webp',
   },
+  // Tailfin's own factory finish (Midnight Gold with its creator marks) repainted onto this model's UV layout.
+  // It has no gear paint, so the model's gear atlas is kept. The marks are baked in.
+  midnight: { body: 'tailfin-original.body.webp', wing: 'tailfin-original.wing.webp' },
 };
 
 export const ATLAS = {
