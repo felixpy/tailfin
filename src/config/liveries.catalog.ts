@@ -21,15 +21,6 @@ export const LIVERIES = {
     foil: '#000000',
     motif: 'sweep',
   },
-  'tailfin-original': {
-    name: 'Tailfin Midnight Gold',
-    base: '#f5f8f7',
-    shadow: '#122a45',
-    stripe: '#e0d3c0',
-    trim: '#2d4359',
-    foil: '#0a1e39',
-    motif: 'sweep',
-  },
   'cathay-pacific': {
     name: 'Cathay Pacific',
     base: '#fefefe',

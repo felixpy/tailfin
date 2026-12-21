@@ -101,7 +101,6 @@ export const FLEET = {
     retractableGear: true,
     liveries: [
       'airbus',
-      'tailfin-original',
       'cathay-pacific',
       'delta',
       'lufthansa',
