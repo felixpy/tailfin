@@ -260,6 +260,10 @@
   align-items: center;
   gap: 12px 28px;
 }
+.tf-surfaces > .tf-action:only-child {
+  grid-column: 1 / -1;
+  width: 100%;
+}
 .tf-surfaces .tf-field {
   flex: 1 0 min(250px, 100%);
 }

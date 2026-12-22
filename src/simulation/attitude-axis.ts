@@ -8,6 +8,7 @@ export interface AttitudeStep {
   dt: number;
   response: TurnResponse;
   level: boolean;
+  rapidPitch?: boolean | undefined;
   autoLevel: boolean;
   gustRad: number;
   tuning: FixedWingProfile['lateral' | 'longitudinal'];
@@ -37,8 +38,9 @@ export class AttitudeAxis {
     const { tuning, level, autoLevel } = input;
     const axis = autopilotRad === null && !level ? manualAxis : 0;
     const scale = RESPONSE[input.response];
-    const rate = tuning.rate * scale * DEG_TO_RAD;
-    const acceleration = tuning.acceleration * scale * DEG_TO_RAD;
+    const rapid = axis !== 0 && input.rapidPitch && 'noseUp' in tuning;
+    const rate = tuning.rate * scale * DEG_TO_RAD * (rapid ? 1.55 : 1);
+    const acceleration = tuning.acceleration * scale * DEG_TO_RAD * (rapid ? 2.3 : 1);
     const upper = ('bank' in tuning ? tuning.bank : tuning.noseUp) * DEG_TO_RAD;
     const lower = -('bank' in tuning ? tuning.bank : tuning.noseDown) * DEG_TO_RAD;
     const direction = Math.sign(axis);
@@ -55,16 +57,16 @@ export class AttitudeAxis {
     let maxRate = autopilotRad === null ? rate * 0.78 : tuning.autopilot * DEG_TO_RAD;
     if (axis) {
       target = axis * (axis > 0 ? upper : -lower);
-      const t = Math.min(1, (this.heldSeconds + 0.5 * h) / tuning.ramp);
+      const t = Math.min(1, (this.heldSeconds + 0.5 * h) / (tuning.ramp * (rapid ? 0.38 : 1)));
       const authority = 0.38 + 0.62 * t * t * (3 - 2 * t);
       const recovery = clamp((-axis * this.angleRad) / (8 * DEG_TO_RAD), 0, 1);
       maxRate = rate * Math.max(authority, recovery);
       this.heldSeconds += h;
     }
     const error = clamp(target, lower, upper) + input.gustRad - this.angleRad;
-    const desiredRate = clamp(error * tuning.gain, -maxRate, maxRate);
+    const desiredRate = clamp(error * tuning.gain * (rapid ? 1.5 : 1), -maxRate, maxRate);
     const change = clamp(
-      damp(p, desiredRate, 1 / tuning.lag, h) - p,
+      damp(p, desiredRate, (rapid ? 1.45 : 1) / tuning.lag, h) - p,
       -acceleration * h,
       acceleration * h,
     );

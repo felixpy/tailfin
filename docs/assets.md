@@ -18,6 +18,33 @@ pnpm exec vitest run tests/assets.test.ts tests/c17-clearance.test.ts tests/an22
 
 To rebuild the piano bank, run `python3 studio/audio/build_piano.py Samples` with FFmpeg and the [Salamander Grand Piano v3 recordings](third-party.md#sound).
 
+## Vesper and riders
+
+The checkout includes four ready-to-fly GLBs for Vesper and its crew. The [fighter pilot and Kite](../src/riders) live under `public/assets/riders/`. Vesper and the astronaut are [plugins](plugins.md) with separate directories under `public/assets/plugins/`.
+
+Run `python3 studio/crew/build_robot.py` to rebuild Kite alone. Its [machined shells](../studio/crew/machining.py) and articulated hands use the same joint names as the other riders. The design draws on [NASA’s Robonaut](https://www.nasa.gov/learning-resources/for-kids-and-students/what-is-robonaut/) and [Robonaut’s arm and hand mechanisms](https://spectrum.ieee.org/how-robonaut-arms-work).
+
+The two human suits require [Blender Studio’s Human Base Meshes](third-party.md#local-data-and-project-materials). The [importer](../studio/crew/retarget.py) checks the extracted file against its SHA-256 digest.
+
+```sh
+mkdir -p studio/crew/raw-textures
+curl -fL 'https://mirror.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.4.1.zip' -o studio/crew/raw-textures/human-base.zip
+unzip -p studio/crew/raw-textures/human-base.zip '*/human_base_meshes_bundle.blend' > studio/crew/raw-textures/human_base_meshes_bundle.blend
+python3 studio/crew/build.py
+python3 studio/wyvern/build.py
+pnpm exec vitest run tests/assets.test.ts tests/plugin-flight.test.ts tests/plugin-catalog.test.ts tests/rider-rig.test.ts tests/cockpit-seat.test.ts
+```
+
+In the extended bind pose Vesper spans 60.38 m and measures 40.94 m from snout to tail. Fit the saddle after scaling the animal. The hands rest 364 mm apart and the footrests are 822 mm apart, measured between centres. The bridle follows the neck and has a sliding guide on each side. The elbow advances under load, four long fingers carry the membrane, and a free claw folds at the wrist. Check the saddle, horn clearance and trailing edges over a complete stroke. Shot 3 follows the pilot or, with an empty saddle, the head. The fire follows the mouth and lights the jaw, then loses heat as it disperses. The animal, flight envelope and fire are fictional.
+
+- **Silhouette and joints** · [Wyvern anatomy study](https://www.behance.net/gallery/99159071/Sculpting-Anatomy-Dragon-%28Wyvern%29-Concept) and [flying foxes in flight](https://www.isaac.qld.gov.au/Residents/Environment/Urban-Wildlife/Flying-Foxes).
+- **Armour and crown** · [Black spiny-tailed iguana](https://ponderosa-zoo.co.uk/black-spiny-tailed-iguana/), [armadillo lizard scutes](https://www.iflscience.com/the-armadillo-lizard-is-like-a-real-life-baby-dragon-in-south-africas-desert-75499), [saltwater crocodile jaws](https://www.vistaalmar.es/especies-marinas/general/13540-ataque-cocodrilo-marino-aviva-polemica-australia-sobre-peligrosidad.html) and [ibex horn ridges](https://www.dialoguepakistan.com/en/pakistan/rare-ibex-with-40-inch-horns-hunted-in-upper-chitral).
+- **Wings and skin** · [Flying fox fingers](https://www.adelaide-parklands.asn.au/blog/2024/6/26/nature-photo-of-the-year), [backlit wing](https://news.cornell.edu/stories/2024/04/web-editor-day-rescues-bats-night), [Komodo scales](https://www.nationalgeographic.com/animals/reptiles/facts/komodo-dragon) and [iguana horns](https://www.inaturalist.org/observations/158483600).
+- **Wing timing** · The [peregrine dive study](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0086506) and [pull-out analysis](https://www.nature.com/articles/s42003-018-0029-3) informed the transition from tucked wings to an open, loaded stroke. The timing is tuned for gameplay.
+- **Pigment** · [Grand Cayman blue iguana](https://nationalzoo.si.edu/animals/grand-cayman-blue-iguana) for Rime and [emerald tree monitor](https://commons.wikimedia.org/wiki/File:Varanus_prasinus_at_Manchester_Museum_03.jpg) for Verdigris.
+- **Tack and riders** · [flat leather reins](https://freedmanharness.com/products/flat-reins-with-finger-hold), [George Lawrence saddle](https://www.icollector.com/George-Lawrence-Saddle-Portland-Oregon-circa-1900_i30148515), [forward seat](https://content.scootboots.com/blogs/blog/get-your-horse-ready-for-the-retired-thoroughbred-makeover) and [rider fit and motion](riders.md).
+- **Combustion** · [Fire breathing in profile](https://susandennard.com/2010/01/04/reigniting-the-writing-flame/).
+
 ## An-225 and Buran visual references
 
 The [Blender sources](../studio/an225) use separate metric frames for the two vehicles. The An-225 measures 84 m by 88.4 m. Buran measures 36.37 m by 23.92 m. [Geometry tests](../tests/an225-clearance.test.ts) check the exported dimensions, the three carrier supports and the landing gear.

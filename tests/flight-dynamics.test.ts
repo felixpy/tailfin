@@ -112,7 +112,7 @@ describe('flight dynamics and presentation', () => {
     expect(factory).toHaveBeenCalledTimes(2);
     expect(factory.mock.calls[1]![2]?.pose).toBe(pose);
     expect(flight.getMotion()).not.toBe(pose);
-    expect(flight.getTelemetry().tasKt).toBeCloseTo(213);
+    expect(flight.getTelemetry().tasKt).toBeCloseTo(198);
     expect(flight.getMotion().bankRightRad).toBe(pose.bankRightRad);
   });
 
@@ -222,6 +222,18 @@ describe('flight dynamics and presentation', () => {
     expect(flight.getTelemetry().tourWaypointIndex).toBe(0);
   });
 
+  it('holds the selected chase framing while flying until 1 is explicitly pressed, even paused', () => {
+    let paused = false;
+    const { flight, key, step } = simulator({ initialAircraft: 'vesper', isPaused: () => paused });
+    const view = { yaw: 0.63, pitch: -1.6, zoom: 0.24, pan: { x: -0.22, y: 0.04 } };
+    flight.teleportToGlobalSpawn({ ...fjord, view });
+    for (let i = 0; i < 40; i++) step();
+    expect(flight.getView()).toEqual(view);
+    paused = true;
+    key('Digit1');
+    step(0);
+    expect(flight.getView()).toEqual({ yaw: 0, pitch: 0, zoom: 1 });
+  });
   it('keeps the same point in the viewfinder after an origin shift', () => {
     const { flight, step } = simulator();
     const view = {
@@ -232,7 +244,8 @@ describe('flight dynamics and presentation', () => {
     };
     flight.teleportToGlobalSpawn({ ...fjord, view });
     expect(flight.getView()).toEqual(view);
-    expect(flight.getAltitudeState()).toMatchObject({ currentAltM: 6100, selectedAltM: 6000 });
+    expect(flight.getAltitudeState().currentAltM).toBe(6100);
+    expect(flight.getAltitudeState().selectedAltM).toBeCloseTo(6096);
     const before = step();
     const saved = flight.getView();
     const attitude = flight.aircraftQuaternion.clone();
@@ -252,25 +265,26 @@ describe('flight dynamics and presentation', () => {
     let terrain = 0;
     const { flight, step } = simulator({ sampleElevation: () => terrain });
     flight.teleportToGlobalSpawn(fjord);
-    expect(flight.setTargetAltitude(4150)).toBe(4000);
+    expect(flight.setTargetAltitude(4150)).toBeCloseTo(4114.8);
     const descent = step(0.2);
     expect(descent.vsiFpm).toBeLessThan(0);
     terrain = 6300;
     const correction = step(0.2);
     expect(correction.aglFt).toBeGreaterThanOrEqual(65 * METERS_TO_FEET);
     expect(correction.vsiFpm).toBeGreaterThanOrEqual(0);
-    expect(flight.getAltitudeState()).toMatchObject({
-      selectedAltM: 4000,
-      msaFloorM: 8000,
-      effectiveTargetAltM: 8000,
+    const ridge = flight.getAltitudeState();
+    expect(ridge.selectedAltM).toBeCloseTo(4114.8);
+    expect(ridge.msaFloorM).toBeCloseTo(7315.2);
+    expect(ridge.effectiveTargetAltM).toBe(ridge.msaFloorM);
+    expect(ridge).toMatchObject({
       msaActive: true,
       mode: 'CLB',
     });
     terrain = 0;
     step();
     expect(flight.getAltitudeState()).toMatchObject({
-      selectedAltM: 4000,
-      effectiveTargetAltM: 4000,
+      selectedAltM: ridge.selectedAltM,
+      effectiveTargetAltM: ridge.selectedAltM,
       msaActive: false,
       mode: 'DES',
     });
@@ -278,11 +292,12 @@ describe('flight dynamics and presentation', () => {
   it('uses the regional peak for arrivals and respects a continuous climb request', () => {
     const { flight, step } = simulator({ getMaxElevationNear: () => 4800 });
     flight.teleportToGlobalSpawn({ ...fjord, altM: 4000 });
-    expect(flight.aircraftPosition.y).toBe(6000);
+    const start = flight.aircraftPosition.y;
+    expect(start).toBeCloseTo(5943.6);
     flight.teleportToGlobalSpawn({ ...fjord, altM: 9000, immediate: false });
     expect(flight.getAltitudeState()).toMatchObject({
-      currentAltM: 6000,
-      selectedAltM: 9000,
+      currentAltM: start,
+      selectedAltM: 7620,
       mode: 'CLB',
     });
     const climb = step(0.2);
@@ -336,7 +351,7 @@ describe('flight dynamics and presentation', () => {
     expect(flight.getView().pitch).toBeCloseTo(-13 * DEG_TO_RAD);
     expect(step(0).tasKt).toBeCloseTo(FLEET['c-17'].motion.cruiseKt);
     flight.attachAircraft(light, 'sr22t');
-    expect(step(0).tasKt).toBeCloseTo(213);
+    expect(step(0).tasKt).toBeCloseTo(198);
     expect(flight.aircraftPosition.equals(pos)).toBe(true);
   });
   it.each(CAMERA_SHOTS)('keeps the $mode camera and telemetry finite in cloud', ({ mode }) => {

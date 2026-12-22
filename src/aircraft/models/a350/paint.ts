@@ -40,9 +40,12 @@ export const A350_LIVERY_ART: { readonly [Id in LiveryId]?: Art } = {
     wing: 'turkish-airlines.wing.webp',
     gear: 'turkish-airlines.gear.webp',
   },
-  // Tailfin's own factory finish (Midnight Gold with its creator marks) repainted onto this model's UV layout.
-  // It has no gear paint, so the model's gear atlas is kept. The marks are baked in.
+  // Tailfin's own A350 finishes with its creator marks, repainted onto this model's UV layout.
+  // They have no gear paint, so the model's gear atlas is kept. The marks are baked in.
   midnight: { body: 'tailfin-original.body.webp', wing: 'tailfin-original.wing.webp' },
+  glacier: { body: 'glacier.body.webp', wing: 'glacier.wing.webp' },
+  meridian: { body: 'meridian.body.webp', wing: 'meridian.wing.webp' },
+  bourget: { body: 'bourget.body.webp', wing: 'bourget.wing.webp' },
 };
 
 export const ATLAS = {

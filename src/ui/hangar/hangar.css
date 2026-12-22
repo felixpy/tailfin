@@ -60,7 +60,7 @@
 }
 .tf-hangar-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(max(22%, 266px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(18%, 242px), 1fr));
   gap: var(--fleet-gap);
 }
 .tf-jet {
@@ -117,7 +117,7 @@
 .tf-hangar-view .tf-view-toggle {
   border: 6px solid transparent;
   backdrop-filter: none;
-  margin: -6px;
+  margin: -6px -6px -6px auto;
   gap: 6px;
   font-size: 12px;
   font-weight: 550;
@@ -161,11 +161,23 @@
   margin: 6px 0 clamp(16px, 4.65cqh, 34px);
 }
 .tf-hangar-info dl {
-  display: flex;
-  align-items: flex-end;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: auto auto;
+  grid-auto-columns: auto;
   margin-top: auto;
   justify-content: space-between;
-  gap: 9px;
+  column-gap: clamp(6px, 2.5cqw, 12px);
+}
+.tf-hangar-info dl > div {
+  display: grid;
+  align-self: stretch;
+  grid-template-rows: subgrid;
+  grid-row: span 2;
+  align-items: end;
+}
+.tf-hangar-info dl dd {
+  align-self: start;
 }
 .tf-hangar-info dt {
   color: var(--tf-muted);
@@ -189,6 +201,12 @@
   margin-top: clamp(16px, 4.75cqh, 32px);
   padding-top: clamp(12px, 3.25cqh, 24px);
 }
+.tf-customize {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: clamp(12px, 5cqw, 21px);
+}
 .tf-jet-actions button,
 .tf-current-aircraft {
   min-height: 40px;
@@ -208,6 +226,9 @@
 }
 .tf-jet-actions .tf-link {
   text-align: start;
+}
+.tf-jet-actions .tf-link svg {
+  flex: none;
 }
 .tf-current-aircraft {
   display: flex;

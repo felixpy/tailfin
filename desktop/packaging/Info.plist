@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.felixpy.tailfin</string>
+    <key>CFBundleName</key>
+    <string>Tailfin</string>
+    <key>CFBundleExecutable</key>
+    <string>Tailfin</string>
+    <key>CFBundleIconFile</key>
+    <string>Tailfin.icns</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>{{shortVersion}}</string>
+    <key>CFBundleVersion</key>
+    <string>{{buildVersion}}</string>
+    <key>LSUIElement</key>
+    <true/>
+</dict>
+</plist>

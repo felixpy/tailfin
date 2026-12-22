@@ -15,6 +15,7 @@ export const storageCatalog = {
     actionCamera: setting('action-camera'),
     saved: setting('saved'),
     recent: setting('recent'),
+    rider: (id: AircraftId) => ['tailfin:rider:v1:' + id] as const,
     finish: (id: AircraftId) => ['tailfin:finish:v1:' + id] as const,
   },
   recentLimit: 24,

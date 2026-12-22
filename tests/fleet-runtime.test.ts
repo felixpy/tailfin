@@ -206,7 +206,7 @@ describe('hangar resources', () => {
       const { fleet, disposables } = setup();
       const controller = new AbortController();
       const request = delay('sr22t');
-      const cover = fleet.getAircraftCover('sr22t', controller.signal);
+      const cover = fleet.hangar.getAircraftCover('sr22t', controller.signal);
       await Promise.resolve();
       controller.abort();
       request[outcome]();
@@ -221,8 +221,8 @@ describe('hangar resources', () => {
     const a = new AbortController();
     const b = new AbortController();
     await fleet.select('sr22t', flight);
-    const first = await fleet.inspectAircraft('sr22t', canvas, a.signal);
-    const second = await fleet.inspectAircraft('sr22t', canvas, b.signal);
+    const first = await fleet.hangar.inspectAircraft('sr22t', canvas, a.signal);
+    const second = await fleet.hangar.inspectAircraft('sr22t', canvas, b.signal);
     expect(loadAirframe).toHaveBeenCalledOnce();
     expect(disposePreview).toHaveBeenCalledOnce();
     first?.dispose();
@@ -231,7 +231,7 @@ describe('hangar resources', () => {
     b.abort();
     second?.dispose();
     expect(disposePreview).toHaveBeenCalledTimes(2);
-    expect(await fleet.inspectAircraft('sr22t', canvas, b.signal)).toBeUndefined();
+    expect(await fleet.hangar.inspectAircraft('sr22t', canvas, b.signal)).toBeUndefined();
     expect(fleet.group.children).toHaveLength(1);
     disposables.dispose();
     expect(disposePreview).toHaveBeenCalledTimes(2);
@@ -241,8 +241,8 @@ describe('hangar resources', () => {
     const { fleet, disposables } = setup();
     const request = delay('sr22t');
     const { signal } = new AbortController();
-    const old = fleet.inspectAircraft('sr22t', canvas, signal);
-    const latest = await fleet.inspectAircraft('a350-1000', canvas, signal);
+    const old = fleet.hangar.inspectAircraft('sr22t', canvas, signal);
+    const latest = await fleet.hangar.inspectAircraft('a350-1000', canvas, signal);
     request.complete();
     expect(await old).toBeUndefined();
     expect(latest).toBeDefined();
@@ -255,7 +255,7 @@ describe('hangar resources', () => {
     const { fleet, disposables } = setup();
     const controller = new AbortController();
     const request = delay('a350-1000');
-    const preview = fleet.inspectAircraft('a350-1000', canvas, controller.signal);
+    const preview = fleet.hangar.inspectAircraft('a350-1000', canvas, controller.signal);
     controller.abort();
     request.fail();
     expect(await preview).toBeUndefined();
@@ -263,7 +263,7 @@ describe('hangar resources', () => {
       throw new Error('render failed');
     });
     await expect(
-      fleet.inspectAircraft('sr22t', canvas, new AbortController().signal),
+      fleet.hangar.inspectAircraft('sr22t', canvas, new AbortController().signal),
     ).rejects.toThrow('render failed');
     disposables.dispose();
   });
@@ -272,17 +272,17 @@ describe('hangar resources', () => {
     const { fleet, disposables } = setup();
     const { signal } = new AbortController();
     const urls = await Promise.all([
-      fleet.getAircraftCover('sr22t', signal),
-      fleet.getAircraftCover('sr22t', signal),
+      fleet.hangar.getAircraftCover('sr22t', signal),
+      fleet.hangar.getAircraftCover('sr22t', signal),
     ]);
     expect(urls[0]).toContain('image/webp');
     expect(urls[0]).toBe(urls[1]);
     expect(disposePreview).toHaveBeenCalledOnce();
     const finish = factoryFinish('sr22t');
-    fleet.applyFinish('sr22t', { ...finish, livery: 'glacier' });
-    expect(fleet.getFinish('sr22t').livery).toBe('glacier');
-    expect(paint).toHaveBeenLastCalledWith(fleet.getFinish('sr22t'));
-    await fleet.getAircraftCover('sr22t', signal);
+    fleet.hangar.applyFinish('sr22t', { ...finish, livery: 'glacier' });
+    expect(fleet.hangar.getFinish('sr22t').livery).toBe('glacier');
+    expect(paint).toHaveBeenLastCalledWith(fleet.hangar.getFinish('sr22t'));
+    await fleet.hangar.getAircraftCover('sr22t', signal);
     expect(createInspection).toHaveBeenCalledTimes(2);
     expect(disposePreview).toHaveBeenCalledTimes(2);
     expect(loadAirframe).toHaveBeenCalledOnce();
@@ -293,14 +293,14 @@ describe('hangar resources', () => {
     const { fleet, disposables } = setup();
     const controller = new AbortController();
     controller.abort();
-    expect(await fleet.getAircraftCover('sr22t', controller.signal)).toBeUndefined();
+    expect(await fleet.hangar.getAircraftCover('sr22t', controller.signal)).toBeUndefined();
     expect(loadAirframe).not.toHaveBeenCalled();
     const { signal } = new AbortController();
     vi.mocked(createInspection).mockImplementationOnce(() => {
       throw new Error('render failed');
     });
-    await expect(fleet.getAircraftCover('sr22t', signal)).rejects.toThrow('render failed');
-    await expect(fleet.getAircraftCover('sr22t', signal)).resolves.toContain('image/webp');
+    await expect(fleet.hangar.getAircraftCover('sr22t', signal)).rejects.toThrow('render failed');
+    await expect(fleet.hangar.getAircraftCover('sr22t', signal)).resolves.toContain('image/webp');
     disposables.dispose();
   });
 });

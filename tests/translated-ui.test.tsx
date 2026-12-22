@@ -58,6 +58,13 @@ describe('Localized flight interface', () => {
     expect(frame()).toContain('7.000 m');
     expect(frame()).toContain('35.36°N 138.72°E');
     expect(event.name).toBe('Mount Fuji');
+    const coordinate = renderToStaticMarkup(
+      <LanguageProvider session={session}>
+        <FlightToast event={{ ...event, id: null, name: '35.36000°N 138.72000°E' }} />
+      </LanguageProvider>,
+    );
+    expect(coordinate.match(/°N/g)).toHaveLength(1);
+    expect(coordinate).toContain('7.000 m');
   });
   it('leaves escaping of user input to React, including interpolated search terms', async () => {
     const session = await createLanguageSession({

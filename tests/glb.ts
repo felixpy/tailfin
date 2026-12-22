@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { ASSET_BASE } from '@/config/constants';
 import { FLEET, type AircraftId } from '@/config/fleet.catalog';
-import { parseGlb } from './parse-glb.mjs';
+import { parseGlb } from '../scripts/parse-glb.mjs';
 
 export async function loadTestModel(id: AircraftId) {
   const { model, textures } = FLEET[id].assets;

@@ -6,7 +6,6 @@ import { A350_LIVERY_ART } from '@/aircraft/models/a350/paint';
 import { AIRCRAFT_MODULES, loadAirframe } from '@/aircraft/registry';
 import type { AssemblyContext } from '@/aircraft/runtime';
 import { loadWebPTexture } from '@/aircraft/texture-loader';
-import { createAirbusDisplays } from '@/avionics/widebody-displays';
 import { createG1000Avionics, type FlightDeckAvionics } from '@/avionics/g1000-system';
 import { instrumentCarrier } from '@/avionics/deck-panels';
 import { ASSET_BASE, DEFAULT_FLIGHT_SETTINGS } from '@/config/constants';
@@ -18,9 +17,6 @@ vi.mock('@engine/three/asset-loader', () => ({
 }));
 vi.mock('@/aircraft/texture-loader', () => ({
   loadWebPTexture: vi.fn<typeof loadWebPTexture>(),
-}));
-vi.mock('@/avionics/widebody-displays', () => ({
-  createAirbusDisplays: vi.fn<typeof createAirbusDisplays>(),
 }));
 vi.mock('@/avionics/g1000-system', () => ({
   createG1000Avionics: vi.fn<typeof createG1000Avionics>(),
@@ -98,7 +94,6 @@ describe('aircraft runtime registry', () => {
     await expect(loadAirframe(id, new DisposableBag(), environment())).rejects.toThrow(
       'missing Airframe',
     );
-    expect(createAirbusDisplays).not.toHaveBeenCalled();
   });
 
   it('rejects a flight menu action that the assembled aircraft cannot perform', async () => {
@@ -175,11 +170,10 @@ describe('aircraft runtime registry', () => {
     expect(cirrus).not.toHaveBeenCalled();
     expect(loadWebPTexture).not.toHaveBeenCalled();
     expect(createG1000Avionics).not.toHaveBeenCalled();
-    expect(createAirbusDisplays).not.toHaveBeenCalled();
     expect(frame.root.parent).toBeNull();
     expect(frame.exterior).toBe(body);
     expect(frame.root.animations.map((clip) => clip.name)).toEqual(clips);
-    expect([...frame.rig.surfaces.keys()]).toEqual(['Skin', 'Wing', 'Gear']);
+    expect([...(frame.rig?.surfaces.keys() ?? [])]).toEqual(['Skin', 'Wing', 'Gear']);
     const telemetry = {} as FlightTelemetry;
     frame.update?.(telemetry, 0, 1, 0, 0);
     const dryRoughness = skin.material.roughness;
@@ -227,7 +221,6 @@ describe('aircraft runtime registry', () => {
         .map((name) => ASSET_BASE + '/' + name)
         .toSorted(),
     );
-    expect(createAirbusDisplays).not.toHaveBeenCalled();
     expect(avionics.pfdTexture.flipY).toBe(false);
     expect(avionics.mfdTexture.flipY).toBe(false);
     expect(getSatelliteMapSource).not.toHaveBeenCalled();

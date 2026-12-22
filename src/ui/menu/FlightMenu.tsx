@@ -1,9 +1,11 @@
 import { APP_KEYS, keycap } from '@/config/flight-controls';
-import { FLEET } from '@/config/fleet.catalog';
+import { FLEET, motionFor } from '@/config/fleet.catalog';
+import { flightInstruments } from '../flight-instruments';
 import { useUi } from '@/i18n/LanguageProvider';
 import { FlybyDialog } from '../atlas/FlybyDialog';
 import { describeFrame, type FlightFrame } from '@/navigation/flight-frame';
 import { DeviceStorage } from './DeviceStorage';
+import { ReleaseMenu } from './ReleaseMenu';
 import { LanguagePicker } from '../LanguagePicker';
 import { useFlightContext } from '@engine/core/FlightContext';
 import { Button } from '@ui-sdk/react/button';
@@ -30,7 +32,7 @@ import type { QualityStatus } from '@engine/core/flight-quality';
 import type { RadioStatus } from '@/contracts';
 import { Album } from '../album/Album';
 import { AudioPanel } from './AudioPanel';
-import { Attribution, Brand, Signature } from '../Controls';
+import { Attribution, Signature } from '../Controls';
 import { Destinations } from '../atlas/Destinations';
 import { FlightOptions, Conditions, Graphics, type OptionProps } from './FlightOptions';
 import { Hangar } from '../hangar/Hangar';
@@ -75,7 +77,12 @@ export function FlightMenu({
   const { viewportControls } = useFlightContext();
   const [sharing, setSharing] = useState<{ frame: FlightFrame; initial?: string }>();
   const currentFrame = () => ({
-    ...describeFrame(params, handle.getTelemetry()),
+    ...describeFrame(
+      params,
+      handle.getTelemetry(),
+      handle.getRider(params.aircraft),
+      handle.getLivery(params.aircraft),
+    ),
     view: handle.getView(),
   });
   const [storage, setStorage] = useState(false);
@@ -185,11 +192,14 @@ export function FlightMenu({
         }}
       >
         <header className="tf-menu-top">
-          <Brand compact />
+          <ReleaseMenu />
           <div className="tf-session">
             <span>{format.place(activeId, telemetry.locationLabel)}</span>
             <small>
-              {FLEET[params.aircraft].model} · {format.number(Math.round(telemetry.posY))} m
+              {FLEET[params.aircraft].model} ·{' '}
+              {flightInstruments(motionFor(params.aircraft), format.number).altitude(
+                telemetry.posY,
+              )}
             </small>
           </div>
           <Button

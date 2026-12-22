@@ -235,8 +235,11 @@ try {
   await tab('hangar');
   await size(390, 844);
   await snap('phone');
-  await click('[data-airframe="sr22t"] .tf-jet-actions [aria-haspopup=dialog]');
-  await wait("!!document.querySelector('.tf-studio[data-open] .tf-primary:enabled')");
+  const openLivery = async (airframe) => {
+    await click(`[data-airframe="${airframe}"] button[aria-label="Livery studio"]`);
+    await wait("!!document.querySelector('.tf-studio[data-open] .tf-paint .tf-primary:enabled')");
+  };
+  await openLivery('sr22t');
   assert.doesNotMatch(await run("document.querySelector('.tf-paint').innerText"), /\d+\s*\/\s*24/);
   await snap('phone-livery');
   await size(1440, 700);
@@ -251,8 +254,7 @@ try {
   await snap('livery');
   await click('.tf-paint .tf-primary');
   await wait("document.querySelector('[data-airframe=sr22t] img').src.startsWith('data:image/')");
-  await click('[data-airframe="a350-1000"] .tf-jet-actions [aria-haspopup=dialog]');
-  await wait("!!document.querySelector('.tf-studio[data-open] .tf-primary:enabled')");
+  await openLivery('a350-1000');
   const marks = () =>
     run(
       "Array.from(document.querySelectorAll('.tf-studio [data-mark] .tf-mark-field input'), input => input.value)",

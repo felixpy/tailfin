@@ -1,6 +1,6 @@
+import type { AircraftId, RiderId } from '@/config/fleet.catalog';
 import type { AircraftActionControls, AircraftActionSound } from '@/gameplay/aircraft-action';
-import type { AircraftId } from '@/config/fleet.catalog';
-import type { AircraftFinish } from '@/config/liveries.catalog';
+import type { HangarControls } from '@/aircraft/hangar-controls';
 import type { CloudBudget, QualityMode, QualityStatus } from '@engine/core/flight-quality';
 import type { ThreeWebGPUController } from '@engine/three/ThreeWebGPUViewport';
 import type * as THREE from 'three/webgpu';
@@ -114,6 +114,8 @@ export interface FlightView {
   readonly yaw: number;
   readonly pitch: number;
   readonly zoom: number;
+  /** Image displacement along the chase camera's right and down axes, in vehicle spans. */
+  readonly pan?: { readonly x: number; readonly y: number };
   readonly target?: SurveyTarget;
 }
 
@@ -481,27 +483,19 @@ export interface FlightMapCoverage {
   lights: number;
 }
 
-export type InspectionView = 'overview' | 'profile' | 'tail' | 'above';
-export interface FinishPreview {
-  paint(finish: AircraftFinish): void;
-  pose(view: InspectionView): void;
-  orbit(deltaX: number, deltaY: number): void;
-  zoom(factor: number): void;
-  dispose(): void;
-}
+export type {
+  FinishPreview,
+  InspectionView,
+  HangarControls,
+  RiderSelectionOptions,
+} from '@/aircraft/hangar-controls';
 
-export interface FlightRuntime extends FlightCommands, AircraftActionControls {
+export interface FlightRuntime extends FlightCommands, AircraftActionControls, HangarControls {
+  canWave(): boolean;
+  wave(): boolean;
   startCourse(course: import('@/gameplay/timed-course').TimedCourse): void;
   getActivity(): import('@/gameplay/session').SessionStatus;
   endActivity(): void;
-  getFinish(id: AircraftId): AircraftFinish;
-  applyFinish(id: AircraftId, finish: AircraftFinish): boolean;
-  getAircraftCover(id: AircraftId, signal: AbortSignal): Promise<string | undefined>;
-  inspectAircraft(
-    id: AircraftId,
-    canvas: HTMLCanvasElement,
-    signal: AbortSignal,
-  ): Promise<FinishPreview | undefined>;
   beginCaptureTake(spanMeters: number): Promise<FlightMapCoverage>;
   endCaptureTake(): void;
   prepareCaptureFrame(): Promise<FlightMapCoverage>;
@@ -512,7 +506,9 @@ export interface FlightRuntime extends FlightCommands, AircraftActionControls {
   onLightningFrame(trigger: () => void): () => void;
   capturePhoto(): Promise<Blob>;
   getView(): FlightView;
-  setAircraft(id: AircraftId): Promise<void>;
+  getLivery(id: AircraftId): string | undefined;
+  /** Session-only replay. Keep saved markings private and untouched. */
+  setLivery(id: AircraftId, livery: string): void;
   readonly controller: ThreeWebGPUController;
   cycleWeather(): void;
   cycleTimeOfDay(): void;
@@ -537,6 +533,7 @@ export type CockpitToastEvent =
 export interface FlightEvents {
   onRadioState?: (status: RadioStatus) => void;
   initialQuality?: QualityMode;
+  initialRider?: RiderId | null;
   onQuality?: (value: QualityStatus) => void;
   onParamsSync?: (patch: Partial<FlightSettings>) => void;
   onTelemetry?: (telemetry: FlightTelemetry) => void;

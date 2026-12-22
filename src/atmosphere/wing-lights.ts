@@ -18,6 +18,8 @@ export function updateWingLights(
   uniforms.uWingLights.value = lights ? 1 : 0;
   if (!lights) {
     uniforms.uStrobePulse.value = 0;
+    uniforms.uPortWingPos.value.setScalar(0);
+    uniforms.uStbdWingPos.value.setScalar(0);
     return;
   }
 

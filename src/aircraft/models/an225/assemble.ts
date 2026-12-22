@@ -1,3 +1,4 @@
+import { cockpitSeat } from '../../cockpit-seat';
 import * as THREE from 'three/webgpu';
 import { createPaint } from '@engine/three/canvas-texture';
 import { deckCoating } from '@/avionics/deck-panels';
@@ -83,6 +84,7 @@ export async function assemble(context: AssemblyContext<'an-225'>): Promise<Airf
   const wings = materials.get('Wings')!;
   return {
     root,
+    seat: cockpitSeat(root, 'mriya'),
     action,
     exterior: body,
     rig: mriyaRig(card.tag),

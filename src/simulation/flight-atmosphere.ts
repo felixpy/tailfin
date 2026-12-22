@@ -1,10 +1,6 @@
 import { clamp, damp, wrapAngleRad } from '@engine/core/math';
-import {
-  CRUISE_ALTITUDE_FT,
-  CRUISE_ALTITUDE_METERS,
-  CRUISE_ISA_OAT_C,
-  METERS_TO_FEET,
-} from '@/config/constants';
+import { METERS_TO_FEET, MPS_TO_KT, MPS_TO_FPM } from '@/config/units';
+import { altitudeScale, type FlightEnvelope } from '@/config/flight-envelope';
 import { LIGHT_CRUISE, type FixedWingProfile } from '@/config/flight-profiles';
 import { GRAND_TOUR_WAYPOINTS, REAL_EARTH_REGIONS, REGION_SPAWNS } from '@/config/regions.catalog';
 import type {
@@ -17,9 +13,7 @@ import type {
 
 export const GRAVITY = 9.80665;
 const GAS_CONSTANT_AIR = 287.05;
-export const MPS_TO_KT = 1.94384449;
-export const KT_TO_MPS = 1 / MPS_TO_KT;
-export const MPS_TO_FPM = 196.850394;
+export { KT_TO_MPS, MPS_TO_KT, MPS_TO_FPM } from '@/config/units';
 export const DEG_TO_RAD = Math.PI / 180;
 export const RAD_TO_DEG = 180 / Math.PI;
 
@@ -33,16 +27,6 @@ const ISA_TROPOPAUSE_SIGMA = Math.pow(
   ISA_DENSITY_EXP,
 );
 export const STD_BARO_INHG = 29.92;
-export const ALTITUDE_MIN_M = 4000;
-export const ALTITUDE_MAX_M = 12000;
-export const ALTITUDE_STEP_M = 1000;
-export const HARD_TERRAIN_FLOOR_M = 65;
-export const MANUAL_CEILING_M = 20000;
-export const MSA_CLEARANCE_BUFFER_M = 1000;
-export const MAX_CLIMB_MPS = 240;
-export const MAX_DESCENT_MPS = 220;
-export const ALTITUDE_CAPTURE_RADIUS_M = 500;
-
 export type { AltitudeMode, AltitudeState };
 
 export interface AltitudeTargetResult {
@@ -67,25 +51,26 @@ export function yawRadFromHeadingDeg(headingDeg: number): number {
   return wrapAngleRad(-headingDeg * DEG_TO_RAD);
 }
 
-export function snapTargetAltitudeM(meters: number): number {
-  if (!Number.isFinite(meters)) return CRUISE_ALTITUDE_METERS;
-  const snapped = Math.round(meters / ALTITUDE_STEP_M) * ALTITUDE_STEP_M;
-  return clamp(snapped, ALTITUDE_MIN_M, ALTITUDE_MAX_M);
+export function snapTargetAltitudeM(meters: number, envelope: FlightEnvelope): number {
+  const scale = altitudeScale(envelope);
+  return scale.at(scale.nearest(meters));
 }
 
-export function computeMsaFloorM(terrainPeakM: number): number {
+export function computeMsaFloorM(terrainPeakM: number, envelope: FlightEnvelope): number {
   const peak = Number.isFinite(terrainPeakM) ? Math.max(0, terrainPeakM) : 0;
-  const ceilingStep =
-    Math.ceil((peak + MSA_CLEARANCE_BUFFER_M) / ALTITUDE_STEP_M) * ALTITUDE_STEP_M;
-  return clamp(ceilingStep, ALTITUDE_MIN_M, ALTITUDE_MAX_M);
+  const required = peak + envelope.terrainClearanceM;
+  if (required >= envelope.maximumM) return required;
+  const scale = altitudeScale(envelope);
+  return scale.at(scale.above(required));
 }
 
 export function computeEffectiveAltitudeTarget(
   selectedAltM: number,
   terrainPeakM: number,
+  envelope: FlightEnvelope,
 ): AltitudeTargetResult {
-  const snapped = snapTargetAltitudeM(selectedAltM);
-  const msaFloorM = computeMsaFloorM(terrainPeakM);
+  const snapped = snapTargetAltitudeM(selectedAltM, envelope);
+  const msaFloorM = computeMsaFloorM(terrainPeakM, envelope);
   const effectiveTargetAltM = Math.max(snapped, msaFloorM);
   return {
     selectedAltM: snapped,
@@ -109,36 +94,35 @@ export function computeAltitudeMode(
 export function computeTargetVerticalSpeedMps(
   currentAltM: number,
   effectiveTargetAltM: number,
+  envelope: FlightEnvelope,
   altWaveHeave = 0,
 ): number {
   const err = effectiveTargetAltM + altWaveHeave - currentAltM;
-  const absErr = Math.abs(err);
-  if (absErr <= ALTITUDE_CAPTURE_RADIUS_M) {
-    const gain = (err >= 0 ? MAX_CLIMB_MPS : MAX_DESCENT_MPS) / ALTITUDE_CAPTURE_RADIUS_M;
-    return clamp(err * gain, -MAX_DESCENT_MPS, MAX_CLIMB_MPS);
-  }
-  return err > 0 ? MAX_CLIMB_MPS : -MAX_DESCENT_MPS;
+  const limit = err >= 0 ? envelope.climbMps : envelope.descentMps;
+  return limit * clamp(err / envelope.captureM, -1, 1);
 }
 
 export function computeFlightPathPitchRad(
   verticalSpeedMps: number,
-  speedMps = 0,
-  pitch: FixedWingProfile['pitch'] = LIGHT_CRUISE.pitch,
+  speedMps: number,
+  pitch: FixedWingProfile['pitch'],
+  envelope: FlightEnvelope,
 ): number {
   if (pitch.curve === 'path') return Math.atan2(verticalSpeedMps, speedMps) + pitch.trimRad;
-  if (verticalSpeedMps >= 0) {
-    const frac = clamp(verticalSpeedMps / MAX_CLIMB_MPS, 0, 1);
-    return pitch.climbDeg * Math.pow(frac, pitch.exponent) * DEG_TO_RAD;
-  }
-  const frac = clamp(-verticalSpeedMps / MAX_DESCENT_MPS, 0, 1);
-  return -pitch.descentDeg * Math.pow(frac, pitch.exponent) * DEG_TO_RAD;
+  const rising = verticalSpeedMps >= 0;
+  const limit = rising ? envelope.climbMps : envelope.descentMps;
+  const angle = rising ? pitch.climbDeg : -pitch.descentDeg;
+  return (
+    angle * Math.pow(Math.min(1, Math.abs(verticalSpeedMps) / limit), pitch.exponent) * DEG_TO_RAD
+  );
 }
 
-export function computeClimbThrottleOffset(verticalSpeedMps: number): number {
-  if (verticalSpeedMps >= 0) {
-    return 0.12 * clamp(verticalSpeedMps / MAX_CLIMB_MPS, 0, 1);
-  }
-  return -0.15 * clamp(-verticalSpeedMps / MAX_DESCENT_MPS, 0, 1);
+export function computeClimbThrottleOffset(
+  verticalSpeedMps: number,
+  envelope: FlightEnvelope,
+): number {
+  if (verticalSpeedMps >= 0) return 0.12 * clamp(verticalSpeedMps / envelope.climbMps, 0, 1);
+  return -0.15 * clamp(-verticalSpeedMps / envelope.descentMps, 0, 1);
 }
 
 export function sampleIsaAtmosphere(altitudeMeters: number): { sigma: number; oatC: number } {
@@ -146,13 +130,13 @@ export function sampleIsaAtmosphere(altitudeMeters: number): { sigma: number; oa
   if (h <= ISA_TROPOPAUSE_M) {
     const tempRatio = Math.max(0.5, 1 - (ISA_LAPSE_K_PER_M * h) / ISA_SEA_LEVEL_TEMP_K);
     const sigma = Math.pow(tempRatio, ISA_DENSITY_EXP);
-    const oatC = 15 - (h * METERS_TO_FEET * 1.98) / 1000;
+    const oatC = 15 - h * ISA_LAPSE_K_PER_M;
     return { sigma, oatC };
   }
   const dh = h - ISA_TROPOPAUSE_M;
   const sigma =
     ISA_TROPOPAUSE_SIGMA * Math.exp((-GRAVITY * dh) / (GAS_CONSTANT_AIR * ISA_TROPOPAUSE_TEMP_K));
-  return { sigma, oatC: CRUISE_ISA_OAT_C };
+  return { sigma, oatC: ISA_TROPOPAUSE_TEMP_K - 273.15 };
 }
 
 export function getWeatherTurbulenceScale(weather: WeatherPreset): number {
@@ -249,8 +233,9 @@ export function createInitialTelemetry(
   initialRegion: RegionPreset,
   initialThrottle: number,
   cruiseKt: number = LIGHT_CRUISE.cruiseKt,
+  envelope: FlightEnvelope = LIGHT_CRUISE.envelope,
 ): FlightTelemetry {
-  const initialIsa = sampleIsaAtmosphere(CRUISE_ALTITUDE_METERS);
+  const initialIsa = sampleIsaAtmosphere(envelope.cruiseM);
   const spawn = REGION_SPAWNS[initialRegion];
   const geoCenter =
     initialRegion !== 'open-ocean'
@@ -259,8 +244,8 @@ export function createInitialTelemetry(
   return {
     iasKt: cruiseKt * Math.sqrt(initialIsa.sigma),
     tasKt: cruiseKt,
-    altFt: CRUISE_ALTITUDE_FT,
-    aglFt: CRUISE_ALTITUDE_FT - 2600,
+    altFt: envelope.cruiseM * METERS_TO_FEET,
+    aglFt: envelope.cruiseM * METERS_TO_FEET,
     vsiFpm: 0,
     headingDeg: 340,
     pitchDeg: 0,
@@ -275,7 +260,7 @@ export function createInitialTelemetry(
     weather: 'golden-cumulus',
     inCloud: 0,
     posX: spawn.x,
-    posY: CRUISE_ALTITUDE_METERS,
+    posY: envelope.cruiseM,
     posZ: spawn.z,
     region: initialRegion,
     oatC: initialIsa.oatC,
@@ -286,8 +271,8 @@ export function createInitialTelemetry(
     lon: geoCenter.lon,
     locationLabel: spawn.label,
     locationTag: `${spawn.icao} · ${spawn.shortLabel.toUpperCase()}`,
-    selectedAltM: CRUISE_ALTITUDE_METERS,
-    msaFloorM: ALTITUDE_MIN_M,
+    selectedAltM: envelope.cruiseM,
+    msaFloorM: envelope.minimumM,
     msaActive: false,
     altMode: 'ALT',
   };

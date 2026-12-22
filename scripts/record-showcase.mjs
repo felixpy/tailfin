@@ -48,7 +48,7 @@ async function main() {
   const fps = Math.max(15, Math.min(120, Math.round(opts.fps)));
   if (!Number.isSafeInteger(Math.round(plan.duration * fps)))
     throw new Error('Invalid total frame count');
-  const { totalFrames, instantByFrame, orbitTracks, zoomTracks } = compilePlanTracks(plan, fps);
+  const { totalFrames, instantByFrame, dragTracks, zoomTracks } = compilePlanTracks(plan, fps);
   const outMp4 = opts.outPath || resolve(rootDir, 'exports', `${opts.slug}-${opts.height}p.mp4`);
 
   if (opts.width * opts.height > 3840 * 2160)
@@ -145,7 +145,7 @@ async function main() {
       await applyFrameDirector(cdp, {
         frame: f,
         instantByFrame,
-        orbitTracks,
+        dragTracks,
         zoomTracks,
         centerX,
         centerY,

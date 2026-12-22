@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DisposableBag } from '@engine/core/disposable';
 import { createG1000Avionics } from '@/avionics/g1000-system';
-import { createAirbusDisplays } from '@/avionics/widebody-displays';
 import { createTransportDisplays } from '@/avionics/transport-displays';
 import { LOAD_COUNT, releaseTime } from '@/gameplay/airdrop';
 import { createInitialTelemetry } from '@/simulation/flight-atmosphere';
@@ -115,30 +114,6 @@ describe('Attitude under motion', () => {
       expect(system.pfdTexture.version).toBe(primary + 6);
     } finally {
       system.dispose();
-    }
-  });
-  it('keeps both widebody horizons on the current bank without repainting the control unit', () => {
-    const angles = traceInstruments();
-    const frame = createInitialTelemetry('swiss-alps', 0.7);
-    const bag = new DisposableBag();
-    const system = createAirbusDisplays(bag);
-    try {
-      system.update(frame, 0, true);
-      const controls = system.readout.version;
-      let elapsed = 0;
-      for (const roll of [-28.2, 12.04, 0]) {
-        angles.length = 0;
-        frame.rollDeg = roll;
-        elapsed += 1 / 60;
-        system.update(frame, elapsed, false);
-        expect(angles).toHaveLength(2);
-        for (const indicated of angles) expect(indicated).toBeCloseTo(roll, 6);
-        expect(system.readout.version).toBe(controls);
-      }
-      system.update(frame, 0.07, false);
-      expect(system.readout.version).toBe(controls + 1);
-    } finally {
-      bag.dispose();
     }
   });
 });

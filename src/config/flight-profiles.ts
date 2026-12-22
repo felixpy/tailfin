@@ -1,4 +1,8 @@
-interface SpeedEnvelope {
+import type { IntegratedDriver, MotionDriver } from './vehicle-motion';
+import { validateFlightOptions, type FlightEnvelope, type FlightOptions } from './flight-envelope';
+import { FEET_TO_METERS, MPS_TO_KT } from './units';
+
+export interface SpeedEnvelope {
   readonly minimumKt: number;
   readonly cruiseKt: number;
   readonly maximumKt: number;
@@ -14,7 +18,7 @@ interface AttitudeResponse {
 }
 
 /** Assisted flying parameters. Angles are in degrees and time constants in seconds. */
-export interface FixedWingProfile extends SpeedEnvelope {
+export interface FixedWingProfile extends SpeedEnvelope, FlightOptions {
   readonly model: 'fixed-wing';
   readonly fullFlaps: SpeedEnvelope;
   readonly speedResponse: number;
@@ -52,12 +56,140 @@ export interface FixedWingProfile extends SpeedEnvelope {
   };
 }
 
-export type FlightProfile = FixedWingProfile;
+export interface VehicleMotion extends SpeedEnvelope, FlightOptions {
+  readonly model: 'custom';
+  readonly turbulence: number;
+  create(): MotionDriver;
+}
+
+export interface IntegratedMotion extends SpeedEnvelope, FlightOptions {
+  readonly model: 'integrated';
+  readonly envelope: FlightEnvelope;
+  readonly turbulence: number;
+  create(): IntegratedDriver;
+}
+
+export type FlightProfile = FixedWingProfile | VehicleMotion | IntegratedMotion;
+
+export function hasFlaps(profile: FlightProfile) {
+  return profile.flaps ?? profile.model === 'fixed-wing';
+}
+
+function validSpeeds({ minimumKt, cruiseKt, maximumKt }: SpeedEnvelope, allowHover: boolean) {
+  return (
+    (allowHover ? minimumKt >= 0 : minimumKt > 0) &&
+    minimumKt <= cruiseKt &&
+    cruiseKt <= maximumKt &&
+    maximumKt > 0 &&
+    Number.isFinite(maximumKt)
+  );
+}
+
+function validateFixedWing(profile: FixedWingProfile): void {
+  const { lateral, longitudinal, rpm, throttle, pitch, speedResponse } = profile;
+  if (
+    !validSpeeds(profile.fullFlaps, false) ||
+    profile.fullFlaps.minimumKt === profile.fullFlaps.maximumKt
+  )
+    throw new RangeError('Invalid fixed-wing speed envelope');
+  const positive = (n: number) => Number.isFinite(n) && n > 0;
+  if (!positive(speedResponse)) {
+    throw new RangeError('Invalid speed response');
+  }
+  if (!(Object.values(lateral).every(positive) && lateral.bank < 90)) {
+    throw new RangeError('Invalid lateral response');
+  }
+  if (!(
+    Object.values(longitudinal).every(positive) &&
+    longitudinal.noseUp < 90 &&
+    longitudinal.noseDown < 90
+  )) {
+    throw new RangeError('Invalid longitudinal response');
+  }
+  const trim = throttle.trim ?? throttle.idle;
+  if (!(
+    trim >= 0.24 &&
+    trim <= 1 &&
+    throttle.idle >= 0.24 &&
+    throttle.range > 0 &&
+    throttle.idle + throttle.range <= 1
+  )) {
+    throw new RangeError('Invalid throttle range');
+  }
+  if (!(
+    Object.values(rpm).every(Number.isFinite) &&
+    rpm.minimum >= 0 &&
+    rpm.minimum <= rpm.initial &&
+    rpm.initial <= rpm.maximum
+  )) {
+    throw new RangeError('Invalid RPM range');
+  }
+  const validPitch =
+    pitch.curve === 'path'
+      ? Number.isFinite(pitch.trimRad)
+      : [pitch.climbDeg, pitch.descentDeg, pitch.exponent].every(positive);
+  if (!validPitch) throw new RangeError('Invalid pitch response');
+}
+
+export function validateMotion(profile: FlightProfile) {
+  if (
+    !validSpeeds(profile, profile.model === 'integrated') ||
+    !Number.isFinite(profile.turbulence) ||
+    profile.turbulence < 0
+  ) {
+    throw new RangeError('Invalid vehicle speed envelope or turbulence');
+  }
+  if (profile.model === 'fixed-wing') {
+    if (profile.minimumKt === profile.maximumKt)
+      throw new RangeError('Invalid fixed-wing speed envelope');
+    validateFixedWing(profile);
+    if (profile.guidance === 'driver') throw new RangeError('Fixed wings need a guidance driver');
+  } else if (
+    !['custom', 'integrated'].includes(profile.model) ||
+    typeof profile.create !== 'function' ||
+    (profile.model === 'integrated' && !profile.envelope)
+  ) {
+    throw new RangeError('Invalid vehicle motion driver');
+  }
+  validateFlightOptions(profile);
+}
+
+export function speedsFromMps(minimum: number, cruise: number, maximum: number): SpeedEnvelope {
+  return {
+    minimumKt: minimum * MPS_TO_KT,
+    cruiseKt: cruise * MPS_TO_KT,
+    maximumKt: maximum * MPS_TO_KT,
+  };
+}
+
+// Source flight levels and the simulated hand-flight margin are documented in docs/flight.md.
+function airplaneEnvelope(
+  levels: Pick<
+    FlightEnvelope,
+    'minimumM' | 'cruiseM' | 'maximumM' | 'stepM' | 'climbMps' | 'descentMps'
+  >,
+): FlightEnvelope {
+  return {
+    ...levels,
+    manualCeilingM: levels.maximumM * 1.15,
+    terrainClearanceM: 1000,
+    minimumAglM: 65,
+    captureM: levels.climbMps * 2.5,
+  };
+}
 
 export const LIGHT_CRUISE = {
   model: 'fixed-wing',
+  envelope: airplaneEnvelope({
+    minimumM: 8_000 * FEET_TO_METERS,
+    cruiseM: 18_000 * FEET_TO_METERS,
+    maximumM: 25_000 * FEET_TO_METERS,
+    stepM: 500 * FEET_TO_METERS,
+    climbMps: 22,
+    descentMps: 27,
+  }),
   minimumKt: 165,
-  cruiseKt: 213,
+  cruiseKt: 198,
   maximumKt: 240,
   fullFlaps: { minimumKt: 143, cruiseKt: 181, maximumKt: 202 },
   speedResponse: 0.95,
@@ -97,6 +229,14 @@ export const LIGHT_CRUISE = {
 
 export const HEAVY_CRUISE = {
   model: 'fixed-wing',
+  envelope: airplaneEnvelope({
+    minimumM: 13_000 * FEET_TO_METERS,
+    cruiseM: 35_000 * FEET_TO_METERS,
+    maximumM: 41_450 * FEET_TO_METERS,
+    stepM: 1000 * FEET_TO_METERS,
+    climbMps: 43,
+    descentMps: 52,
+  }),
   minimumKt: 295,
   cruiseKt: 488,
   maximumKt: 522,
@@ -138,6 +278,14 @@ export const HEAVY_CRUISE = {
 
 export const SUPER_HEAVY_CRUISE = {
   ...HEAVY_CRUISE,
+  envelope: airplaneEnvelope({
+    minimumM: 10_000 * FEET_TO_METERS,
+    cruiseM: 29_000 * FEET_TO_METERS,
+    maximumM: 9000,
+    stepM: 1000 * FEET_TO_METERS,
+    climbMps: 36,
+    descentMps: 44,
+  }),
   minimumKt: 203,
   cruiseKt: 432,
   maximumKt: 459,
@@ -158,6 +306,14 @@ export const SUPER_HEAVY_CRUISE = {
 
 export const TRANSPORT_CRUISE = {
   ...HEAVY_CRUISE,
+  envelope: airplaneEnvelope({
+    minimumM: 10_000 * FEET_TO_METERS,
+    cruiseM: 28_000 * FEET_TO_METERS,
+    maximumM: 45_000 * FEET_TO_METERS,
+    stepM: 1000 * FEET_TO_METERS,
+    climbMps: 48,
+    descentMps: 55,
+  }),
   minimumKt: 185,
   cruiseKt: 450,
   maximumKt: 490,

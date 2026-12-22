@@ -122,12 +122,17 @@ describe('Module policy', () => {
 
 describe('Simulation dependencies', () => {
   const module = 'src/aircraft/models/sample/assemble.ts';
+  const plugin = 'src/plugins/builtin/glider/vehicle.ts';
   it.each([
     ['src/gameplay/course.ts', 'three/webgpu'],
     ['src/simulation/solver.ts', 'react'],
     ['src/simulation/solver.ts', 'src/simulation/flight-input.ts'],
     ['src/gameplay/session.ts', 'src/app/create-flight.ts'],
     ['src/ui/Hangar.tsx', module],
+    [plugin, 'src/aircraft/registry.ts'],
+    [plugin, 'src/plugins/builtin/parachute/rider.ts'],
+    ['src/ui/Hangar.tsx', plugin],
+    ['src/plugins/catalog.ts', plugin],
   ])('rejects %s → %s', (from, to) => {
     expect(() => checkFlightImport(from, to)).toThrow(from);
   });
@@ -137,6 +142,10 @@ describe('Simulation dependencies', () => {
     ['src/simulation/solver.ts', 'src/engine/core/math.ts'],
     ['src/gameplay/course.ts', 'src/gameplay/session.ts'],
     ['src/aircraft/registry.ts', module],
+    [plugin, 'src/plugins/builtin/glider/motion.ts'],
+    [plugin, 'src/plugins/sdk/index.ts'],
+    [plugin, 'three/webgpu'],
+    ['src/plugins/catalog.ts', 'src/plugins/builtin/glider/manifest.ts'],
     ['src/simulation/flight-dynamics.ts', 'three/webgpu'],
     ['src/simulation/adapters/rotor-scene.ts', 'three/webgpu'],
     ['src/simulation/camera-adapter.ts', 'three/webgpu'],

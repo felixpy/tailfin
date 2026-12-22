@@ -1,7 +1,15 @@
 import { albumTransaction } from '@/platform/storage/album';
 import { describeFrame, restoreFrame, type FlightFrame } from '@/navigation/flight-frame';
-import { CAMERA_SHOTS } from '@/config/constants';
-import { FLEET } from '@/config/fleet.catalog';
+import { CHASE_PAN_LIMIT } from '@/config/camera-profiles';
+import { CAMERA_MODE_BY_SHOT, CAMERA_SHOTS } from '@/config/constants';
+import {
+  isAircraft,
+  isLiveryChoice,
+  isRiderChoice,
+  resolveRider,
+  ridersEnabled,
+} from '@/config/fleet.catalog';
+import { isPluginIdentifier } from '@/plugins/registry';
 import { WEATHER_OPTIONS } from '@/config/weather.presets';
 import { isRecord } from '@/platform/records';
 import type { FlightSettings, FlightRuntime } from '@/contracts';
@@ -18,11 +26,19 @@ function dimension(value: unknown) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
-function validView(value: unknown) {
+function validView(value: unknown, shotId: unknown) {
   if (value === undefined) return true;
   if (!isRecord(value)) return false;
-  const { yaw, pitch, zoom, target } = value;
+  const { yaw, pitch, zoom, pan, target } = value;
   if (typeof zoom !== 'number' || zoom <= 0 || ![yaw, pitch, zoom].every(Number.isFinite))
+    return false;
+  if (
+    pan !== undefined &&
+    (typeof shotId !== 'number' ||
+      CAMERA_MODE_BY_SHOT[shotId] !== 'chase' ||
+      !isRecord(pan) ||
+      ![pan['x'], pan['y']].every((v) => typeof v === 'number' && Math.abs(v) <= CHASE_PAN_LIMIT))
+  )
     return false;
   if (target === undefined) return true;
   if (!isRecord(target)) return false;
@@ -59,8 +75,9 @@ function isPhoto(value: unknown): value is Photo {
     typeof locationLabel === 'string' &&
     typeof locationTag === 'string' &&
     thumbnail instanceof Blob &&
-    typeof aircraft === 'string' &&
-    Object.hasOwn(FLEET, aircraft) &&
+    isAircraft(aircraft) &&
+    (value['livery'] === undefined || isLiveryChoice(aircraft, value['livery'])) &&
+    (value['rider'] === undefined || isRiderChoice(aircraft, value['rider'])) &&
     WEATHER_OPTIONS.some((option) => option.id === weather) &&
     CAMERA_SHOTS.some((shot) => shot.id === shotId) &&
     typeof captured === 'number' &&
@@ -72,13 +89,28 @@ function isPhoto(value: unknown): value is Photo {
     typeof lon === 'number' &&
     Math.abs(lon) <= 180 &&
     [altM, headingDeg, sunElevation, sunAzimuth, cloudCoverage].every(Number.isFinite) &&
-    validView(view)
+    validView(view, shotId)
   );
+}
+
+// Missing presets and riders affect replay only. Reinstalling a pack restores the original pairing.
+function withAvailableOptions(row: unknown) {
+  if (!isRecord(row)) return row;
+  const { aircraft, rider, livery } = row;
+  if (!isAircraft(aircraft)) return row;
+  const result = { ...row };
+  if (isPluginIdentifier(rider) && ridersEnabled(aircraft))
+    result['rider'] = resolveRider(aircraft, rider);
+  if (isPluginIdentifier(livery) && !isLiveryChoice(aircraft, livery)) delete result['livery'];
+  return result;
 }
 
 export async function listPhotos(): Promise<Photo[]> {
   const rows = await albumTransaction<unknown[]>(false, (store) => store.getAll());
-  return rows.filter(isPhoto).toSorted((a, b) => b.captured - a.captured);
+  return rows
+    .map(withAvailableOptions)
+    .filter(isPhoto)
+    .toSorted((a, b) => b.captured - a.captured);
 }
 export async function readOriginal(id: string) {
   const blob = await albumTransaction<unknown>(false, (_, originals) => originals.get(id));
@@ -127,12 +159,20 @@ async function contactSheetImage(data: Blob) {
 }
 
 export async function photograph(
-  handle: Pick<FlightRuntime, 'getTelemetry' | 'getView' | 'capturePhoto'>,
+  handle: Pick<
+    FlightRuntime,
+    'getTelemetry' | 'getView' | 'capturePhoto' | 'getRider' | 'getLivery'
+  >,
   params: FlightSettings,
 ) {
   const meta = {
     captured: Date.now(),
-    ...describeFrame(params, handle.getTelemetry()),
+    ...describeFrame(
+      params,
+      handle.getTelemetry(),
+      handle.getRider(params.aircraft),
+      handle.getLivery(params.aircraft),
+    ),
     view: handle.getView(),
   };
   const data = await handle.capturePhoto();

@@ -1,3 +1,4 @@
+import { flightEnvelope } from '@/config/flight-envelope';
 import type { FixedWingProfile } from '@/config/flight-profiles';
 import { clamp, computeClimbThrottleOffset, damp, KT_TO_MPS, MPS_TO_KT } from './flight-atmosphere';
 
@@ -53,7 +54,7 @@ export function stepLongitudinalPropulsion(
   const { fullFlaps, rpm } = profile;
   const minKt = profile.minimumKt + flapsActual * (fullFlaps.minimumKt - profile.minimumKt);
   const maxKt = profile.maximumKt + flapsActual * (fullFlaps.maximumKt - profile.maximumKt);
-  const climb = computeClimbThrottleOffset(verticalSpeedMps);
+  const climb = computeClimbThrottleOffset(verticalSpeedMps, flightEnvelope(profile));
   const limited = profile.throttle.reference === 'flap-limited';
   if (throttleAxis !== 0) {
     state.throttle = clamp(state.throttle + throttleAxis * 0.42 * dt, 0.24, 1.0);

@@ -1,3 +1,4 @@
+import type { VehicleSound } from '@/config/vehicle-audio';
 import type { AircraftActionSound } from '@/gameplay/aircraft-action';
 import { createAirdropSound } from './airdrop';
 import { createLaunchSound } from './launch';
@@ -45,6 +46,7 @@ export function createFlightAudio(): FlightAudioController {
   let graph: AudioGraph | null = null;
   let airdrop: ReturnType<typeof createAirdropSound> | undefined;
   let launch: ReturnType<typeof createLaunchSound> | undefined;
+  let vehicle: { sound: VehicleSound; voice: ReturnType<VehicleSound['connect']> } | undefined;
   let _muted = false;
   let effectsVolume = 0.68;
 
@@ -166,6 +168,18 @@ export function createFlightAudio(): FlightAudioController {
 
     const proximity = action ? 1 / Math.hypot(1, Math.max(0, action.distanceM - 66) / 106) : 1;
     const mix = listenerMix(aircraft, cameraMode, telemetry, rainIntensity, front, proximity);
+    if (vehicle && vehicle.sound !== action) {
+      vehicle.voice.dispose();
+      vehicle = undefined;
+    }
+    if (action?.kind === 'plugin') {
+      const { ctx, compressor, pinkBuffer, brownBuffer, whiteBuffer } = graph;
+      vehicle ??= {
+        sound: action,
+        voice: action.connect({ ctx, output: compressor, pinkBuffer, brownBuffer, whiteBuffer }),
+      };
+      vehicle.voice.update(dt === 0);
+    }
     if (action?.kind === 'airdrop') {
       airdrop ??= createAirdropSound(graph);
       airdrop.update(action, mix.cabin, dt === 0);
@@ -210,6 +224,8 @@ export function createFlightAudio(): FlightAudioController {
   function dispose(): void {
     if (disposed) return;
     disposed = true;
+    vehicle?.voice.dispose();
+    vehicle = undefined;
     clearThunder();
     listeners.clear();
     radio.dispose();

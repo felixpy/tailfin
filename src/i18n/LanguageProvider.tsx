@@ -47,6 +47,6 @@ export function useLanguage() {
 
 export function useUi() {
   const { t } = useTranslation();
-  const { format } = useLanguage();
-  return { t, format };
+  const { format, locale } = useLanguage();
+  return { t, format, locale };
 }

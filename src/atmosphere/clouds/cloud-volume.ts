@@ -13,6 +13,7 @@ import {
   max,
   mix,
   pow,
+  select,
   sqrt,
   smoothstep,
   texture3DLevel,
@@ -325,60 +326,78 @@ export function createCloudVolume(u: AtmosphereUniforms) {
 
   // A rough surface only resolves broad billows. Trace three altitude
   // bands of the same curved, advected field used by the primary camera.
-  const reflection = Fn(([origin, rd, clear]: [Position, Position, Position]) => {
-    const sky = clear.toVar();
-    If(u.uCloudsEnabled.greaterThan(0.5).and(rd.y.greaterThan(0.01)), () => {
-      const start = toWeather(origin).toConst();
-      const delta = origin.xz.sub(u.uCameraPos.xz);
-      const b = rd.y.add(dot(delta, rd.xz).mul(2 * EARTH_CURVATURE_FACTOR)).toConst();
-      const a4 = dot(rd.xz, rd.xz)
-        .mul(4 * EARTH_CURVATURE_FACTOR)
-        .toConst();
-      const tint = u.uCloudBaseAmbient.mul(0.55).add(u.uGroundBounceColor.mul(0.11));
-      const sun = u.uLightColor
-        .mul(
-          pow(max(float(0), dot(rd, u.uLightDir)), float(6))
-            .mul(1.7)
-            .add(0.37),
-        )
-        .toConst();
-      const trans = float(1).toVar();
-      const cloud = vec3(0).toVar();
-      Loop(3, ({ i }) => {
-        const h = float(i).mul(0.227).add(0.105);
-        const target = mix(u.uCloudBase, u.uCloudTop, h);
-        const dh = max(float(0), target.sub(start.y)).toConst();
-        const dist = dh
-          .mul(2)
-          .div(max(float(0.02), b.add(sqrt(b.mul(b).add(a4.mul(dh))))))
+  const reflect = (bothHemispheres: boolean) =>
+    Fn(([origin, rd, clear]: [Position, Position, Position]) => {
+      const downward = rd.y.lessThan(0);
+      const sign = bothHemispheres ? select(downward, float(-1), float(1)) : float(1);
+      const sky = (
+        bothHemispheres
+          ? mix(
+              u.uGroundBounceColor.mul(0.71),
+              clear,
+              smoothstep(float(-0.38), float(-0.012), rd.y),
+            )
+          : clear
+      ).toVar();
+      const visible = bothHemispheres ? abs(rd.y) : rd.y;
+      If(u.uCloudsEnabled.greaterThan(0.5).and(visible.greaterThan(0.01)), () => {
+        const start = toWeather(origin).toConst();
+        const delta = origin.xz.sub(u.uCameraPos.xz);
+        const b = rd.y.add(dot(delta, rd.xz).mul(2 * EARTH_CURVATURE_FACTOR)).toConst();
+        const a4 = dot(rd.xz, rd.xz)
+          .mul(4 * EARTH_CURVATURE_FACTOR)
           .toConst();
-        const parcel = vec3(
-          start.x.add(rd.x.mul(dist)),
-          target,
-          start.z.add(rd.z.mul(dist)),
-        ).toConst();
-        const p = advect(parcel).toConst();
-        const blend = cascadeWeight(p).toConst();
-        const field = sampleField(p, blend).toConst();
-        const edge = far.distanceFromCenter(p);
-        const distanceFade = smoothstep(float(0.33), float(0.49), max(edge.x, edge.y))
-          .oneMinus()
-          .mul(smoothstep(float(9000), float(88000), dist).oneMinus());
-        const extinction = field.a
-          .mul(u.uCloudDensityMult)
-          .mul(u.uCloudSigma)
-          .mul(distanceFade)
-          .mul(smoothstep(float(0), float(80), dh));
-        const alpha = exp(extinction.mul(-97)).oneMinus().toConst();
-        const light = sampleLight(p, blend).toConst();
-        const scatter = tint.mul(light.g.mul(0.64).add(0.36)).add(sun.mul(transmission(light.r)));
-        cloud.addAssign(scatter.mul(trans).mul(alpha));
-        trans.mulAssign(alpha.oneMinus());
+        const tint = u.uCloudBaseAmbient.mul(0.55).add(u.uGroundBounceColor.mul(0.11));
+        const sun = u.uLightColor
+          .mul(
+            pow(max(float(0), dot(rd, u.uLightDir)), float(6))
+              .mul(1.7)
+              .add(0.37),
+          )
+          .toConst();
+        const trans = float(1).toVar();
+        const cloud = vec3(0).toVar();
+        Loop(3, ({ i }) => {
+          const h = float(i).mul(0.227).add(0.105);
+          // A visor above the deck looks down through the highest layer first.
+          const layer = bothHemispheres ? select(downward, h.oneMinus(), h) : h;
+          const target = mix(u.uCloudBase, u.uCloudTop, layer);
+          const height = target.sub(start.y);
+          const dh = max(float(0), height.mul(sign)).toConst();
+          const discriminant = b.mul(b).add(a4.mul(dh).mul(sign)).toConst();
+          const dist = dh
+            .mul(2)
+            .div(max(float(0.02), b.mul(sign).add(sqrt(max(float(0), discriminant)))))
+            .toConst();
+          const hit = bothHemispheres ? smoothstep(float(0), float(0.001), discriminant) : float(1);
+          const parcel = vec3(
+            start.x.add(rd.x.mul(dist)),
+            target,
+            start.z.add(rd.z.mul(dist)),
+          ).toConst();
+          const p = advect(parcel).toConst();
+          const blend = cascadeWeight(p).toConst();
+          const field = sampleField(p, blend).toConst();
+          const edge = far.distanceFromCenter(p);
+          const distanceFade = smoothstep(float(0.33), float(0.49), max(edge.x, edge.y))
+            .oneMinus()
+            .mul(smoothstep(float(9000), float(88000), dist).oneMinus());
+          const extinction = field.a
+            .mul(u.uCloudDensityMult)
+            .mul(u.uCloudSigma)
+            .mul(distanceFade)
+            .mul(hit)
+            .mul(smoothstep(float(0), float(80), dh));
+          const alpha = exp(extinction.mul(-97)).oneMinus().toConst();
+          const light = sampleLight(p, blend).toConst();
+          const scatter = tint.mul(light.g.mul(0.64).add(0.36)).add(sun.mul(transmission(light.r)));
+          cloud.addAssign(scatter.mul(trans).mul(alpha));
+          trans.mulAssign(alpha.oneMinus());
+        });
+        sky.assign(sky.mul(trans).add(cloud));
       });
-      sky.assign(clear.mul(trans).add(cloud));
+      return sky;
     });
-    return sky;
-  });
 
   return {
     update,
@@ -386,7 +405,8 @@ export function createCloudVolume(u: AtmosphereUniforms) {
       near.dispose();
       far.dispose();
     },
-    reflection,
+    reflection: reflect(false),
+    environment: reflect(true),
     toWeather,
     advect,
     sampleField,

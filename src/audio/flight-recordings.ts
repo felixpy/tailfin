@@ -46,14 +46,18 @@ export function flightRecordings(
     track.loop = true;
     track.connect(volume);
     let active = false;
-    void load(name).then((clip) => {
-      if (!clip || abort.signal.aborted) return;
-      track.buffer = overlapLoop(ctx, clip, overlap);
-      track.start();
-      sources.push(track);
-      active = true;
-    });
+    let requested = false;
     return (now: number, level: number, ratio: number) => {
+      if (!requested && level > 0) {
+        requested = true;
+        void load(name).then((clip) => {
+          if (!clip || abort.signal.aborted) return;
+          track.buffer = overlapLoop(ctx, clip, overlap);
+          track.start();
+          sources.push(track);
+          active = true;
+        });
+      }
       if (!active) return;
       volume.gain.setTargetAtTime(level, now, 0.163);
       track.playbackRate.setTargetAtTime(ratio, now, 0.134);
@@ -61,7 +65,7 @@ export function flightRecordings(
   }
   const piston = texture('piston', external, 0.59);
   const cabin = texture('cabin', internal, 1.12);
-  const highLift = load('flaps');
+  let highLift: ReturnType<typeof load> | undefined;
   let last: number | undefined;
   let vehicle: AirframeMix['aircraft'] = null;
   let revision = 0;
@@ -74,7 +78,7 @@ export function flightRecordings(
   }
   function moveFlaps(level: number) {
     const requested = ++revision;
-    void highLift.then((clip) => {
+    void highLift?.then((clip) => {
       if (!clip || abort.signal.aborted || requested !== revision) return;
       fadeMotor(ctx.currentTime);
       const motor = ctx.createBufferSource();
@@ -116,6 +120,7 @@ export function flightRecordings(
         Math.min(1.39, Math.max(0.57, mix.rpm / 2016)),
       );
       cabin(now, (mix.profile?.cabinGain ?? 0) * (mix.cabin ? 0.69 : 0.09), 1);
+      if (mix.profile?.flapMotor) highLift ??= load('flaps');
       if (mix.profile?.flapMotor && last !== undefined && last !== flaps)
         moveFlaps(mix.cabin && mix.mode === 'wing' ? 1.37 : mix.cabin ? 0.91 : 0.47);
       last = mix.profile?.flapMotor ? flaps : undefined;

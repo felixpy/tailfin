@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { flightEnvelope } from '@/config/flight-envelope';
 import { HEAVY_CRUISE, LIGHT_CRUISE, type FlightProfile } from '@/config/flight-profiles';
 import { createFlightModel, type MotionStep } from '@/simulation/flight-model';
 
@@ -43,8 +44,10 @@ describe('fixed-wing flight dynamics invariants', () => {
       expect(replay.telemetry).toEqual(first.telemetry);
 
       const { telemetry, peakRollDeg } = first;
-      expect(telemetry.posY).toBeGreaterThan(start.altM + 100);
-      expect(telemetry.posY).toBeLessThan(7200);
+      const climb = telemetry.posY - 6096; // 20,000 ft selected on both aircraft.
+      const { climbMps } = flightEnvelope(profile);
+      expect(climb).toBeGreaterThan(1.8 * climbMps);
+      expect(climb).toBeLessThan(2.5 * climbMps);
       expect(telemetry.pitchDeg).toBeGreaterThan(0);
       expect(telemetry.headingDeg).toBeGreaterThan(start.headingDeg);
       expect(peakRollDeg).toBeGreaterThan(5);

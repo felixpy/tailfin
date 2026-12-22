@@ -25,21 +25,21 @@ export function Signature() {
   );
 }
 
-export function Brand({ compact = false }: { compact?: boolean }) {
+export function Brand({ children }: { children?: ReactNode }) {
   const { t } = useUi();
   return (
-    <div className="tf-brand">
+    <span className="tf-brand">
       <svg aria-hidden="true" className="tf-monogram" viewBox="5 8 54 48">
         <path fill="currentColor" d={TAILFIN_SYMBOL} />
         <path fill="var(--tf-accent)" d={TAILFIN_TRAIL} />
       </svg>
-      <div>
+      <span>
         <strong>
           TAIL<span>FIN</span>
         </strong>
-        {!compact && <small>{t('menu.brand')}</small>}
-      </div>
-    </div>
+        {children ?? <small>{t('menu.brand')}</small>}
+      </span>
+    </span>
   );
 }
 
@@ -72,6 +72,7 @@ export function Range({
         min={min}
         max={max}
         value={value}
+        format={() => display}
         step={step}
         aria-label={label}
         disabled={disabled}
@@ -80,7 +81,7 @@ export function Range({
         <SliderControl className="tf-rail">
           <SliderTrack className="tf-track">
             <SliderIndicator className="tf-meter" />
-            <SliderThumb className="tf-knob" aria-label={label} aria-valuetext={display} />
+            <SliderThumb className="tf-knob" aria-label={label} />
           </SliderTrack>
         </SliderControl>
       </Slider>

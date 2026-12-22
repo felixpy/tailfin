@@ -1,14 +1,7 @@
-import { DEFAULT_AIRCRAFT } from './fleet.catalog';
+import { DEFAULT_AIRCRAFT, flightDefaults } from './fleet.catalog';
 import type { CameraMode, CameraShotSpec, FlightSettings } from '@/contracts';
 
-export const FEET_TO_METERS = 0.3048;
-export const METERS_TO_FEET = 1 / FEET_TO_METERS;
-
-/** Fixed stratospheric high-altitude cruise level (12,000 m = 39,370 ft / FL394). */
-export const CRUISE_ALTITUDE_METERS = 12000;
-export const CRUISE_ALTITUDE_FT = Math.round(CRUISE_ALTITUDE_METERS * METERS_TO_FEET);
-export const CRUISE_FLIGHT_LEVEL = 'FL394';
-export const CRUISE_ISA_OAT_C = -56;
+export { FEET_TO_METERS, METERS_TO_FEET } from './units';
 
 export const ASSET_BASE = '/assets';
 
@@ -16,7 +9,7 @@ export const DEFAULT_FLIGHT_SETTINGS: FlightSettings = {
   turnResponse: 'standard',
   autoLevel: true,
   actionCamera: true,
-  aircraft: DEFAULT_AIRCRAFT,
+  ...flightDefaults(DEFAULT_AIRCRAFT),
   atlasWeather: true,
   reduceFlashes: false,
   effectsVolume: 0.68,
@@ -25,9 +18,7 @@ export const DEFAULT_FLIGHT_SETTINGS: FlightSettings = {
   sunAzimuth: 318,
   cloudCoverage: 0.51,
   cameraMode: 'chase',
-  autopilot: true,
   region: 'swiss-alps',
-  targetAltitudeMeters: 7_000,
   flaps: 0,
   radioStation: 'off',
   radioVolume: 0.55,

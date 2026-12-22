@@ -37,6 +37,7 @@ describe('Vehicle presentation', () => {
     'keeps %s camera, audio and menu capabilities aligned',
     (id) => {
       const { camera, audio, effects, model } = FLEET[id];
+      const profile: CameraProfile = camera;
       expect(aircraftName(id)).toContain(model);
       expect(effects.shadowHalfExtentM).toBeGreaterThan(0);
       expect(audio.windRangeKt).toBeGreaterThan(0);
@@ -50,7 +51,9 @@ describe('Vehicle presentation', () => {
         const listener = listenerMix(id, mode, instruments, 0.7, 0.4);
         expect(listener.mode).toBe(enabled ? mode : 'chase');
         expect(listener.cabin).toBe(
-          enabled && (mode === 'cockpit' || (mode === 'wing' && camera.wing?.kind === 'window')),
+          enabled &&
+            ((mode === 'cockpit' && !profile.cockpit?.open) ||
+              (mode === 'wing' && camera.wing?.kind === 'window')),
         );
         expect(listener.profile).toBe(audio);
         expect(cockpitView(id, mode)).toBe(mode === 'cockpit' ? camera.cockpit : null);
@@ -127,6 +130,17 @@ describe('Vehicle presentation', () => {
     expect(earlyDecay).toBeLessThan(1);
     expect(lateDecay).toBeGreaterThan(0);
     expect(lateDecay).toBeLessThan(earlyDecay);
+    for (const elapsed of [0.01, 1.35, 2.72, 4.09]) {
+      const input = { ...pose, elapsed };
+      updateWingLights(FLEET['a350-1000'].effects.wingLights, input, uniforms);
+      expect(uniforms.uStrobePulse.value).toBe(1);
+      updateWingLights(FLEET.vesper.effects.wingLights, input, uniforms);
+      expect(uniforms.uWingLights.value).toBe(0);
+      expect(uniforms.uStrobePulse.value).toBe(0);
+      expect(uniforms.uPortWingPos.value.lengthSq() + uniforms.uStbdWingPos.value.lengthSq()).toBe(
+        0,
+      );
+    }
     updateWingLights(null, pose, uniforms);
     expect(uniforms.uWingLights.value).toBe(0);
     expect(uniforms.uStrobePulse.value).toBe(0);

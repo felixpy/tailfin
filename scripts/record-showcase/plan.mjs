@@ -27,6 +27,7 @@ function location(v) {
       lon: between(-180, 180),
       headingDeg: angle,
       recommendedAltM: between(4000, 12000),
+      exactAltitude: flag,
     },
     'teleportToLocation',
   );
@@ -39,7 +40,10 @@ const oneOf =
 const commands = {
   reset: [[]],
   setAircraft: [[id]],
+  setRider: [[id, (v) => v === null || id(v)]],
+  setLivery: [[id, id]],
   triggerAircraftAction: [[]],
+  wave: [[]],
   setActionCamera: [[flag]],
   overfly: [[id], [id, lens]],
   setRegion: [[oneOf('swiss-alps', 'norwegian-fjords', 'sf-bay', 'open-ocean')]],
@@ -68,11 +72,13 @@ const planFields = { initialShot: shot, duration: positive, cues: Array.isArray 
 const cueFields = {
   at: between(0, Number.MAX_SAFE_INTEGER),
   duration: positive,
+  hold: oneOf('A', 'D', 'W', 'S', 'Q', 'E', 'L', 'Shift+W', 'Shift+S'),
   shot,
   spanMeters: between(920, 28000),
   call: (name) => typeof name === 'string' && Object.hasOwn(commands, name),
   args: Array.isArray,
   orbit: point,
+  pan: point,
   zoom: Number.isFinite,
   easing: oneOf('linear', 'smoothstep'),
   timeScale: positive,
@@ -88,12 +94,15 @@ export function parsePlan(input, duration) {
     const path = `cues[${i}]`;
     record(cue, cueFields, path);
     validate(
-      ['shot', 'call', 'orbit', 'zoom', 'spanMeters', 'timeScale'].some((field) =>
+      ['shot', 'call', 'orbit', 'pan', 'zoom', 'spanMeters', 'timeScale', 'hold'].some((field) =>
         Object.hasOwn(cue, field),
       ),
       path,
       'missing action',
     );
+    validate(!(cue.orbit && cue.pan), path, 'use separate drags to orbit and pan');
+    if (cue.hold !== undefined)
+      validate(cue.duration !== undefined, path + '.duration', 'missing hold duration');
     if (cue.call === undefined) {
       validate(cue.args === undefined, path + '.args', 'missing call');
       return;

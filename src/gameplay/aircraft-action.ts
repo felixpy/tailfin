@@ -1,3 +1,4 @@
+import type { VehicleSound } from '@/config/vehicle-audio';
 import type { AircraftCommand } from '@/config/fleet.catalog';
 
 export interface AircraftActionStatus {
@@ -13,7 +14,7 @@ export interface AircraftActionControls {
   setActionCamera(enabled: boolean): void;
 }
 
-export type AircraftActionSound = AirdropSound | LaunchSound;
+export type AircraftActionSound = AirdropSound | LaunchSound | VehicleSound;
 
 export interface LaunchSound {
   readonly kind: 'launch';

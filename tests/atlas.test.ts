@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { PerspectiveCamera, Quaternion, Vector3 } from 'three/webgpu';
+import { PerspectiveCamera, Quaternion, Vector2, Vector3 } from 'three/webgpu';
 import { DEFAULT_AIRCRAFT, FLEET } from '@/config/fleet.catalog';
 import type { CameraProfile } from '@/config/camera-profiles';
 import { GLOBAL_LANDMARKS } from '@/navigation';
 import { approachPoint, atlasConditions, overflight } from '@/navigation/overflight';
+import { defocus } from '@/camera/depth-of-field';
 import { createCameraRig, type CameraRigUpdateInput } from '@/camera/camera-rig';
 import { createGlobalGeoTransform, worldToGeo } from '@/world/geo-math';
 import { encodeShoreDistance, SHORE_OFFSET } from '@/world/streaming/surface-tiles';
@@ -63,7 +64,7 @@ describe('Atlas previews', () => {
   });
 });
 
-function rigFlight(profile = FLEET[DEFAULT_AIRCRAFT].camera) {
+function rigFlight(profile: CameraRigUpdateInput['profile'] = FLEET[DEFAULT_AIRCRAFT].camera) {
   const camera = new PerspectiveCamera(45, 1.72, 0.1, 200000);
   const rig = createCameraRig(profile);
   const inputs: CameraRigUpdateInput = {
@@ -89,7 +90,140 @@ function rigFlight(profile = FLEET[DEFAULT_AIRCRAFT].camera) {
   return { rig, inputs, camera, ac: inputs.aircraftPosition, frame: () => rig.update(inputs) };
 }
 
+describe('Chase camera', () => {
+  it.each(Object.keys(FLEET))('orbits above and below %s, including a full turn', (id) => {
+    const profile = FLEET[id as keyof typeof FLEET].camera;
+    const { rig, inputs, camera, frame, ac } = rigFlight(profile);
+    inputs.cameraMode = 'chase';
+    inputs.dt = 0;
+    frame();
+    const trailing = camera.position.clone();
+    rig.applyPointerDrag('chase', (2 * Math.PI) / 0.0055, 0);
+    frame();
+    expect(camera.position.distanceTo(trailing)).toBeLessThan(1e-8);
+    for (const sign of [1, -1]) {
+      rig.applyPointerDrag('chase', 345, sign * 10000);
+      frame();
+      const offset = camera.position.clone().sub(ac).normalize();
+      expect(sign * offset.y).toBeGreaterThan(0.999);
+      expect(Math.hypot(offset.x, offset.z)).toBeGreaterThan(0.01);
+      camera.updateMatrixWorld();
+      const center = ac.clone().project(camera);
+      expect(Math.hypot(center.x, center.y)).toBeLessThan(1e-6);
+      rig.applyPointerDrag('chase', 0, -sign * 3);
+      frame();
+      expect(sign * camera.position.clone().sub(ac).normalize().y).toBeLessThan(sign * offset.y);
+    }
+    rig.applyWheelZoom('chase', 10000);
+    frame();
+    expect(camera.position.distanceTo(ac)).toBeCloseTo(4 * trailing.distanceTo(ac));
+    rig.centerChase();
+    frame();
+    expect(camera.position.distanceTo(trailing)).toBeLessThan(1e-8);
+  });
+  it('never cuts across the swept wings or rolls over on a fast drag at full magnification', () => {
+    for (const fps of [30, 60, 120]) {
+      const { rig, inputs, camera, frame, ac } = rigFlight(FLEET.vesper.camera);
+      inputs.cameraMode = 'chase';
+      inputs.dt = 1 / fps;
+      inputs.bankRightRad = 1.03;
+      inputs.pitchRad = -0.72;
+      frame();
+      const previous = new Quaternion();
+      rig.applyWheelZoom('chase', -10000);
+      for (const [dx, dy] of [
+        [0, 900],
+        [560, 0],
+        [0, -1100],
+        [0, 1100],
+        [555, 0],
+      ] as const) {
+        rig.applyPointerDrag('chase', dx, dy);
+        for (let i = 0; i < fps * 0.5; i++) {
+          previous.copy(camera.quaternion);
+          frame();
+          expect(camera.position.distanceTo(ac) - camera.near).toBeGreaterThan(
+            inputs.profile.formationSpanM * 0.55,
+          );
+          expect(previous.angleTo(camera.quaternion)).toBeLessThan(2.15);
+        }
+      }
+      expect(camera.fov).toBeLessThan(30);
+    }
+  });
+  it('uses axial depth for the near plane even when the centre of the aircraft is off screen', () => {
+    const { rig, inputs, camera, frame } = rigFlight(FLEET.sr22t.camera);
+    inputs.cameraMode = 'chase';
+    inputs.dt = 0;
+    rig.applyWheelZoom('chase', -10000);
+    frame();
+    const near = camera.near;
+    rig.panChase(1.4, 0.1);
+    frame();
+    expect(camera.near).toBeCloseTo(near);
+    expect(camera.near).toBeLessThan(1);
+  });
+  it('moves the image with a right drag at both zoom extremes and restores its composition', () => {
+    const { rig, inputs, camera, frame, ac } = rigFlight(FLEET['a350-1000'].camera);
+    inputs.cameraMode = 'chase';
+    inputs.dt = 0;
+    for (const delta of [-10000, 10000]) {
+      rig.centerChase();
+      rig.applyWheelZoom('chase', delta);
+      rig.applyPointerDrag('chase', 300, -750);
+      frame();
+      const orientation = camera.quaternion.clone();
+      rig.panChase(0.06, -0.045);
+      frame();
+      const position = camera.position.clone();
+      camera.updateMatrixWorld();
+      const p = ac.clone().project(camera);
+      expect((p.x * camera.aspect) / 2).toBeCloseTo(0.06);
+      expect(-p.y / 2).toBeCloseTo(-0.045);
+      expect(camera.quaternion.angleTo(orientation)).toBeLessThan(1e-6);
+      const saved = rig.getView('chase', ac);
+      expect(saved.pan?.x).toBeGreaterThan(0);
+      rig.centerChase();
+      expect(rig.getView('chase', ac).pan).toBeUndefined();
+      rig.resetForRegion(0, false, undefined, saved);
+      frame();
+      expect(camera.position.distanceTo(position)).toBeLessThan(1e-6);
+    }
+  });
+});
+
 describe('Camera mounts', () => {
+  it('keeps the portrait focal plane sharp as the pilot seat and lens move', () => {
+    const { inputs, rig, frame, camera, ac } = rigFlight(FLEET.vesper.camera);
+    inputs.cameraMode = 'wing';
+    const portrait = FLEET.vesper.camera.wing;
+    if (portrait?.kind !== 'portrait') throw new Error('Missing portrait');
+    const limits = new Vector2();
+    for (const scale of [1, -1]) {
+      inputs.pilotEyeLocal.set(0.14 * scale, 2, -1.03);
+      inputs.dt = 0;
+      rig.applyWheelZoom('wing', 254 * scale);
+      frame();
+      const target = new Vector3(...portrait.targetM).add(inputs.pilotEyeLocal).add(ac);
+      expect(camera.focus).toBeCloseTo(camera.position.distanceTo(target));
+      defocus(camera, portrait.fStop, limits);
+      const depth =
+        (camera.far * (camera.focus - camera.near)) / (camera.focus * (camera.far - camera.near));
+      expect(limits.x + (limits.y - limits.x) * depth).toBeCloseTo(0, 9);
+      expect(limits.y).toBeGreaterThan(0);
+      expect(limits.x).toBeLessThan(0);
+    }
+    inputs.soloPortrait = { target: new Vector3(0, 1.5, -8), distanceM: 10.5 };
+    rig.onCameraModeChanged('wing', inputs.profile);
+    frame();
+    expect(camera.focus).toBeCloseTo(10.5);
+    expect(camera.position.distanceTo(inputs.soloPortrait.target.clone().add(ac))).toBeCloseTo(
+      10.5,
+    );
+    expect(defocus(camera, undefined, limits).length()).toBe(0);
+    camera.focus = 0;
+    expect(defocus(camera, 2, limits).length()).toBe(0);
+  });
   it('fits the loaded carrier on return to exterior views in portrait and landscape', () => {
     const outline = [
       new Vector3(-44.2, 3, 11),

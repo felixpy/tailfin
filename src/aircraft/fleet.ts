@@ -1,7 +1,14 @@
+import { isPaintable, isLiveryChoice, ridersEnabled, type RiderId } from '@/config/fleet.catalog';
 import type { DisposableBag } from '@engine/core/disposable';
 import * as THREE from 'three/webgpu';
-import type { AircraftFinish } from '@/config/liveries.catalog';
-import type { AircraftId, FinishPreview, FlightDynamicsHandle, FlightTelemetry } from '@/contracts';
+import type { VehicleFinish } from '@/config/liveries.catalog';
+import type {
+  AircraftId,
+  FinishPreview,
+  FlightDynamicsHandle,
+  FlightTelemetry,
+  RiderSelectionOptions,
+} from '@/contracts';
 import { preferences } from '@/platform/storage/preferences';
 import { createAirframeCache } from './airframe-cache';
 import { readFinish } from './finish';
@@ -13,13 +20,23 @@ import type { AircraftEnvironment, Airframe } from './runtime';
 interface FleetOptions extends AircraftEnvironment {
   readonly disposables: DisposableBag;
   readonly renderer: THREE.WebGPURenderer;
+  readonly initialRider?: RiderId | null | undefined;
 }
 
-export function createFleet({ disposables, renderer, ...environment }: FleetOptions) {
+export function createFleet({ disposables, renderer, initialRider, ...environment }: FleetOptions) {
   const group = new THREE.Group();
   group.name = 'AircraftLayer';
-  const finishes = new Map<AircraftId, AircraftFinish>();
+  const finishes = new Map<AircraftId, VehicleFinish>();
   const covers = new Map<AircraftId, string>();
+
+  // A shared view can override the hangar preference across cache evictions for this session.
+  const selections = new Map<AircraftId, RiderId | null>();
+  if (initialRider !== undefined) selections.set(environment.params.aircraft, initialRider);
+
+  function selectedRider(id: AircraftId) {
+    const selected = selections.get(id);
+    return selected === undefined ? preferences.rider(id).read().rider : selected;
+  }
 
   function getFinish(id: AircraftId) {
     let finish = finishes.get(id);
@@ -34,22 +51,65 @@ export function createFleet({ disposables, renderer, ...environment }: FleetOpti
     const aircraft = await loadAirframe(id, bag, environment, progress);
     const { frame } = aircraft;
     if (bag.isDisposed) throw new Error('Aircraft released before paint');
-    const paintBody = bindPaint(frame.exterior, frame.rig, bag);
-    function paint(finish: AircraftFinish) {
-      paintBody(finish);
-      frame.action?.paint?.(finish);
+    const binding = frame.rig ?? frame.bindLivery;
+    const paintBody = binding && bindPaint(frame.exterior, binding, bag);
+    function paint(finish: VehicleFinish) {
+      paintBody?.(finish);
+      if ('airline' in finish) frame.action?.paint?.(finish);
     }
-    paint(getFinish(id));
+    if (isPaintable(id)) paint(getFinish(id));
+    if (frame.riders) {
+      try {
+        await frame.riders.select(selectedRider(id));
+      } catch (error) {
+        if (bag.isDisposed) throw error;
+        console.warn('Unable to load rider', error);
+      }
+    }
     bag.add(() => covers.delete(id));
     return { ...aircraft, paint };
   });
 
-  function applyFinish(id: AircraftId, value: AircraftFinish) {
+  function applyFinish(id: AircraftId, value: VehicleFinish, persist = true) {
     const finish = readFinish(id, value);
     cache.peek(id)?.paint(finish);
     covers.delete(id);
     finishes.set(id, finish);
-    return preferences.finish(id).write(finish);
+    return !persist || preferences.finish(id).write(finish);
+  }
+
+  function getLivery(id: AircraftId) {
+    return isPaintable(id) ? getFinish(id).livery : undefined;
+  }
+
+  function setLivery(id: AircraftId, livery: string) {
+    if (!isLiveryChoice(id, livery)) throw new Error('Unknown livery for ' + id);
+    applyFinish(id, { ...getFinish(id), livery }, false);
+  }
+
+  function getRider(id: AircraftId) {
+    if (!ridersEnabled(id)) return null;
+    const slot = cache.peek(id)?.frame.riders;
+    return slot ? slot.id : selectedRider(id);
+  }
+
+  async function setRider(
+    id: AircraftId,
+    rider: RiderId | null,
+    { persist = true, signal }: RiderSelectionOptions = {},
+  ) {
+    if (signal?.aborted) return false;
+    if (!ridersEnabled(id)) throw new Error('No rider seat on ' + id);
+    const lease = cache.acquire(id);
+    try {
+      const { frame } = await lease.ready;
+      if (!(await frame.riders?.select(rider, signal))) return false;
+      selections.set(id, rider);
+      covers.delete(id);
+      return !persist || preferences.rider(id).write({ rider });
+    } finally {
+      lease.release();
+    }
   }
 
   type Lease = ReturnType<typeof cache.acquire>;
@@ -65,6 +125,7 @@ export function createFleet({ disposables, renderer, ...environment }: FleetOpti
     active = selecting = inspecting = undefined;
     covers.clear();
     finishes.clear();
+    selections.clear();
   });
 
   async function preload(id: AircraftId, onProgress?: (ratio: number) => void) {
@@ -106,7 +167,13 @@ export function createFleet({ disposables, renderer, ...environment }: FleetOpti
   }
 
   function inspect(id: AircraftId, frame: Airframe, canvas: HTMLCanvasElement) {
-    return createInspection(renderer, canvas, frame, id, getFinish(id));
+    return createInspection(
+      renderer,
+      canvas,
+      frame,
+      id,
+      isPaintable(id) ? getFinish(id) : undefined,
+    );
   }
 
   // A long list of customized aircraft should never decode the entire fleet at once.
@@ -183,15 +250,26 @@ export function createFleet({ disposables, renderer, ...environment }: FleetOpti
 
   return {
     group,
+    canWave: () => active?.frame.riders?.canWave ?? false,
+    wave: () => active?.frame.riders?.wave() ?? false,
+    get sound() {
+      return active?.frame.sound ?? active?.frame.action?.sound;
+    },
     get action() {
       return active?.frame.action;
     },
     preload,
     select,
-    getFinish,
-    applyFinish,
-    inspectAircraft,
-    getAircraftCover,
+    hangar: {
+      getRider,
+      setRider,
+      getFinish,
+      applyFinish,
+      getLivery,
+      setLivery,
+      inspectAircraft,
+      getAircraftCover,
+    },
     update(f: FlightTelemetry, dt: number, elapsed: number, wetness: number, rain: number) {
       active?.frame.update?.(f, dt, elapsed, wetness, rain);
     },

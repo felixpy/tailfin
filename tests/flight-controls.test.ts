@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { flightSystems } from '@/config/fleet.catalog';
 import { CAMERA_SHOTS } from '@/config/constants';
 import {
   APP_KEYS,
@@ -10,6 +11,19 @@ import {
 } from '@/config/flight-controls';
 
 describe('flight control bindings', () => {
+  const jet = flightSystems('c-17');
+  const mount = flightSystems('vesper');
+  it('lists only the controls declared by the active profile', () => {
+    for (const bindings of [flightShortcuts, gamepadShortcuts]) {
+      const free = bindings({ flaps: false, retractableGear: true, autopilot: false }).map(
+        ([, action]) => action,
+      );
+      expect(free).toContain('keys.gear');
+      expect(free).not.toContain('flight.flaps');
+      expect(free).not.toContain('flight.auto');
+      expect(bindings(mount).map(([, action]) => action)).not.toContain('keys.gear');
+    }
+  });
   it('uses distinct physical keys, axes and buttons for simultaneous actions', () => {
     const codes = [
       ...Object.values(APP_KEYS),
@@ -32,12 +46,14 @@ describe('flight control bindings', () => {
 
   it('only advertises an action on equipped aircraft', () => {
     for (const binding of [flightShortcuts, gamepadShortcuts]) {
-      expect(binding(true)).not.toEqual(
+      expect(binding(jet)).not.toEqual(
         expect.arrayContaining([expect.arrayContaining(['action.airdrop'])]),
       );
     }
-    expect(flightShortcuts(true, 'airdrop')).toContainEqual(['V', 'action.airdrop']);
-    expect(gamepadShortcuts(true, 'airdrop')).toContainEqual(['D-pad ↓', 'action.airdrop']);
+    expect(flightShortcuts(jet)).not.toContainEqual(['J', 'riding.wave']);
+    expect(flightShortcuts(mount, null, true)).toContainEqual(['J', 'riding.wave']);
+    expect(flightShortcuts(jet, 'airdrop')).toContainEqual(['V', 'action.airdrop']);
+    expect(gamepadShortcuts(jet, 'airdrop')).toContainEqual(['D-pad ↓', 'action.airdrop']);
   });
 
   it.each(['README.md', 'README.zh-CN.md'])(
@@ -48,9 +64,9 @@ describe('flight control bindings', () => {
         .split('\n')
         .map((line) => ` ${line.replaceAll(/\s+/g, ' ')} `);
       const controller = new Map<string, string>(
-        gamepadShortcuts(true, 'airdrop').map(([key, action]) => [action, key]),
+        gamepadShortcuts(jet, 'airdrop').map(([key, action]) => [action, key]),
       );
-      for (const [keyboard, action] of flightShortcuts(true, 'airdrop')) {
+      for (const [keyboard, action] of flightShortcuts(jet, 'airdrop', true)) {
         const keys = [keyboard, controller.get(action)]
           .filter(Boolean)
           .join(' ')

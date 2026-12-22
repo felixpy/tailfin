@@ -5,7 +5,7 @@ import { access, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { runnerImport } from 'vite';
+import { catalogModule } from './catalog-module.mjs';
 import { launchChrome, connectCDP, CHROME_BIN } from './record-showcase/browser-recorder.mjs';
 
 if (process.argv.includes('--help')) {
@@ -29,11 +29,11 @@ assert(
 );
 
 const {
-  module: { FLEET, DEFAULT_AIRCRAFT, supportsCamera },
-} = await runnerImport('./src/config/fleet.catalog.ts');
+  module: { FLEET, DEFAULT_AIRCRAFT, supportsCamera, vehicleSpec, riders, resolveRider },
+} = await catalogModule(process.cwd(), 'config/fleet.catalog.ts');
 const {
   module: { CAMERA_SHOTS, ASSET_BASE },
-} = await runnerImport('./src/config/constants.ts');
+} = await catalogModule(process.cwd(), 'config/constants.ts');
 await access(CHROME_BIN);
 const ids = Object.keys(FLEET);
 assert(ids.length > 0 && CAMERA_SHOTS.length > 0, 'Fleet or camera catalog is empty.');
@@ -88,6 +88,60 @@ async function checkMedia(run) {
   console.log('PASS', paths.length, 'local assets, including image and audio decoding');
 }
 
+async function checkBacklight(run) {
+  await waitFor(() => run("!!window.__STAGE__.call('getAircraftAction')"), 'backlit model');
+  // Compare the same frozen pose to the terrain behind it. Browser screenshots include the HUD.
+  const sample = await run(`(async () => {
+    const stage = window.__STAGE__;
+    stage.setManualLoop(true);
+    stage.call('setTimeOfDay',12,135);
+    await stage.stepFrame(1/60);
+    stage.call('setLayerVisible','clouds', false);
+    const canvas = document.createElement('canvas');
+    canvas.width=480;
+    canvas.height=270;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    async function pixels(visible) {
+      stage.call('setLayerVisible','aircraft',visible);
+      await stage.stepFrame(0);
+      // The WebGPU canvas releases its current texture at presentation.
+      const presented = stage.stepFrame(0);
+      ctx.drawImage(stage.getCanvas(),0,0,480,270);
+      await presented;
+      return ctx.getImageData(60,32,360,210).data;
+    }
+    try {
+      const background = await pixels(false);
+      const frame = await pixels(true);
+      let count = 0, dark = 0;
+      for(let i=0; i<frame.length; i+=4) {
+        const r=frame[i], g=frame[i+1], b=frame[i+2];
+        const delta = Math.abs(r-background[i])+Math.abs(g-background[i+1])+Math.abs(b-background[i+2]);
+        if(delta<42)continue;
+        count++;
+        if(0.2126*r+0.7152*g+0.0722*b<18)dark++;
+      }
+      return {count,dark};
+    } finally {
+      stage.call('setLayerVisible','aircraft',true);
+      stage.call('setLayerVisible','clouds',true);
+      stage.setManualLoop(false);
+    }
+  })()`);
+  assert(sample.count > 2400, 'Backlit silhouette is missing. Sampled ' + sample.count + ' pixels');
+  const fraction = sample.dark / sample.count;
+  assert(
+    fraction < 0.25,
+    'Lost shadow detail across ' + Math.round(fraction * 100) + '% of the backlit subject',
+  );
+  console.log(
+    'PASS backlight',
+    sample.count,
+    'subject pixels,',
+    Math.round(fraction * 100) + '% in deep shadow',
+  );
+}
+
 async function inspect(cdp) {
   const run = (source) => cdp.eval(source);
   const errors = [];
@@ -108,15 +162,21 @@ async function inspect(cdp) {
     if (origin === base.origin && pathname.startsWith(prefix))
       requested.add(pathname.slice(prefix.length));
   });
-  const aircraftFiles = (id) => {
+  const aircraftFiles = (id, choice) => {
     const { model, textures } = FLEET[id].assets;
-    return [model, ...Object.values(textures)];
+    const rider = resolveRider(id, choice);
+    return [model, ...Object.values(textures), ...(rider ? [riders[rider].assets.model] : [])];
   };
-  function checkStartup(id) {
-    const available = [...new Set(ids.flatMap(aircraftFiles))];
+  function checkStartup(id, choice) {
+    const available = [
+      ...new Set([
+        ...ids.flatMap((key) => aircraftFiles(key, null)),
+        ...Object.values(riders).map((r) => r.assets.model),
+      ]),
+    ];
     assert.deepEqual(
       available.filter((name) => requested.has(name)).toSorted(),
-      [...new Set(aircraftFiles(id))].toSorted(),
+      [...new Set(aircraftFiles(id, choice))].toSorted(),
       'Unexpected startup assets for ' +
         id +
         '. Requested ' +
@@ -210,7 +270,8 @@ async function inspect(cdp) {
       })()`);
       assert.equal(result.started, true);
       assert.equal(result.repeated, false);
-      assert(result.active.following && result.active.busy && result.active.elapsedSeconds > 0);
+      assert.equal(result.active.following, vehicleSpec(id)?.primary?.follow ?? true);
+      assert(result.active.busy && result.active.elapsedSeconds > 0);
       assert.deepEqual(result.paused, result.active);
       assert(!result.override.following && result.override.busy);
       assert(result.override.elapsedSeconds > result.active.elapsedSeconds);
@@ -245,15 +306,29 @@ async function inspect(cdp) {
   assert.deepEqual(trial, ['running', 0, 'completed', 1, 'free']);
   console.log('PASS timed course, pause, completion and free flight');
   await run('window.__STAGE__.setManualLoop(false)');
-  const other = ids.find((id) => id !== DEFAULT_AIRCRAFT);
-  if (other) {
+  const direct = new Set([
+    ids.find((id) => id !== DEFAULT_AIRCRAFT),
+    ...ids.filter((id) => vehicleSpec(id)),
+  ]);
+  async function checkSharedView(other, choice) {
     requested.clear();
     const url = new URL(base);
     url.search =
       '?flight=tf:version=1;lat=68;lon=13;alt=6100;hdg=90;aircraft=' +
       other +
-      ';shot=1;weather=sky-clear;cloud=0.3;sunEl=20;sunAz=120';
+      (choice === null ? ';rider=-' : '') +
+      ';shot=1;weather=sky-clear;cloud=0.3;sunEl=20;sunAz=120' +
+      ';yaw=2.18;pitch=-1.04;zoom=0.24;panX=-0.09;panY=0.04';
     await cdp.send('Page.navigate', { url: url.href });
+    await waitFor(
+      () =>
+        run(
+          'location.href === ' +
+            JSON.stringify(url.href) +
+            " && document.readyState === 'complete'",
+        ),
+      'shared page',
+    );
     await waitFor(
       () =>
         run(
@@ -264,12 +339,31 @@ async function inspect(cdp) {
       'direct flyby into ' + other,
       75000,
     );
-    checkStartup(other);
+    checkStartup(other, choice);
+    assert.equal(
+      await run("window.__STAGE__.call('getRider'," + JSON.stringify(other) + ')'),
+      resolveRider(other, choice),
+    );
+    const shot = () => run("window.__STAGE__.call('getView')");
+    assert.deepEqual(await shot(), {
+      yaw: 2.18,
+      pitch: -1.04,
+      zoom: 0.24,
+      pan: { x: -0.09, y: 0.04 },
+    });
+    await run("window.__STAGE__.call('setShot',1)");
+    assert.deepEqual(await shot(), { yaw: 0, pitch: 0, zoom: 1 });
     const geo = await run("window.__STAGE__.call('getTelemetry')");
     assert(
       Math.abs(geo.lat - 68) < 0.05 && Math.abs(geo.lon - 13) < 0.05,
       'Direct flyby missed its coordinates',
     );
+    if (other === 'vesper' && choice === undefined) await checkBacklight(run);
+  }
+  for (const other of direct) {
+    if (!other) continue;
+    if (resolveRider(other, undefined)) await checkSharedView(other, null);
+    await checkSharedView(other);
   }
   await checkMedia(run);
   await delay(350);

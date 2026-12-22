@@ -1,10 +1,10 @@
 // A cut may change the landmark and the altitude. Do not let a tile request
 // or a change in zoom during the take change simulation time or atlas scale.
-export async function lockFlight(cdp, spanMeters, warmup = 8) {
+export async function lockFlight(cdp, spanMeters) {
   if (!Number.isFinite(spanMeters)) throw new Error('A flight take needs a finite map span');
   const proof = await cdp.eval(`(async () => {
     const s = window.__STAGE__;
-    for (let i = 0; i < ${warmup}; i++) await s.stepFrame(1/60);
+    await s.stepFrame(0);
     return s.call('beginCaptureTake', ${spanMeters});
   })()`);
   if (!proof?.atlasVersion || !proof.imagery || !proof.dem || !proof.surface) {

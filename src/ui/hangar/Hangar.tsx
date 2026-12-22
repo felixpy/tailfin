@@ -1,27 +1,32 @@
 import {
+  aircraftDefinition,
   aircraftName,
+  compatibleRiders,
+  isPaintable,
+  ridersEnabled,
+  supportsMarkings,
+  vehicleSpec,
+  riders,
   FLEET,
   supportsCamera,
   type AircraftDefinition,
 } from '@/config/fleet.catalog';
+import { flightInstruments } from '../flight-instruments';
 import { useUi } from '@/i18n/LanguageProvider';
 import { Input } from '@ui-sdk/react/input';
 import { Button } from '@ui-sdk/react/button';
+import { RiderStudio, riderName, crewLabels } from './RiderStudio';
 import { LiveryStudio } from './LiveryStudio';
 import { LIVERIES } from '@/config/liveries.catalog';
 import { Check, ChevronRight, ScanEye, Paintbrush, Search, X } from 'lucide-react';
 import { factoryFinish, sameFinish } from '@/aircraft/finish';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AircraftId, FlightRuntime } from '@/contracts';
+import type { AircraftId, HangarControls } from '@/contracts';
 import { artwork, Options } from '../Controls';
 
-type HangarHandle = Pick<
-  FlightRuntime,
-  'getFinish' | 'getAircraftCover' | 'setAircraft' | 'inspectAircraft' | 'applyFinish'
->;
 type Category = AircraftDefinition['category'];
 const fleet = (Object.keys(FLEET) as AircraftId[]).map((id) => {
-  const definition: AircraftDefinition = FLEET[id];
+  const definition = aircraftDefinition(id);
   return { id, ...definition, name: aircraftName(id) };
 });
 const categories = [...new Set(fleet.map(({ category }) => category))];
@@ -41,15 +46,32 @@ function AircraftCover({
   inside,
 }: {
   item: (typeof fleet)[number];
-  handle: HangarHandle;
+  handle: HangarControls;
   inside: boolean;
 }) {
   const image = useRef<HTMLImageElement>(null);
-  const finish = handle.getFinish(item.id);
-  const [saved, setSaved] = useState<{ finish: typeof finish; url: string }>();
-  const stock = sameFinish(finish, factoryFinish(item.id));
+  const finish = isPaintable(item.id) ? handle.getFinish(item.id) : undefined;
+  const vehicle = vehicleSpec(item.id);
+  const rider = ridersEnabled(item.id) ? handle.getRider(item.id) : null;
+  const art = rider && (riders[rider].covers?.[item.id] ?? vehicle?.covers?.[rider]);
+  const photos =
+    finish && !('airline' in finish)
+      ? rider
+        ? art && typeof art !== 'string'
+          ? art.liveries?.[finish.livery]
+          : undefined
+        : vehicle?.liveries?.find(({ id }) => id === finish.livery)?.photos
+      : undefined;
+  const pairing = photos?.exterior ?? (typeof art === 'string' ? art : art?.exterior);
+  const cockpit =
+    photos?.cockpit ?? (art && typeof art !== 'string' ? art.cockpit : item.art + '/cockpit');
+  const variant = JSON.stringify([finish, rider]);
+  const [saved, setSaved] = useState<{ variant: typeof variant; url: string }>();
+  const stock =
+    !!photos ||
+    ((!finish || sameFinish(finish, factoryFinish(item.id))) && (!rider || !!pairing || !vehicle));
   useEffect(() => {
-    if (inside || stock || saved?.finish === finish || !image.current) return;
+    if (inside || stock || saved?.variant === variant || !image.current) return;
     const controller = new AbortController();
     // Rendering a custom cover can decode a model. Wait until the card is in view.
     const observer = new IntersectionObserver((entries) => {
@@ -58,7 +80,7 @@ function AircraftCover({
       void handle
         .getAircraftCover(item.id, controller.signal)
         .then((url) => {
-          if (!controller.signal.aborted && url) setSaved({ finish, url });
+          if (!controller.signal.aborted && url) setSaved({ variant, url });
         })
         .catch(() => {
           /* Keep the flight photograph when a model cannot be loaded. */
@@ -69,12 +91,12 @@ function AircraftCover({
       observer.disconnect();
       controller.abort();
     };
-  }, [finish, handle, inside, item.id, saved, stock]);
+  }, [image, variant, handle, inside, item.id, saved, stock]);
   const cover = inside
-    ? artwork(item.art + '/cockpit')
-    : !stock && saved?.finish === finish
+    ? artwork(cockpit)
+    : !stock && saved?.variant === variant
       ? saved.url
-      : artwork(item.art + '/hangar');
+      : artwork(pairing ?? item.art + '/hangar');
   return (
     <img
       ref={image}
@@ -88,9 +110,9 @@ function AircraftCover({
   );
 }
 
-export function Hangar({ handle, aircraft }: { handle: HangarHandle; aircraft: AircraftId }) {
-  const { t, format } = useUi();
-  const [studio, setStudio] = useState<AircraftId>();
+export function Hangar({ handle, aircraft }: { handle: HangarControls; aircraft: AircraftId }) {
+  const { t, format, locale } = useUi();
+  const [studio, setStudio] = useState<{ id: AircraftId; mode: 'paint' | 'rider' }>();
   const [sessionOnly, setSessionOnly] = useState<AircraftId>();
   const [busy, setBusy] = useState<AircraftId>();
   const [deck, setDeck] = useState<AircraftId>();
@@ -108,12 +130,15 @@ export function Hangar({ handle, aircraft }: { handle: HangarHandle; aircraft: A
           item.id,
           item.tag,
           ...(item.aliases ?? []),
+          ...compatibleRiders(item.id).flatMap((key) => [key, ...Object.values(riders[key].name)]),
           t(`aircraftTypes.${item.category}`),
           t(`aircraftTypes.${item.category}`, { lng: 'en' }),
           ...(item.family ? [item.family, t(`hangar.${item.family}`)] : []),
-          ...(item.action
-            ? [item.action, t(`action.${item.action}`), t(`hangar.${item.action}`)]
-            : []),
+          ...(item.action === 'primary'
+            ? Object.values(vehicleSpec(item.id)?.primary?.label ?? {})
+            : item.action
+              ? [item.action, t(`action.${item.action}`), t(`hangar.${item.action}`)]
+              : []),
         ].map(compact),
       })),
     [t],
@@ -136,6 +161,11 @@ export function Hangar({ handle, aircraft }: { handle: HangarHandle; aircraft: A
     filter('', nextCategory);
     search.current?.focus();
   };
+  function closeStudio(stored?: boolean) {
+    if (stored !== undefined) setSessionOnly(stored ? undefined : studio?.id);
+    setStudio(undefined);
+  }
+
   const board = async (id: AircraftId) => {
     setBusy(id);
     setError(undefined);
@@ -147,6 +177,62 @@ export function Hangar({ handle, aircraft }: { handle: HangarHandle; aircraft: A
       setBusy(undefined);
     }
   };
+  function customization(id: AircraftId) {
+    const paint = isPaintable(id);
+    const crew = compatibleRiders(id).length > 0;
+    const labels = crewLabels(id);
+    const both = paint && crew;
+    if (!paint && !crew) return null;
+    return (
+      <div className="tf-customize">
+        {crew && (
+          <Button
+            className="tf-link"
+            aria-haspopup="dialog"
+            aria-label={t(labels.choose)}
+            disabled={busy !== undefined}
+            onClick={() => setStudio({ id, mode: 'rider' })}
+          >
+            {t(both ? labels.name : labels.choose)}
+          </Button>
+        )}
+        {paint && (
+          <Button
+            className="tf-link"
+            aria-haspopup="dialog"
+            aria-label={t('studio.edit')}
+            disabled={busy !== undefined}
+            onClick={() => setStudio({ id, mode: 'paint' })}
+          >
+            {!both && <Paintbrush size={17} />}
+            {t(both ? 'studio.paint' : 'studio.edit')}
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  function details(id: AircraftId) {
+    if (ridersEnabled(id))
+      return (
+        <div>
+          <dt>{t(crewLabels(id).name)}</dt>
+          <dd>{riderName(handle.getRider(id), locale, t(crewLabels(id).empty))}</dd>
+        </div>
+      );
+    if (!isPaintable(id)) return null;
+    const finish = handle.getFinish(id);
+    const label = vehicleSpec(id)?.liveries?.find((choice) => choice.id === finish.livery)?.name;
+    return (
+      <div>
+        <dt>{t('studio.paint')}</dt>
+        <dd>
+          {'airline' in finish ? LIVERIES[finish.livery].name : (label?.[locale] ?? label?.en)}
+        </dd>
+      </div>
+    );
+  }
+
   return (
     <div className="tf-hangar">
       <div className="tf-hangar-tools">
@@ -218,8 +304,8 @@ export function Hangar({ handle, aircraft }: { handle: HangarHandle; aircraft: A
             >
               <div className="tf-hangar-view">
                 <AircraftCover item={item} handle={handle} inside={deck === item.id} />
-                <span className="tf-registration">{item.tag}</span>
-                {item.action && deck !== item.id && (
+                {supportsMarkings(item.id) && <span className="tf-registration">{item.tag}</span>}
+                {item.action && item.action !== 'primary' && deck !== item.id && (
                   <span className="tf-jet-mission">{t(`hangar.${item.action}`)}</span>
                 )}
 
@@ -230,12 +316,20 @@ export function Hangar({ handle, aircraft }: { handle: HangarHandle; aircraft: A
                     onClick={() => setDeck(deck === item.id ? undefined : item.id)}
                   >
                     <ScanEye size={16} />
-                    {t(deck === item.id ? 'hangar.exterior' : 'camera.cockpit')}
+                    {t(
+                      deck === item.id
+                        ? 'hangar.exterior'
+                        : item.camera.cockpit?.open
+                          ? 'camera.saddle'
+                          : 'camera.cockpit',
+                    )}
                   </Button>
                 )}
               </div>
               <div className="tf-hangar-info">
-                {item.family && <div className="tf-eyebrow">{t(`hangar.${item.family}`)}</div>}
+                <div className="tf-eyebrow">
+                  {item.family ? t(`hangar.${item.family}`) : t(`aircraftTypes.${item.category}`)}
+                </div>
                 <h2>{item.name}</h2>
                 <dl>
                   <div>
@@ -244,27 +338,18 @@ export function Hangar({ handle, aircraft }: { handle: HangarHandle; aircraft: A
                   </div>
                   <div>
                     <dt>{t('hangar.speed')}</dt>
-                    <dd>{format.number(item.motion.cruiseKt)} kt</dd>
+                    <dd>
+                      {flightInstruments(item.motion, format.number).speed(item.motion.cruiseKt)}
+                    </dd>
                   </div>
-                  <div>
-                    <dt>{t('studio.paint')}</dt>
-                    <dd>{LIVERIES[handle.getFinish(item.id).livery].name}</dd>
-                  </div>
+                  {details(item.id)}
                 </dl>
                 <div className="tf-jet-actions">
-                  <Button
-                    className="tf-link"
-                    disabled={busy !== undefined}
-                    aria-haspopup="dialog"
-                    onClick={() => setStudio(item.id)}
-                  >
-                    <Paintbrush size={17} />
-                    {t('studio.edit')}
-                  </Button>
+                  {customization(item.id)}
                   {item.id === aircraft ? (
                     <span className="tf-current-aircraft">
                       <Check size={16} />
-                      {t('hangar.current')}
+                      {t(item.category === 'mount' ? 'riding.active' : 'hangar.current')}
                     </span>
                   ) : (
                     <Button
@@ -272,7 +357,11 @@ export function Hangar({ handle, aircraft }: { handle: HangarHandle; aircraft: A
                       className="tf-secondary"
                       onClick={() => board(item.id)}
                     >
-                      {busy === item.id ? t('hangar.preparing') : t('hangar.switch')}
+                      {item.category !== 'mount'
+                        ? busy === item.id
+                          ? t('hangar.preparing')
+                          : t('hangar.switch')
+                        : t(busy === item.id ? 'riding.preparing' : 'riding.fly')}
                       {busy !== item.id && <ChevronRight size={17} />}
                     </Button>
                   )}
@@ -285,18 +374,15 @@ export function Hangar({ handle, aircraft }: { handle: HangarHandle; aircraft: A
       </div>
       {error && (
         <p role="alert">
-          {aircraftName(error)} · {t('hangar.error')}
+          {aircraftName(error)} ·{' '}
+          {t(aircraftDefinition(error).category === 'mount' ? 'riding.error' : 'hangar.error')}
         </p>
       )}
-      {studio && (
-        <LiveryStudio
-          id={studio}
-          handle={handle}
-          dismiss={(stored) => {
-            if (stored !== undefined) setSessionOnly(stored ? undefined : studio);
-            setStudio(undefined);
-          }}
-        />
+      {studio?.mode === 'rider' && (
+        <RiderStudio id={studio.id} handle={handle} dismiss={closeStudio} />
+      )}
+      {studio?.mode === 'paint' && (
+        <LiveryStudio id={studio.id} handle={handle} dismiss={closeStudio} />
       )}
     </div>
   );

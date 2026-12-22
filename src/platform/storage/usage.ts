@@ -13,8 +13,11 @@ export interface Usage {
 }
 
 export function preferenceUsage() {
-  const { recent, finish, ...standard } = storageCatalog.settings;
-  const slots = [...Object.values(standard), ...(Object.keys(FLEET) as AircraftId[]).map(finish)];
+  const { recent, finish, rider, ...standard } = storageCatalog.settings;
+  const slots = [
+    ...Object.values(standard),
+    ...(Object.keys(FLEET) as AircraftId[]).flatMap((id) => [finish(id), rider(id)]),
+  ];
   return {
     settings: estimatedBytes(slots),
     recent: estimatedBytes([recent]),

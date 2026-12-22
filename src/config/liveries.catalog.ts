@@ -148,6 +148,9 @@ export interface AircraftFinish extends Insignia {
   readonly livery: LiveryId;
 }
 
+/** An unmarked preset carries only its vehicle-local ID, never an airline or account. */
+export type VehicleFinish = AircraftFinish | { readonly livery: string };
+
 export const CREATOR: Insignia = {
   airline: { visible: true, text: 'FELIX YANG' },
   github: { visible: true, text: 'felixpy' },

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { FLEET } from '@/config/fleet.catalog';
 import {
   LIGHT_CRUISE,
   HEAVY_CRUISE,
   SUPER_HEAVY_CRUISE,
   type FixedWingProfile,
 } from '@/config/flight-profiles';
-import { KT_TO_MPS, HARD_TERRAIN_FLOOR_M, MANUAL_CEILING_M } from '@/simulation/flight-atmosphere';
+import { flightEnvelope } from '@/config/flight-envelope';
+import { KT_TO_MPS } from '@/simulation/flight-atmosphere';
 import { LaunchCycle, HANDOFF, RELEASE } from '@/gameplay/launch';
 import { createFlightModel, type FlightModel, type MotionStep } from '@/simulation/flight-model';
 
@@ -55,12 +57,41 @@ const testProfile: FixedWingProfile = {
 };
 
 describe('numerical flight model', () => {
+  it.each(Object.entries(FLEET))(
+    '%s responds faster in both directions while respecting its pitch limits',
+    (_, card) => {
+      for (const pitchAxis of [-1, 1]) {
+        function fly(rapidPitch: boolean) {
+          const model = createFlightModel(card.motion, environment);
+          model.spawn(spawn);
+          advance(model, 30, { pitchAxis, rapidPitch });
+          return model;
+        }
+        const normal = fly(false);
+        const rapid = fly(true);
+        expect(rapid.autopilot).toBe(false);
+        expect(rapid.pose.pitchRad * pitchAxis).toBeGreaterThan(
+          normal.pose.pitchRad * pitchAxis * 1.4,
+        );
+        expect(rapid.pose.vy * pitchAxis).toBeGreaterThan(normal.pose.vy * pitchAxis * 1.35);
+        expect(rapid.pose.bankRightRad).toBeCloseTo(normal.pose.bankRightRad, 5);
+        advance(normal, 300, { pitchAxis }, 30);
+        advance(rapid, 300, { pitchAxis, rapidPitch: true }, 30);
+        expect(rapid.pose.pitchRad).toBeCloseTo(normal.pose.pitchRad, 2);
+        advance(rapid, 360, {}, 330);
+        expect(Math.abs(rapid.pose.pitchRad)).toBeLessThan(0.01);
+        expect(rapid.pose.y).toBeGreaterThan(flightEnvelope(card.motion).minimumAglM);
+      }
+    },
+  );
+
   it('eases out of the launch climb without retargeting the autopilot or overriding manual flight', () => {
     const cycle = new LaunchCycle();
     const aircraft = createFlightModel(SUPER_HEAVY_CRUISE, environment);
     const manual = createFlightModel(SUPER_HEAVY_CRUISE, environment);
     const reference = createFlightModel(SUPER_HEAVY_CRUISE, environment);
-    for (const model of [aircraft, manual, reference]) model.spawn({ ...spawn, altM: 5000 });
+    const cruise = SUPER_HEAVY_CRUISE.envelope.cruiseM;
+    for (const model of [aircraft, manual, reference]) model.spawn({ ...spawn, altM: cruise });
     manual.setAutopilot(false);
     reference.setAutopilot(false);
     cycle.trigger();
@@ -82,8 +113,8 @@ describe('numerical flight model', () => {
     expect(aircraft.pose.vy).toBeLessThan(0);
     flyUntil(HANDOFF);
     expect(manual.pose).toEqual(reference.pose);
-    expect(aircraft.getAltitudeState().selectedAltM).toBe(5000);
-    expect(Math.abs(aircraft.pose.y - 5000)).toBeLessThan(1);
+    expect(aircraft.getAltitudeState().selectedAltM).toBe(cruise);
+    expect(Math.abs(aircraft.pose.y - cruise)).toBeLessThan(1);
   });
 
   it('supports an independent speed envelope, engine, pitch, bank and gust response', () => {
@@ -93,7 +124,10 @@ describe('numerical flight model', () => {
       model.spawn(spawn);
       expect(model.telemetry.tasKt).toBeCloseTo(115);
       expect(model.telemetry.rpm).toBe(900);
-      expect(model.getAltitudeState()).toMatchObject({ selectedAltM: 5000, currentAltM: 5432 });
+      expect(model.getAltitudeState()).toMatchObject({
+        selectedAltM: LIGHT_CRUISE.envelope.cruiseM,
+        currentAltM: 5432,
+      });
     }
     for (let i = 1; i <= 420; i++) {
       const step = { ...neutral, elapsed: i * neutral.dt, rollAxis: 1, throttleAxis: 1 };
@@ -123,7 +157,16 @@ describe('numerical flight model', () => {
     const pose = { ...before.pose };
     const telemetry = { ...before.telemetry };
     const after = createFlightModel(HEAVY_CRUISE, environment, before);
-    expect(after.getAltitudeState()).toEqual(before.getAltitudeState());
+    const prior = before.getAltitudeState();
+    const next = after.getAltitudeState();
+    expect(next.selectedAltM).toBeCloseTo(prior.selectedAltM, 6);
+    expect(next.effectiveTargetAltM).toBeCloseTo(prior.effectiveTargetAltM, 6);
+    expect(next).toMatchObject({
+      currentAltM: prior.currentAltM,
+      msaActive: prior.msaActive,
+      mode: prior.mode,
+      msaFloorM: HEAVY_CRUISE.envelope.minimumM,
+    });
     expect(after.flapsTarget).toBe(0.5);
     expect(after.autopilot).toBe(false);
     expect(after.headingHoldRad).toBe(before.headingHoldRad);
@@ -330,9 +373,9 @@ describe('numerical flight model', () => {
   });
 
   it.each([
-    { ground: -20, limit: HARD_TERRAIN_FLOOR_M, direction: -1 },
-    { ground: 2000, limit: 2000 + HARD_TERRAIN_FLOOR_M, direction: -1 },
-    { ground: 0, limit: MANUAL_CEILING_M, direction: 1 },
+    { ground: -20, limit: LIGHT_CRUISE.envelope.minimumAglM, direction: -1 },
+    { ground: 2000, limit: 2000 + LIGHT_CRUISE.envelope.minimumAglM, direction: -1 },
+    { ground: 0, limit: LIGHT_CRUISE.envelope.manualCeilingM, direction: 1 },
   ])('stops at $limit m and responds to a reversal', ({ ground, limit, direction }) => {
     const model = createFlightModel(LIGHT_CRUISE, { sampleElevation: () => ground });
     model.spawn({ ...spawn, altM: limit - direction * 10 });
@@ -349,12 +392,16 @@ describe('numerical flight model', () => {
     model.spawn(spawn);
     const before = { ...model.pose };
     model.setTargetAltitude(4000);
-    expect(model.telemetry.selectedAltM).toBe(4000);
+    expect(model.telemetry.selectedAltM).toBeCloseTo(3962.4);
     expect(model.telemetry.altMode).toBe('DES');
     ground = 4850;
     model.step({ ...neutral, dt: 0 });
     expect(model.pose).toEqual(before);
-    expect(model.telemetry).toMatchObject({ msaFloorM: 6000, msaActive: true, altMode: 'CLB' });
+    expect(model.telemetry.msaFloorM).toBeCloseTo(5943.6);
+    expect(model.telemetry).toMatchObject({
+      msaActive: true,
+      altMode: 'CLB',
+    });
   });
 
   const malformed: readonly Partial<FixedWingProfile>[] = [

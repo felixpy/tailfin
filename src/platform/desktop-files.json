@@ -1,0 +1,5 @@
+{
+  "windows-amd64": "Tailfin-Windows-x64.exe",
+  "darwin-arm64": "Tailfin-macOS-arm64.dmg",
+  "darwin-amd64": "Tailfin-macOS-x64.dmg"
+}

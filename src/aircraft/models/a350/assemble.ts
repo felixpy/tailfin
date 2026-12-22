@@ -1,3 +1,4 @@
+import { cockpitSeat } from '../../cockpit-seat';
 import * as THREE from 'three/webgpu';
 import type { FlightTelemetry } from '@/contracts';
 import type { Airframe, AssemblyContext } from '../../runtime';
@@ -68,5 +69,5 @@ export async function assemble({
   };
   bag.add(() => root.animations.splice(0));
 
-  return { root, exterior: body, rig, update };
+  return { root, seat: cockpitSeat(root, 'airbus'), exterior: body, rig, update };
 }

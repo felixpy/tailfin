@@ -1,6 +1,7 @@
 import { clamp, damp, wrapAngleRad } from '@engine/core/math';
 import * as THREE from 'three/webgpu';
 import { resolveCamera, type CameraProfile } from '@/config/camera-profiles';
+import { createChaseOrbit } from './chase-orbit';
 import { createLandmarkChase } from './landmark-chase';
 import type { CameraMode, FlightView, SurveyTarget } from '@/contracts';
 
@@ -21,8 +22,10 @@ export interface CameraRigUpdateInput {
   aircraftPosition: THREE.Vector3;
   aircraftQuaternion: THREE.Quaternion;
   pilotEyeLocal: THREE.Vector3;
+  soloPortrait?: { readonly target: THREE.Vector3; readonly distanceM: number } | undefined;
   yawRad: number;
   pitchRad: number;
+  pitchRateRadS?: number;
   bankRightRad: number;
   gLoadSmoothed: number;
   throttle: number;
@@ -34,6 +37,8 @@ export interface CameraRigHandle {
   resetForRegion(yawRad: number, framed?: boolean, target?: SurveyTarget, view?: FlightView): void;
   shift(x: number, z: number): void;
   getView(mode: CameraMode, aircraft: THREE.Vector3): FlightView;
+  centerChase(): void;
+  panChase(dx: number, dy: number): void;
   onCameraModeChanged(mode: CameraMode, profile: CameraProfile): void;
   setCockpitLook(yawDeg: number, pitchDeg: number): void;
   applyPointerDrag(mode: CameraMode, dx: number, dy: number): void;
@@ -46,13 +51,13 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
   let orbitPitchOffset = 0;
   let orbitZoomScale = 1.0;
 
+  let pitchLag = 0;
   let cockpitYawRad = 0;
   let cockpitPitchRad = (initialProfile.cockpit?.pitchDeg ?? 0) * DEG_TO_RAD;
   let cockpitTargetYawRad = cockpitYawRad;
   let cockpitTargetPitchRad = cockpitPitchRad;
 
-  let smoothChaseYaw = 0;
-  let smoothChaseBank = 0;
+  const chase = createChaseOrbit(initialProfile);
   let cameraInitialized = false;
 
   const smoothCamOffset = new THREE.Vector3();
@@ -81,11 +86,13 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
     subject = view?.target ?? target;
     releaseAzimuth = 0;
     surveyHeight = subject?.elevation ?? 0;
-    smoothChaseYaw = yawRad;
-    smoothChaseBank = 0;
     orbitYawOffset = view?.yaw ?? (framed ? 0.315 : 0);
     orbitPitchOffset = view?.pitch ?? (framed ? 0.525 : 0);
     orbitZoomScale = view?.zoom ?? 1;
+    chase.restore(
+      view ?? { yaw: orbitYawOffset, pitch: orbitPitchOffset, zoom: orbitZoomScale },
+      yawRad,
+    );
     if (view) {
       cockpitYawRad = cockpitTargetYawRad = view.yaw;
       cockpitPitchRad = cockpitTargetPitchRad = view.pitch;
@@ -97,6 +104,7 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
     orbitYawOffset = 0;
     orbitPitchOffset = 0;
     orbitZoomScale = 1.0;
+    chase.reset(profile);
     if (mode === 'cockpit' && profile.cockpit) setCockpitLook(0, profile.cockpit.pitchDeg);
     cameraInitialized = false;
   }
@@ -109,6 +117,7 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
   }
 
   function applyPointerDrag(mode: CameraMode, dx: number, dy: number): void {
+    if (mode === 'chase') return chase.orbit(dx, dy);
     if (mode === 'cockpit') {
       cockpitTargetYawRad = clamp(
         cockpitTargetYawRad + dx * 0.0042,
@@ -136,6 +145,7 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
   function applyWheelZoom(mode: CameraMode, deltaY: number): void {
     if (mode === 'cockpit') return;
     const factor = Math.exp(deltaY * 0.0011);
+    if (mode === 'chase') return chase.dolly(factor);
     if (mode === 'survey' || mode === 'formation') {
       const fov = subject?.fov ?? 26;
       orbitZoomScale = clamp(orbitZoomScale * factor, 3.5 / fov, 57 / fov);
@@ -156,8 +166,6 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
       aircraftQuaternion,
       pilotEyeLocal,
       yawRad,
-      pitchRad,
-      bankRightRad,
       gLoadSmoothed,
       throttle,
       sampleTurbulence,
@@ -180,7 +188,12 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
         : damp(cockpitPitchRad, cockpitTargetPitchRad, 14, dt);
 
       const shakeAmp = (turbScale * 0.52 + inCloud * 0.44) * 0.0075;
-      const gDip = clamp((gLoadSmoothed - 1.0) * -0.016, -0.022, 0.012);
+      const rate = input.pitchRateRadS ?? 0;
+      const lag = clamp(-rate * 0.089, -0.045, 0.034);
+      pitchLag = !cameraInitialized ? lag : damp(pitchLag, lag, 8.6, dt);
+      // Open seats already receive the occupant's head translation through the animated eye.
+      const dip = -rate * (cockpit.open ? 0.014 : 0.067);
+      const gDip = clamp((gLoadSmoothed - 1.0) * -0.016 + dip, -0.027, 0.016);
       const targetHeadX = sampleTurbulence(elapsed * 2.1, 1.3) * shakeAmp;
       const targetHeadY = gDip + sampleTurbulence(elapsed * 2.4, 4.7) * shakeAmp;
       const targetHeadZ = clamp((throttle - 0.78) * 0.008, -0.008, 0.008);
@@ -189,14 +202,18 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
       headInertiaLocal.y = snap ? targetHeadY : damp(headInertiaLocal.y, targetHeadY, 10, dt);
       headInertiaLocal.z = snap ? targetHeadZ : damp(headInertiaLocal.z, targetHeadZ, 10, dt);
 
+      const glance = Math.sin(cockpitYawRad);
+      const lean = (cockpit.lookLeanM ?? 0) * glance;
+      const reach = lean * glance * (2 - glance * glance);
       tmpVecA
         .copy(pilotEyeLocal)
         .add(tmpVecB.fromArray(cockpit.eyeOffsetM))
+        .add(tmpVecB.set(lean, 0.38 * reach, -0.83 * reach))
         .add(headInertiaLocal)
         .applyQuaternion(aircraftQuaternion);
       camera.position.copy(aircraftPosition).add(tmpVecA);
 
-      tmpEulerA.set(cockpitPitchRad, -cockpitYawRad, 0, 'YXZ');
+      tmpEulerA.set(cockpitPitchRad + pitchLag, -cockpitYawRad, 0, 'YXZ');
       tmpQuatA.setFromEuler(tmpEulerA);
       camera.quaternion.copy(aircraftQuaternion).multiply(tmpQuatA);
 
@@ -302,43 +319,7 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
     const desiredTargetOffset = tmpVecB;
 
     if (cameraMode === 'chase') {
-      targetFov = 46;
-      if (snap) {
-        smoothChaseYaw = yawRad;
-        smoothChaseBank = bankRightRad;
-      } else {
-        const yawDiff = wrapAngleRad(yawRad - smoothChaseYaw);
-        smoothChaseYaw = wrapAngleRad(smoothChaseYaw + yawDiff * (1 - Math.exp(-4.2 * dt)));
-        smoothChaseBank = damp(smoothChaseBank, bankRightRad, 4.2, dt);
-      }
-
-      tmpEulerA.set(
-        pitchRad * 0.3,
-        smoothChaseYaw + orbitYawOffset,
-        -smoothChaseBank * 0.26,
-        'YXZ',
-      );
-      tmpQuatA.setFromEuler(tmpEulerA);
-
-      const baseLen = Math.hypot(5.6, 3.05, 14.2);
-      const overhead = THREE.MathUtils.smoothstep(orbitPitchOffset, 0.06, 0.73);
-      const baseDist = baseLen * orbitZoomScale * (1 + 0.105 * overhead);
-      const baseAz = Math.atan2(-5.6, 14.2);
-      const baseEl = clamp(Math.asin(3.05 / baseLen) + orbitPitchOffset, -0.35, 0.92);
-
-      const cosEl = Math.cos(baseEl);
-      desiredOffset
-        .set(
-          Math.sin(baseAz) * cosEl * baseDist,
-          Math.sin(baseEl) * baseDist,
-          Math.cos(baseAz) * cosEl * baseDist,
-        )
-        .applyQuaternion(tmpQuatA);
-
-      // Shorten the forward lead in a top-down orbit to keep the tail in frame.
-      desiredTargetOffset
-        .set(0.8 - overhead * 0.63, -0.55, -5.2 + overhead * 3.85)
-        .applyQuaternion(tmpQuatA);
+      targetFov = chase.update(input, snap, smoothCamOffset, smoothTargetOffset);
     } else if (cameraMode === 'wing' && wing) {
       const [x, y, z] = wing.eyeM;
       if (wing.kind === 'window') {
@@ -351,6 +332,27 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
           wing.targetHeightM - orbitPitchOffset * 16,
           z + wing.reachM * Math.sin(aim),
         );
+      } else if (wing.kind === 'portrait') {
+        // Portrait offsets follow the moving pilot station. Keep the lens ahead of the wing.
+        const aspect = Math.max(0.38, camera.aspect);
+        targetFov = wing.fov * Math.max(1, 0.783 / aspect);
+        desiredTargetOffset.fromArray(wing.targetM);
+        desiredOffset.set(x, y, z).sub(desiredTargetOffset);
+        if (input.soloPortrait) desiredTargetOffset.copy(input.soloPortrait.target);
+        else {
+          desiredTargetOffset.add(pilotEyeLocal);
+          desiredTargetOffset.y += (wing.zoomLiftM ?? 0) * Math.max(0, 1 - orbitZoomScale);
+        }
+        const radius = (input.soloPortrait?.distanceM ?? desiredOffset.length()) * orbitZoomScale;
+        near = clamp(radius * 0.247, 0.08, 3.2);
+        const yaw =
+          Math.atan2(desiredOffset.x, -desiredOffset.z) + clamp(orbitYawOffset, -0.43, 0.498);
+        const tilt =
+          Math.asin(desiredOffset.y / desiredOffset.length()) +
+          clamp(orbitPitchOffset, -0.317, 0.592);
+        desiredOffset
+          .setFromSphericalCoords(radius, Math.PI / 2 - tilt, Math.PI - yaw)
+          .add(desiredTargetOffset);
       } else {
         targetFov = wing.fov;
         desiredOffset.set(x * orbitZoomScale, y + orbitPitchOffset * 2.2, z + orbitYawOffset * 2.6);
@@ -364,13 +366,14 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
       const driftY = Math.sin(elapsed * 0.57 + 1.1) * 0.16;
       const driftZ = Math.cos(elapsed * 0.33) * 0.24;
 
-      tmpEulerA.set(0, yawRad + orbitYawOffset, 0, 'YXZ');
+      tmpEulerA.set(0, yawRad + orbitYawOffset + (exterior.airToAir.yawOffset ?? 0), 0, 'YXZ');
       tmpQuatA.setFromEuler(tmpEulerA);
 
       desiredOffset
         .set(
           (8.2 + driftX) * orbitZoomScale,
-          (1.72 + driftY + orbitPitchOffset * 4.2) * orbitZoomScale,
+          (1.72 + driftY + (orbitPitchOffset + (exterior.airToAir.pitchOffset ?? 0)) * 4.2) *
+            orbitZoomScale,
           (-11.1 + driftZ) * orbitZoomScale,
         )
         .applyQuaternion(tmpQuatA);
@@ -392,18 +395,15 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
       desiredTargetOffset.set(-1.6, -4.6, -16.5).applyQuaternion(tmpQuatA);
     }
 
-    if (cameraMode === 'chase' || cameraMode === 'airToAir' || cameraMode === 'valley') {
+    if (cameraMode === 'airToAir' || cameraMode === 'valley') {
       const { distance, lead, minAspect = 0 } = exterior[cameraMode];
       const fit = Math.max(1, minAspect / Math.max(0.25, camera.aspect));
       desiredOffset.multiplyScalar(distance * fit);
       desiredTargetOffset.multiplyScalar(lead);
     }
-    if (snap) {
-      smoothCamOffset.copy(desiredOffset);
-      smoothTargetOffset.copy(desiredTargetOffset);
-    } else {
+    if (cameraMode !== 'chase') {
       const offsetLambda = cameraMode === 'wing' || cameraMode === 'airToAir' ? 24 : dampRate * 1.4;
-      const alpha = 1 - Math.exp(-offsetLambda * dt);
+      const alpha = snap ? 1 : 1 - Math.exp(-offsetLambda * dt);
       smoothCamOffset.lerp(desiredOffset, alpha);
       smoothTargetOffset.lerp(desiredTargetOffset, alpha);
     }
@@ -422,6 +422,13 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
     }
     tmpVecC.copy(aircraftPosition).add(smoothTargetOffset);
     camera.lookAt(tmpVecC);
+    if (cameraMode === 'chase') {
+      // Panning increases the slant distance without increasing the depth of the nearest wing.
+      const forward = tmpVecA.subVectors(tmpVecC, camera.position).normalize();
+      const depth = tmpVecB.subVectors(aircraftPosition, camera.position).dot(forward);
+      near = clamp(depth - profile.formationSpanM * 0.58, 0.1, EXTERNAL_CAMERA_NEAR_CLIP);
+    }
+    if (cameraMode === 'wing') camera.focus = camera.position.distanceTo(tmpVecC);
 
     if (
       Math.abs(camera.fov - targetFov) > 0.05 ||
@@ -443,15 +450,23 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
     },
     getView(mode, aircraft) {
       const inside = mode === 'cockpit';
+      const view =
+        mode === 'chase'
+          ? chase.view()
+          : {
+              yaw: inside ? cockpitYawRad : orbitYawOffset,
+              pitch: inside ? cockpitPitchRad : orbitPitchOffset,
+              zoom: orbitZoomScale,
+            };
       return {
-        yaw: inside ? cockpitYawRad : orbitYawOffset,
-        pitch: inside ? cockpitPitchRad : orbitPitchOffset,
-        zoom: orbitZoomScale,
+        ...view,
         ...(subject && {
           target: { ...subject, x: subject.x - aircraft.x, z: subject.z - aircraft.z },
         }),
       };
     },
+    centerChase: chase.center,
+    panChase: chase.pan,
     onCameraModeChanged,
     setCockpitLook,
     applyPointerDrag,

@@ -1,3 +1,5 @@
+import { flightEnvelope } from '@/config/flight-envelope';
+import { LIGHT_CRUISE } from '@/config/flight-profiles';
 import { flybyLink, sharedFlyby } from '@/navigation/flyby-link';
 import { countryName } from '@/navigation/landmark-search';
 import { overflight } from '@/navigation/overflight';
@@ -19,9 +21,6 @@ import {
   searchLocalLandmarks,
 } from '@/navigation';
 import {
-  ALTITUDE_MAX_M,
-  ALTITUDE_MIN_M,
-  ALTITUDE_STEP_M,
   computeAltitudeMode,
   computeClimbThrottleOffset,
   computeEffectiveAltitudeTarget,
@@ -30,13 +29,13 @@ import {
   computeTargetVerticalSpeedMps,
   damp,
   headingDegFromYaw,
-  MAX_CLIMB_MPS,
-  MAX_DESCENT_MPS,
   RAD_TO_DEG,
   snapTargetAltitudeM,
   yawRadFromHeadingDeg,
 } from '@/simulation/flight-atmosphere';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const legacy = flightEnvelope({});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -202,9 +201,9 @@ describe('Global landmarks catalog & hybrid search', () => {
       expect(lm.lon).toBeLessThanOrEqual(180);
       expect(lm.headingDeg).toBeGreaterThanOrEqual(0);
       expect(lm.headingDeg).toBeLessThan(360);
-      expect(lm.recommendedAltM).toBeGreaterThanOrEqual(ALTITUDE_MIN_M);
-      expect(lm.recommendedAltM).toBeLessThanOrEqual(ALTITUDE_MAX_M);
-      expect(lm.recommendedAltM % ALTITUDE_STEP_M).toBe(0);
+      expect(lm.recommendedAltM).toBeGreaterThanOrEqual(legacy.minimumM);
+      expect(lm.recommendedAltM).toBeLessThanOrEqual(legacy.maximumM);
+      expect(lm.recommendedAltM % legacy.stepM).toBe(0);
     }
   });
 
@@ -394,70 +393,71 @@ describe('Random global flight', () => {
 });
 
 describe('Dynamic altitude preselect, MSA protection & climb/descent kinematics', () => {
-  it('snaps target altitude to 1,000 m steps within [4000, 12000] m', () => {
-    expect(snapTargetAltitudeM(4000)).toBe(4000);
-    expect(snapTargetAltitudeM(12000)).toBe(12000);
-    expect(snapTargetAltitudeM(6490)).toBe(6000);
-    expect(snapTargetAltitudeM(6510)).toBe(7000);
-    expect(snapTargetAltitudeM(1200)).toBe(4000);
-    expect(snapTargetAltitudeM(19000)).toBe(12000);
-    expect(snapTargetAltitudeM(Number.NaN)).toBe(12000);
+  it('retains the v1 plugin defaults when an envelope is omitted', () => {
+    expect(snapTargetAltitudeM(4000, legacy)).toBe(4000);
+    expect(snapTargetAltitudeM(12000, legacy)).toBe(12000);
+    expect(snapTargetAltitudeM(6490, legacy)).toBe(6000);
+    expect(snapTargetAltitudeM(6510, legacy)).toBe(7000);
+    expect(snapTargetAltitudeM(1200, legacy)).toBe(4000);
+    expect(snapTargetAltitudeM(19000, legacy)).toBe(12000);
+    expect(snapTargetAltitudeM(Number.NaN, legacy)).toBe(12000);
   });
 
   it('enforces MSA terrain clearance floor over Mount Everest and high alpine peaks', () => {
-    expect(computeMsaFloorM(0)).toBe(4000);
-    expect(computeMsaFloorM(2800)).toBe(4000);
-    expect(computeMsaFloorM(4158)).toBe(6000);
-    expect(computeMsaFloorM(8848)).toBe(10000);
-    expect(computeMsaFloorM(11500)).toBe(12000);
+    expect(computeMsaFloorM(0, legacy)).toBe(4000);
+    expect(computeMsaFloorM(2800, legacy)).toBe(4000);
+    expect(computeMsaFloorM(4158, legacy)).toBe(6000);
+    expect(computeMsaFloorM(8848, legacy)).toBe(10000);
+    expect(computeMsaFloorM(11500, legacy)).toBe(12500);
 
-    const everestLow = computeEffectiveAltitudeTarget(4000, 8848);
+    const everestLow = computeEffectiveAltitudeTarget(4000, 8848, legacy);
     expect(everestLow.selectedAltM).toBe(4000);
     expect(everestLow.msaFloorM).toBe(10000);
     expect(everestLow.effectiveTargetAltM).toBe(10000);
     expect(everestLow.msaActive).toBe(true);
 
-    const everestHigh = computeEffectiveAltitudeTarget(12000, 8848);
+    const everestHigh = computeEffectiveAltitudeTarget(12000, 8848, legacy);
     expect(everestHigh.effectiveTargetAltM).toBe(12000);
     expect(everestHigh.msaActive).toBe(false);
 
-    const coastalLow = computeEffectiveAltitudeTarget(4000, 120);
+    const coastalLow = computeEffectiveAltitudeTarget(4000, 120, legacy);
     expect(coastalLow.effectiveTargetAltM).toBe(4000);
     expect(coastalLow.msaActive).toBe(false);
   });
 
   it('computes smooth climb/descent vertical speed, realistic pitch, throttle, and capture flare', () => {
-    expect(computeTargetVerticalSpeedMps(4000, 12000)).toBe(MAX_CLIMB_MPS);
-    expect(computeTargetVerticalSpeedMps(12000, 4000)).toBe(-MAX_DESCENT_MPS);
+    const { envelope: limits, pitch } = LIGHT_CRUISE;
+    expect(computeTargetVerticalSpeedMps(4000, 12000, limits)).toBe(limits.climbMps);
+    expect(computeTargetVerticalSpeedMps(12000, 4000, limits)).toBe(-limits.descentMps);
 
-    const flareVs = computeTargetVerticalSpeedMps(11800, 12000);
+    const flareVs = computeTargetVerticalSpeedMps(12000 - limits.captureM / 2, 12000, limits);
     expect(flareVs).toBeGreaterThan(0);
-    expect(flareVs).toBeLessThan(MAX_CLIMB_MPS);
+    expect(flareVs).toBeLessThan(limits.climbMps);
 
-    const climbPitchDeg = computeFlightPathPitchRad(MAX_CLIMB_MPS) * RAD_TO_DEG;
-    const descentPitchDeg = computeFlightPathPitchRad(-MAX_DESCENT_MPS) * RAD_TO_DEG;
+    const climbPitchDeg =
+      computeFlightPathPitchRad(limits.climbMps, 100, pitch, limits) * RAD_TO_DEG;
+    const descentPitchDeg =
+      computeFlightPathPitchRad(-limits.descentMps, 100, pitch, limits) * RAD_TO_DEG;
     expect(climbPitchDeg).toBeGreaterThanOrEqual(6);
     expect(climbPitchDeg).toBeLessThanOrEqual(9);
     expect(descentPitchDeg).toBeLessThanOrEqual(-4);
     expect(descentPitchDeg).toBeGreaterThanOrEqual(-7);
 
-    expect(computeClimbThrottleOffset(MAX_CLIMB_MPS)).toBeCloseTo(0.12, 6);
-    expect(computeClimbThrottleOffset(-MAX_DESCENT_MPS)).toBeCloseTo(-0.15, 6);
+    expect(computeClimbThrottleOffset(limits.climbMps, limits)).toBeCloseTo(0.12, 6);
+    expect(computeClimbThrottleOffset(-limits.descentMps, limits)).toBeCloseTo(-0.15, 6);
 
     expect(computeAltitudeMode(4000, 12000, 200)).toBe('CLB');
     expect(computeAltitudeMode(12000, 4000, -200)).toBe('DES');
     expect(computeAltitudeMode(12000, 12000, 0)).toBe('ALT');
 
-    // Simulate a 4,000 m -> 12,000 m climb at 60 Hz and confirm smooth capture without overshoot.
-    let alt = 4000;
+    let alt = limits.cruiseM - 800;
     let vs = 0;
     const dt = 1 / 60;
-    for (let step = 0; step < 60 * 42; step += 1) {
-      vs = damp(vs, computeTargetVerticalSpeedMps(alt, 12000), 1.65, dt);
+    for (let step = 0; step < 60 * 55; step += 1) {
+      vs = damp(vs, computeTargetVerticalSpeedMps(alt, limits.cruiseM, limits), 1.65, dt);
       alt += vs * dt;
     }
-    expect(alt).toBeGreaterThan(11960);
-    expect(alt).toBeLessThanOrEqual(12005);
+    expect(alt).toBeCloseTo(limits.cruiseM, 2);
 
     for (const heading of [0, 44, 90, 180, 270, 335]) {
       expect(headingDegFromYaw(yawRadFromHeadingDeg(heading))).toBeCloseTo(heading, 6);

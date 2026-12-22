@@ -49,6 +49,8 @@ function camera() {
   const handle = {
     getView: () => view,
     getTelemetry: () => telemetry,
+    getRider: () => null,
+    getLivery: () => undefined,
     capturePhoto: async () => new Blob(['raw flight'], { type: 'image/png' }),
   };
   const capture = () => photograph(handle, DEFAULT_FLIGHT_SETTINGS);
@@ -74,6 +76,35 @@ describe('Local flight album', () => {
     await removePhoto(first!.id);
     await expect(readOriginal(first!.id)).rejects.toThrow('Photograph no longer available');
     expect((await listPhotos()).map((p) => p.id)).toEqual([second!.id]);
+  });
+  it('keeps a photograph browsable when its rider is no longer installed', async () => {
+    const photo = await camera().capture();
+    assert(photo);
+    const db = await resultOf(indexedDB.open('tailfin-photos'));
+    try {
+      const write = db.transaction('photos', 'readwrite').objectStore('photos');
+      const insert = (id: string, rider: unknown) =>
+        resultOf(write.put({ ...photo, aircraft: 'vesper', id, rider }));
+      await Promise.all([
+        insert(photo.id, 'retired-crew'),
+        insert('empty', null),
+        insert('suit', 'astronaut'),
+        insert('broken', 'constructor'),
+        insert('bad-type', {}),
+      ]);
+      const photos = await listPhotos();
+      expect(photos).toHaveLength(3);
+      expect(photos.find((item) => item.id === photo.id)?.rider).toBe('pilot');
+      expect(photos.find((item) => item.id === 'empty')?.rider).toBeNull();
+      expect(photos.find((item) => item.id === 'suit')?.rider).toBe('astronaut');
+      const original = await resultOf<unknown>(
+        db.transaction('photos').objectStore('photos').get(photo.id),
+      );
+      expect(original).toMatchObject({ rider: 'retired-crew' });
+      expect(await readOriginal(photo.id)).toBeInstanceOf(Blob);
+    } finally {
+      db.close();
+    }
   });
   it('keeps using an existing legacy album on the same origin', async () => {
     const { capture } = camera();
@@ -116,6 +147,9 @@ describe('Local flight album', () => {
       { view: false },
       { view: { ...view, pitch: Infinity } },
       { view: { ...view, zoom: 0 } },
+      { shotId: 1, view: { ...view, pan: { x: 0, y: -1 } } },
+      { shotId: 1, view: { ...view, pan: { x: 0.2 } } },
+      { shotId: 2, view: { ...view, pan: { x: 0.2, y: 0.1 } } },
       { view: { ...view, target: 'invalid' } },
       { view: { ...view, target: { ...view.target, fov: 180 } } },
       { view: { ...view, target: { ...view.target, elevation: null } } },
@@ -127,7 +161,13 @@ describe('Local flight album', () => {
       for (const [i, fields] of invalid.entries())
         store.add({ ...photo, ...fields, id: 'invalid-' + i });
       store.add({ ...photo, view: undefined, captured: 1, id: 'legacy' });
-      store.add({ ...photo, view: { ...view, target: undefined }, captured: 2, id: 'orbit' });
+      store.add({
+        ...photo,
+        shotId: 1,
+        view: { ...view, target: undefined, pan: { x: 0.24, y: -0.09 } },
+        captured: 2,
+        id: 'orbit',
+      });
       await new Promise<void>((resolve, reject) => {
         tx.addEventListener('complete', () => resolve());
         tx.addEventListener('abort', () => reject(tx.error ?? new Error('Insert failed')));
@@ -170,6 +210,8 @@ describe('Local flight album', () => {
       setAircraft: vi.fn<Controls['setAircraft']>(async (id) => {
         aircraft = id;
       }),
+      setLivery: vi.fn<Controls['setLivery']>(),
+      setRider: vi.fn<Controls['setRider']>().mockResolvedValue(true),
       setShot: vi.fn<Controls['setShot']>(),
       teleportToLocation: vi.fn<Controls['teleportToLocation']>(),
       setCloudCoverage: vi.fn<Controls['setCloudCoverage']>(),

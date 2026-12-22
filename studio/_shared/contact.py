@@ -17,7 +17,7 @@ def hemisphere(count):
     return vectors
 
 
-def bake(parts, radius, strength, samples):
+def bake(parts, radius, strength, samples, *, multiply=False):
     vertices = []
     faces = []
     for obj in parts:
@@ -30,11 +30,17 @@ def bake(parts, radius, strength, samples):
     for obj in parts:
         mesh = obj.data
         normals = obj.matrix_world.to_3x3().inverted().transposed()
-        shade = mesh.color_attributes.new(name="Occlusion", type="BYTE_COLOR", domain="POINT")
+        shade = mesh.color_attributes.active_color if multiply else None
+        if shade is None:
+            shade = mesh.color_attributes.new(name="Occlusion", type="BYTE_COLOR", domain="POINT")
         mesh.color_attributes.active_color_index = 0
-        for v in mesh.vertices:
-            normal = (normals @ v.normal).normalized()
-            origin = obj.matrix_world @ v.co + normal * (radius * 0.003)
+        # Attribute writes can invalidate Blender's cached normals. Sample the geometry first.
+        frame = [
+            (obj.matrix_world @ vertex.co, (normals @ vertex.normal).normalized())
+            for vertex in mesh.vertices
+        ]
+        for index, (position, normal) in enumerate(frame):
+            origin = position + normal * (radius * 0.003)
             rotation = pole.rotation_difference(normal)
             blocked = 0.0
             for ray in rays:
@@ -42,4 +48,9 @@ def bake(parts, radius, strength, samples):
                 if distance is not None:
                     blocked += (1 - distance / radius) ** 2
             factor = 1 - strength * blocked / samples
-            shade.data[v.index].color = (factor, factor, factor, 1)
+            point = shade.data[index]
+            if multiply:
+                r, g, b, a = point.color
+                point.color = (r * factor, g * factor, b * factor, a)
+            else:
+                point.color = (factor, factor, factor, 1)

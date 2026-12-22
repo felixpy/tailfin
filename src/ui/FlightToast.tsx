@@ -2,7 +2,9 @@ import { APP_KEYS, keycap } from '@/config/flight-controls';
 import { Check } from 'lucide-react';
 import type { CockpitToastEvent } from '@/contracts';
 import { getRadioStation } from '@/config/radio.catalog';
-import { formatLatLon, formatAltitudeLevelMeters } from '@/navigation';
+import { flightInstruments } from './flight-instruments';
+import { DEFAULT_AIRCRAFT, motionFor, type AircraftId } from '@/config/fleet.catalog';
+import { formatLatLon } from '@/navigation';
 import { useUi } from '@/i18n/LanguageProvider';
 
 export type FlightNotice =
@@ -14,8 +16,12 @@ export type FlightNotice =
       action: 'photoError' | 'flashSettings' | 'flashWeather' | 'flashOff' | 'waiting';
     };
 
-function describe(event: FlightNotice, { t, format }: ReturnType<typeof useUi>) {
-  const meters = (n: number) => format.number(Math.round(n)) + ' m';
+function describe(
+  event: FlightNotice,
+  { t, format }: ReturnType<typeof useUi>,
+  aircraft: AircraftId,
+) {
+  const display = flightInstruments(motionFor(aircraft), format.number);
   switch (event.type) {
     case 'flyby':
       return { tag: 'FLYBY', label: t(`flyby.${event.reason}`), detail: null };
@@ -23,16 +29,19 @@ function describe(event: FlightNotice, { t, format }: ReturnType<typeof useUi>) 
       return {
         tag: 'D→ NAV',
         label: format.place(event.id, event.name),
-        detail: formatLatLon(event.lat, event.lon, 2) + ' · ' + meters(event.altitude),
+        detail:
+          event.name === formatLatLon(event.lat, event.lon, 5)
+            ? display.altitude(event.altitude)
+            : formatLatLon(event.lat, event.lon, 2) + ' · ' + display.altitude(event.altitude),
       };
     case 'altitude':
       return {
         tag: event.floor !== null ? 'ALT · MSA' : 'ALT SEL',
-        label: meters(event.selected),
+        label: display.altitude(event.selected),
         detail:
           event.floor !== null
-            ? t('notice.floor', { height: meters(event.floor) })
-            : formatAltitudeLevelMeters(event.selected, format.number),
+            ? t('notice.floor', { height: display.altitude(event.floor) })
+            : display.level(event.selected),
       };
     case 'weather':
       return { tag: 'WX', label: t(`weather.${event.id}`), detail: event.tag };
@@ -77,8 +86,14 @@ function describe(event: FlightNotice, { t, format }: ReturnType<typeof useUi>) 
   }
 }
 
-export function FlightToast({ event }: { event: FlightNotice }) {
-  const content = describe(event, useUi());
+export function FlightToast({
+  event,
+  aircraft = DEFAULT_AIRCRAFT,
+}: {
+  event: FlightNotice;
+  aircraft?: AircraftId;
+}) {
+  const content = describe(event, useUi(), aircraft);
   return (
     <output className="tf-toast">
       {typeof content.tag === 'string' ? <small>{content.tag}</small> : content.tag}

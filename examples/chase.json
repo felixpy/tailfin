@@ -1,0 +1,100 @@
+{
+  "duration": 16,
+  "initialShot": 1,
+  "cues": [
+    {
+      "at": 0,
+      "call": "setAircraft",
+      "args": ["vesper"]
+    },
+    {
+      "at": 0,
+      "call": "setLivery",
+      "args": ["vesper", "cinder"]
+    },
+    {
+      "at": 0,
+      "call": "setRider",
+      "args": ["vesper", "pilot"]
+    },
+    {
+      "at": 0,
+      "call": "teleportToLocation",
+      "args": [
+        {
+          "label": "Bernese Alps",
+          "lat": 46.5594,
+          "lon": 8.03906,
+          "headingDeg": 340,
+          "recommendedAltM": 6000,
+          "exactAltitude": true
+        }
+      ],
+      "spanMeters": 28000
+    },
+    {
+      "at": 0,
+      "call": "setWeather",
+      "args": ["golden-cumulus"]
+    },
+    {
+      "at": 0,
+      "call": "setCloudCoverage",
+      "args": [0.46]
+    },
+    {
+      "at": 0,
+      "call": "setTimeOfDay",
+      "args": [15, 23]
+    },
+    {
+      "at": 0,
+      "call": "setAutopilot",
+      "args": [false]
+    },
+    {
+      "at": 0,
+      "call": "setActionCamera",
+      "args": [false]
+    },
+    {
+      "at": 0,
+      "shot": 1
+    },
+    {
+      "at": 0.35,
+      "duration": 2.92,
+      "orbit": [-283, 202],
+      "zoom": 262
+    },
+    {
+      "at": 3.35,
+      "duration": 3.15,
+      "orbit": [-414, -245],
+      "zoom": -257
+    },
+    {
+      "at": 6.67,
+      "duration": 2.83,
+      "orbit": [-345, -177],
+      "zoom": 211
+    },
+    {
+      "at": 9.64,
+      "duration": 3.27,
+      "orbit": [-532, 202],
+      "zoom": -119
+    },
+    {
+      "at": 11.96,
+      "duration": 2.89,
+      "zoom": -1490,
+      "easing": "smoothstep"
+    },
+    {
+      "at": 13.06,
+      "duration": 1.89,
+      "pan": [-0.511, 0.084]
+    }
+  ]
+}

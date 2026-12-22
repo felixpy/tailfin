@@ -10,6 +10,7 @@ function controls() {
   }
   const events = new FocusTarget();
   const canvas = Object.assign(new EventTarget() as HTMLElement, {
+    clientHeight: 800,
     setPointerCapture: vi.fn<(pointerId: number) => void>(),
     releasePointerCapture: vi.fn<(pointerId: number) => void>(),
   });
@@ -24,7 +25,9 @@ function controls() {
     onToggleAutopilot: vi.fn<Bindings['onToggleAutopilot']>(),
     onCycleFlaps: vi.fn<Bindings['onCycleFlaps']>(),
     onAircraftAction: vi.fn<NonNullable<Bindings['onAircraftAction']>>(),
+    onWave: vi.fn<NonNullable<Bindings['onWave']>>(),
     onPointerDrag: vi.fn<Bindings['onPointerDrag']>(),
+    onPointerPan: vi.fn<NonNullable<Bindings['onPointerPan']>>(),
     onWheelZoom: vi.fn<Bindings['onWheelZoom']>(),
   };
   const input = bindFlightInputListeners({
@@ -88,22 +91,25 @@ describe('flight input sampling', () => {
     expect(readManualFlightAxes(keys('KeyA', 'KeyD')).rollAxis).toBe(0);
   });
 
-  it('accepts one aircraft action per live key press and preserves paste', () => {
+  it.each([
+    ['KeyV', 'onAircraftAction'],
+    ['KeyJ', 'onWave'],
+  ] as const)('accepts %s once per active press and preserves modified keys', (code, action) => {
     const { input, key, actions, events, pause, transferControl } = controls();
     for (const modifier of ['ctrlKey', 'altKey', 'metaKey']) {
-      events.dispatchEvent(Object.assign(new Event('keydown'), { code: 'KeyV', [modifier]: true }));
+      events.dispatchEvent(Object.assign(new Event('keydown'), { code, [modifier]: true }));
     }
     pause(true);
-    key('keydown', 'KeyV');
+    key('keydown', code);
     pause(false);
     transferControl(false);
-    key('keydown', 'KeyV');
+    key('keydown', code);
     transferControl(true);
-    expect(actions.onAircraftAction).not.toHaveBeenCalled();
-    key('keydown', 'KeyV');
-    key('keydown', 'KeyV', true);
-    key('keyup', 'KeyV');
-    expect(actions.onAircraftAction).toHaveBeenCalledTimes(1);
+    expect(actions[action]).not.toHaveBeenCalled();
+    key('keydown', code);
+    key('keydown', code, true);
+    key('keyup', code);
+    expect(actions[action]).toHaveBeenCalledTimes(1);
     expect(input.sampleKeys(1 / 60).size).toBe(0);
     input.dispose();
   });
@@ -137,6 +143,66 @@ describe('flight input sampling', () => {
     sample();
     sample(13);
     expect(actions.onAircraftAction).toHaveBeenCalledTimes(2);
+    input.dispose();
+  });
+
+  it.each(['ShiftLeft', 'ShiftRight'])(
+    'uses %s to climb or dive without consuming other roll controls',
+    (shift) => {
+      const { input, key, events } = controls();
+      const sample = () => readManualFlightAxes(input.sampleKeys(1 / 60));
+      key('keydown', shift);
+      expect(sample()).toEqual(readManualFlightAxes(new Set()));
+      key('keydown', 'KeyS');
+      expect(sample()).toMatchObject({ pitchAxis: -1, rollAxis: 0, rapidPitch: true });
+      key('keydown', 'KeyD');
+      expect(sample()).toMatchObject({ pitchAxis: -1, rollAxis: 1 });
+      key('keyup', 'KeyD');
+      key('keydown', 'KeyW');
+      expect(sample()).toMatchObject({ pitchAxis: 0, rollAxis: 0 });
+      key('keyup', 'KeyS');
+      expect(sample()).toMatchObject({ pitchAxis: 1, rollAxis: 0, rapidPitch: true });
+      key('keyup', shift);
+      expect(sample()).toEqual(readManualFlightAxes(new Set(['KeyW'])));
+      key('keyup', 'KeyW');
+      key('keydown', 'KeyS');
+      expect(sample()).toEqual(readManualFlightAxes(new Set(['KeyS'])));
+      key('keydown', shift);
+      expect(sample()).toMatchObject({ pitchAxis: -1, rollAxis: 0, rapidPitch: true });
+      key('keyup', shift);
+      expect(sample()).toEqual(readManualFlightAxes(new Set(['KeyS'])));
+      key('keydown', shift);
+      events.dispatchEvent(new Event('blur'));
+      expect(sample()).toEqual(readManualFlightAxes(new Set()));
+      input.dispose();
+    },
+  );
+
+  it('samples a brief shifted dive once and never queues a stray right bank', () => {
+    const { input, key } = controls();
+    key('keydown', 'ShiftLeft');
+    key('keydown', 'KeyS');
+    key('keyup', 'ShiftLeft');
+    key('keyup', 'KeyS');
+    input.sampleKeys(0);
+    expect(readManualFlightAxes(input.sampleKeys(1 / 60))).toMatchObject({
+      pitchAxis: -1,
+      rapidPitch: true,
+      rollAxis: 0,
+    });
+    expect(input.sampleKeys(1 / 60).size).toBe(0);
+    key('keydown', 'ShiftRight');
+    key('keyup', 'ShiftRight');
+    key('keydown', 'KeyS');
+    expect(readManualFlightAxes(input.sampleKeys(1 / 60))).toEqual(
+      readManualFlightAxes(new Set(['KeyS'])),
+    );
+    key('keyup', 'KeyS');
+    key('keydown', 'ShiftLeft');
+    key('keydown', 'KeyD');
+    expect(readManualFlightAxes(input.sampleKeys(1 / 60))).toEqual(
+      readManualFlightAxes(new Set(['KeyD'])),
+    );
     input.dispose();
   });
 
@@ -300,7 +366,7 @@ describe('flight input sampling', () => {
   });
   it('keeps a drag with its first pointer and ignores stale movement after capture loss', () => {
     const { input, actions, canvas, pointer } = controls();
-    pointer('pointerdown', 3, 50, 100, 2);
+    pointer('pointerdown', 3, 50, 100, 1);
     pointer('pointerdown', 1, 51, 74);
     pointer('pointerdown', 2, 141, 480);
     pointer('pointermove', 2, 155, 481);
@@ -333,6 +399,26 @@ describe('flight input sampling', () => {
     pointer('pointermove', 7, 50, 90);
     expect(canvas.releasePointerCapture.mock.calls).toEqual([[1], [4], [6]]);
     expect(actions.onPointerDrag).toHaveBeenCalledExactlyOnceWith(13, 22);
+  });
+  it('reserves the secondary button for chase panning and releases it on a view change', () => {
+    const { input, canvas, actions, pointer, enterCockpit, pause } = controls();
+    const menu = () =>
+      canvas.dispatchEvent(
+        Object.assign(new Event('contextmenu', { cancelable: true }), { button: 2 }),
+      );
+    pause(true);
+    pointer('pointerdown', 3, 110, 70, 2);
+    expect(menu()).toBe(false);
+    pointer('pointermove', 3, 150, 54);
+    enterCockpit();
+    pointer('pointermove', 3, 180, 32);
+    pointer('pointerdown', 1, 0, 50, 2);
+    pointer('pointermove', 1, 20, 60);
+    expect(menu()).toBe(true);
+    expect(actions.onPointerPan).toHaveBeenCalledExactlyOnceWith(0.05, -0.02);
+    expect(actions.onPointerDrag).not.toHaveBeenCalled();
+    expect(canvas.releasePointerCapture).toHaveBeenCalledExactlyOnceWith(3);
+    input.dispose();
   });
   it('only captures the wheel for exterior views while bound', () => {
     const { canvas, actions, input, enterCockpit } = controls();

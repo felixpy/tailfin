@@ -1,0 +1,156 @@
+{
+  "duration": 21,
+  "initialShot": 1,
+  "cues": [
+    {
+      "at": 0,
+      "call": "setAircraft",
+      "args": ["vesper"]
+    },
+    {
+      "at": 0,
+      "call": "setLivery",
+      "args": ["vesper", "cinder"]
+    },
+    {
+      "at": 0,
+      "call": "setRider",
+      "args": ["vesper", "pilot"]
+    },
+    {
+      "at": 0,
+      "call": "teleportToLocation",
+      "args": [
+        {
+          "label": "Bernese Alps",
+          "lat": 46.5594,
+          "lon": 8.03906,
+          "headingDeg": 340,
+          "recommendedAltM": 7000
+        }
+      ],
+      "spanMeters": 19200
+    },
+    {
+      "at": 0,
+      "call": "setWeather",
+      "args": ["golden-cumulus"]
+    },
+    {
+      "at": 0,
+      "call": "setCloudCoverage",
+      "args": [0.46]
+    },
+    {
+      "at": 0,
+      "call": "setTimeOfDay",
+      "args": [14, 15]
+    },
+    {
+      "at": 0,
+      "call": "setAutopilot",
+      "args": [true]
+    },
+    {
+      "at": 0,
+      "call": "setActionCamera",
+      "args": [true]
+    },
+    {
+      "at": 0,
+      "shot": 5
+    },
+    {
+      "at": 0,
+      "duration": 1.91,
+      "orbit": [-74, -5],
+      "zoom": -292,
+      "easing": "linear"
+    },
+    {
+      "at": 2.05,
+      "shot": 4,
+      "spanMeters": 19200
+    },
+    {
+      "at": 2.05,
+      "duration": 3.06,
+      "orbit": [47, -33],
+      "zoom": -209,
+      "easing": "linear"
+    },
+    {
+      "at": 5.25,
+      "call": "setAutopilot",
+      "args": [false]
+    },
+    {
+      "at": 5.25,
+      "shot": 3,
+      "spanMeters": 19200
+    },
+    {
+      "at": 5.25,
+      "duration": 2.52,
+      "orbit": [-42, 6],
+      "zoom": -335
+    },
+    {
+      "at": 5.55,
+      "hold": "D",
+      "duration": 0.91
+    },
+    {
+      "at": 7.95,
+      "shot": 2,
+      "spanMeters": 19200
+    },
+    {
+      "at": 7.95,
+      "duration": 1.68,
+      "orbit": [21, 49]
+    },
+    {
+      "at": 9.85,
+      "call": "setRider",
+      "args": ["vesper", "astronaut"]
+    },
+    {
+      "at": 9.85,
+      "shot": 3,
+      "spanMeters": 19200
+    },
+    {
+      "at": 9.85,
+      "duration": 2.83,
+      "orbit": [85, 0],
+      "zoom": -265
+    },
+    {
+      "at": 10.23,
+      "hold": "A",
+      "duration": 0.824
+    },
+    {
+      "at": 12.57,
+      "call": "setAutopilot",
+      "args": [true]
+    },
+    {
+      "at": 12.96,
+      "call": "triggerAircraftAction",
+      "spanMeters": 19200
+    },
+    {
+      "at": 17.03,
+      "shot": 1,
+      "spanMeters": 19200
+    },
+    {
+      "at": 17.03,
+      "duration": 3.88,
+      "orbit": [101, 20],
+      "zoom": 36
+    }
+  ]
+}

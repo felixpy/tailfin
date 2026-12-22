@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tailfin — An open-source flight simulator</title>
+    <meta
+      name="description"
+      content="Explore Earth in Tailfin. Fly four aircraft or ride a wyvern, change the weather and photograph the world below. Free for macOS and Windows."
+    />
+    <meta name="theme-color" content="#0b1623" />
+    <link rel="canonical" href="https://tailfin.felixpy.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://tailfin.felixpy.com/" />
+    <meta property="og:site_name" content="Tailfin" />
+    <meta property="og:title" content="Tailfin — An open-source flight simulator" />
+    <meta
+      property="og:description"
+      content="Fly four aircraft or ride a wyvern anywhere on Earth. Download Tailfin free for macOS and Windows."
+    />
+    <meta property="og:image" content="https://tailfin.felixpy.com/photos/tailfin.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="An Airbus A350 over a glacier at sunset, with the Tailfin wordmark above and a yellow “Free download” button below."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:creator" content="@gofelixpy" />
+    <meta name="twitter:image" content="https://tailfin.felixpy.com/photos/tailfin.jpg" />
+    <meta
+      name="twitter:image:alt"
+      content="An Airbus A350 over a glacier at sunset, with the Tailfin wordmark above and a yellow “Free download” button below."
+    />
+    <link rel="icon" href="./tailfin.svg" />
+    <link rel="stylesheet" href="./style.css" />
+    <script defer src="./site.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#installers">Skip to downloads</a>
+    <svg width="0" height="0" class="symbols" aria-hidden="true">
+      <symbol id="down" viewBox="0 0 24 24">
+        <path d="M12 3v13m-6-6 6 6 6-6M4 17v4h16v-4" />
+      </symbol>
+      <symbol id="out" viewBox="0 0 24 24">
+        <path d="M5 19 19 5M6 5h13v13" />
+      </symbol>
+    </svg>
+    <main>
+      <section class="hero" id="download" aria-label="Tailfin">
+        <picture>
+          <source
+            media="(max-aspect-ratio: 4/5)"
+            srcset="./photos/fjords.webp"
+            width="1080"
+            height="1920"
+          />
+          <img
+            class="cover"
+            width="2560"
+            height="1440"
+            src="./photos/glacier.webp"
+            srcset="./photos/glacier-small.webp 1280w, ./photos/glacier.webp 2560w"
+            sizes="(max-aspect-ratio: 16/9) 178vh, 100vw"
+            fetchpriority="high"
+            alt="An Airbus A350 above snow-covered mountains at sunset"
+          />
+        </picture>
+        <video
+          class="cover"
+          data-src="./flight.mp4"
+          width="1440"
+          height="810"
+          muted
+          playsinline
+          loop
+          preload="none"
+          aria-hidden="true"
+        ></video>
+        <nav aria-label="Main">
+          <a href="#download" class="mark" aria-label="Tailfin home">
+            <svg
+              aria-hidden="true"
+              width="46"
+              height="42"
+              viewBox="6 9 51 46"
+              fill="currentColor"
+              stroke="none"
+            >
+              <path d="M7 42 23 38 41 10H52L43 35 53 33 56 36 18 45Z" />
+              <path fill="#ffc67e" d="M13 52 46 42 40 48 14 54Z" />
+            </svg>
+            <span>Tailfin</span>
+          </a>
+          <a href="#gallery">Gallery</a>
+          <a href="#changelog">Changelog</a>
+          <a href="#faq">FAQ</a>
+          <a href="https://github.com/felixpy/tailfin"
+            >GitHub <svg width="15" height="15" aria-hidden="true"><use href="#out" /></svg
+          ></a>
+        </nav>
+        <div class="identity">
+          <h1>
+            <span class="sr">Tailfin</span>
+            <svg
+              class="wordmark"
+              viewBox="0 0 714 100"
+              aria-hidden="true"
+              fill="currentColor"
+              stroke="none"
+            >
+              <g transform="translate(16) skewX(-9)">
+                <path d="M0 0H100V23H64V100H36V23H0Z" />
+                <path
+                  fill-rule="evenodd"
+                  d="M95 100 140 0H171L216 100H186L178 81H132L124 100ZM141 60H169L155 26Z"
+                />
+                <path
+                  d="M236 0H264V100H236ZM296 0H324V77H382V100H296ZM410 0H498V23H438V42H491V65H438V100H410ZM528 0H556V100H528ZM588 0H614L670 59V0H698V100H672L616 41V100H588Z"
+                />
+              </g>
+            </svg>
+          </h1>
+          <p>Fly anywhere on Earth.</p>
+        </div>
+        <div class="invitation">
+          <a class="primary" href="#installers">
+            <svg width="19" height="19" aria-hidden="true"><use href="#down" /></svg>
+            <span>Download Tailfin</span>
+            <small></small>
+          </a>
+          <div class="shortcuts">
+            <a
+              href="https://github.com/felixpy/tailfin/releases/latest/download/Tailfin-macOS-arm64.dmg"
+              download="Tailfin-macOS-arm64.dmg"
+              data-platform="darwin-arm64"
+              data-os="macOS"
+              data-cpu="Apple silicon"
+              >Mac (Apple silicon)</a
+            >
+            <a
+              href="https://github.com/felixpy/tailfin/releases/latest/download/Tailfin-macOS-x64.dmg"
+              download="Tailfin-macOS-x64.dmg"
+              data-platform="darwin-amd64"
+              data-os="macOS"
+              data-cpu="Intel"
+              >Mac (Intel)</a
+            >
+            <a
+              href="https://github.com/felixpy/tailfin/releases/latest/download/Tailfin-Windows-x64.exe"
+              download="Tailfin-Windows-x64.exe"
+              data-platform="windows-amd64"
+              data-os="Windows"
+              data-cpu="x64"
+              >Windows x64</a
+            >
+            <a href="https://github.com/felixpy/tailfin/archive/refs/heads/main.zip">Source code</a>
+          </div>
+          <p class="metadata">
+            <a href="#changelog"><!-- version --></a>Free · Open source
+          </p>
+        </div>
+        <button type="button" id="motion" hidden aria-label="Pause background video">
+          <svg width="20" height="20" aria-hidden="true">
+            <path d="M8 5v14M16 5v14" />
+            <path d="M6 4l13 8-13 8z" />
+          </svg>
+        </button>
+      </section>
+      <section id="gallery" class="wrap chapter" aria-labelledby="gallery-title">
+        <header>
+          <h2 id="gallery-title">Explore the world</h2>
+          <p>Open a photograph to copy its flight code.</p>
+        </header>
+        <div class="photos">
+          <a
+            href="./photos/bora-bora.webp"
+            data-flight="tf:version=1;lat=-16.541;lon=-151.739;alt=4600;hdg=345;aircraft=a350-1000;shot=1;weather=clear-alpine;cloud=0.08;sunEl=48;sunAz=295;yaw=0.29;pitch=0.79;zoom=1.25"
+            data-place="Bora Bora"
+            data-caption="Airbus A350-1000"
+            aria-label="Bora Bora · Airbus A350-1000"
+            aria-haspopup="dialog"
+          >
+            <img
+              width="672"
+              height="378"
+              src="./photos/bora-bora-small.webp"
+              loading="lazy"
+              alt="A white jet crossing the turquoise rim of a lagoon in French Polynesia"
+            />
+          </a>
+          <a
+            href="./photos/buran.webp"
+            data-flight="tf:version=1;lat=68;lon=13;alt=5000;hdg=72;aircraft=an-225;livery=bourget;shot=4;weather=golden-cumulus;cloud=0.43;sunEl=17;sunAz=152;yaw=-0.3;pitch=0.26;zoom=0.81"
+            data-place="Norwegian coast"
+            data-caption="Antonov An-225 &amp; Buran · Press V to launch Buran."
+            aria-label="Norwegian coast · Antonov An-225 &amp; Buran"
+            aria-haspopup="dialog"
+          >
+            <img
+              width="672"
+              height="378"
+              src="./photos/buran-small.webp"
+              loading="lazy"
+              alt="The Buran space shuttle riding on the back of a six-engine An-225 above the fjords"
+            />
+          </a>
+          <a
+            href="./photos/vesper.webp"
+            data-flight="tf:version=1;lat=46.5594;lon=8.03906;alt=7000;hdg=340;aircraft=vesper;livery=cinder;rider=pilot;shot=2;weather=golden-cumulus;cloud=0.46;sunEl=14;sunAz=15;yaw=0;pitch=-0.33161;zoom=1"
+            data-place="Jungfrau region"
+            data-caption="Vesper Wyvern"
+            aria-label="Jungfrau region · Vesper Wyvern"
+            aria-haspopup="dialog"
+          >
+            <img
+              width="672"
+              height="378"
+              src="./photos/vesper-small.webp"
+              loading="lazy"
+              alt="Black-gloved hands holding the reins, looking between Vesper’s horns toward the Swiss Alps"
+            />
+          </a>
+          <a
+            href="./photos/lofoten.webp"
+            data-flight="tf:version=1;lat=68.054;lon=13.237;alt=4600;hdg=45;aircraft=c-17;livery=ash;shot=4;weather=clear-alpine;cloud=0.38;sunEl=30;sunAz=252"
+            data-place="Lofoten"
+            data-caption="C-17 Globemaster III · Press V to drop supplies."
+            aria-label="Lofoten · C-17 Globemaster III"
+            aria-haspopup="dialog"
+          >
+            <img
+              width="672"
+              height="378"
+              src="./photos/lofoten-small.webp"
+              loading="lazy"
+              alt="Olive parachutes opening behind a cargo plane above the Norwegian islands"
+            />
+          </a>
+          <a
+            href="./photos/himalaya.webp"
+            data-flight="tf:version=1;lat=27.953;lon=86.812;alt=9950;hdg=175;aircraft=a350-1000;livery=bourget;shot=3;weather=golden-cumulus;cloud=0.43;sunEl=12;sunAz=95"
+            data-place="Mount Everest"
+            data-caption="Airbus A350-1000"
+            aria-label="Mount Everest · Airbus A350-1000"
+            aria-haspopup="dialog"
+          >
+            <img
+              width="672"
+              height="378"
+              src="./photos/himalaya-small.webp"
+              loading="lazy"
+              alt="Sunlight breaking past the wing and engine, with Everest just beyond the clouds"
+            />
+          </a>
+          <a
+            href="./photos/alps.webp"
+            data-flight="tf:version=1;lat=46.546;lon=7.946;alt=4720;hdg=313;aircraft=sr22t;shot=1;weather=golden-cumulus;cloud=0.44;sunEl=26;sunAz=270"
+            data-place="Bernese Alps"
+            data-caption="Cirrus SR22T"
+            aria-label="Bernese Alps · Cirrus SR22T"
+            aria-haspopup="dialog"
+          >
+            <img
+              width="672"
+              height="378"
+              src="./photos/alps-small.webp"
+              loading="lazy"
+              alt="A small propeller plane banking into the light above a green Swiss valley"
+            />
+          </a>
+        </div>
+      </section>
+      <section id="fleet" class="wrap chapter" aria-labelledby="fleet-title">
+        <header>
+          <h2 id="fleet-title">Meet your fleet</h2>
+          <p>Choose from four aircraft and a wyvern.</p>
+        </header>
+        <div class="hangar" role="radiogroup" aria-labelledby="fleet-title">
+          <input
+            type="radio"
+            name="aircraft"
+            class="sr"
+            id="fleet-vesper-sunset"
+            aria-describedby="tip-vesper-sunset"
+            checked
+          />
+          <label for="fleet-vesper-sunset"
+            >Vesper Wyvern
+            <svg width="22" height="22" aria-hidden="true"><path d="M3 12h18m-7-7 7 7-7 7" /></svg>
+          </label>
+          <figure>
+            <img
+              width="1280"
+              height="720"
+              loading="lazy"
+              src="./photos/vesper-sunset.webp"
+              srcset="./photos/vesper-sunset-small.webp 672w, ./photos/vesper-sunset.webp 1280w"
+              sizes="auto, (max-width: 680px) 100vw, 56vw"
+              alt="Vesper spreads its red wings and breathes fire above the clouds at sunset"
+            />
+            <figcaption id="tip-vesper-sunset">
+              Hold the minus key to glide. Press V to breathe fire.
+            </figcaption>
+          </figure>
+          <input
+            type="radio"
+            name="aircraft"
+            class="sr"
+            id="fleet-sr22t"
+            aria-describedby="tip-sr22t"
+          />
+          <label for="fleet-sr22t"
+            >Cirrus SR22T
+            <svg width="22" height="22" aria-hidden="true"><path d="M3 12h18m-7-7 7 7-7 7" /></svg>
+          </label>
+          <figure>
+            <img
+              width="1280"
+              height="720"
+              loading="lazy"
+              src="./photos/sr22t.webp"
+              alt="A single-engine Cirrus banking over a mountain valley"
+            />
+            <figcaption id="tip-sr22t">
+              Slow down over a valley and press 2 for a view from the pilot’s seat.
+            </figcaption>
+          </figure>
+          <input
+            type="radio"
+            name="aircraft"
+            class="sr"
+            id="fleet-a350"
+            aria-describedby="tip-a350"
+          />
+          <label for="fleet-a350"
+            >Airbus A350-1000
+            <svg width="22" height="22" aria-hidden="true"><path d="M3 12h18m-7-7 7 7-7 7" /></svg>
+          </label>
+          <figure>
+            <img
+              width="1280"
+              height="720"
+              loading="lazy"
+              src="./photos/a350.webp"
+              alt="The swept wings of an A350 above a sunlit cloud bank"
+            />
+            <figcaption id="tip-a350">
+              Press 3 for a view over the wing. Drag to follow the horizon as you bank.
+            </figcaption>
+          </figure>
+          <input
+            type="radio"
+            name="aircraft"
+            class="sr"
+            id="fleet-c17"
+            aria-describedby="tip-c17"
+          />
+          <label for="fleet-c17"
+            >C-17 Globemaster III
+            <svg width="22" height="22" aria-hidden="true"><path d="M3 12h18m-7-7 7 7-7 7" /></svg>
+          </label>
+          <figure>
+            <img
+              width="1280"
+              height="720"
+              loading="lazy"
+              src="./photos/c17.webp"
+              alt="A C-17 cargo plane approaching with its landing gear retracted"
+            />
+            <figcaption id="tip-c17">
+              Press V to open the cargo ramp and send twelve supply bundles down by parachute.
+            </figcaption>
+          </figure>
+          <input
+            type="radio"
+            name="aircraft"
+            class="sr"
+            id="fleet-buran"
+            aria-describedby="tip-buran"
+          />
+          <label for="fleet-buran"
+            >An-225 Mriya
+            <svg width="22" height="22" aria-hidden="true"><path d="M3 12h18m-7-7 7 7-7 7" /></svg>
+          </label>
+          <figure>
+            <img
+              width="1280"
+              height="720"
+              loading="lazy"
+              src="./photos/buran.webp"
+              srcset="./photos/buran-small.webp 672w, ./photos/buran.webp 1280w"
+              sizes="auto, (max-width: 680px) 100vw, 56vw"
+              alt="The Buran shuttle on the back of the six-engine Antonov"
+            />
+            <figcaption id="tip-buran">
+              Press V for an imaginary air launch. Buran lifts off while you keep flying the An-225.
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+      <section class="capture" aria-labelledby="capture-title">
+        <img
+          width="2160"
+          height="1215"
+          src="./photos/first-bend.webp"
+          srcset="./photos/first-bend-small.webp 1056w, ./photos/first-bend.webp 2160w"
+          sizes="100vw"
+          loading="lazy"
+          alt="An airliner follows a winding river reflecting the last light of the day"
+        />
+        <div class="wrap">
+          <h2 id="capture-title">Capture the moment</h2>
+          <p>
+            Press <kbd>M</kbd> to change the weather and <kbd>T</kbd> to move the sun. Choose a view
+            with <kbd>1–7</kbd>, pause with <kbd>Space</kbd> and drag to frame the shot. Press
+            <kbd>K</kbd> to save it to your album.
+          </p>
+        </div>
+      </section>
+      <section id="changelog" class="wrap chapter split" aria-labelledby="news-title">
+        <div class="edition">
+          <h2 id="news-title">What’s new</h2>
+          <span><!-- edition -->In development</span>
+        </div>
+        <div class="news">
+          <!-- highlights -->
+
+          <a href="https://github.com/felixpy/tailfin/blob/main/CHANGELOG.md"
+            >Full changelog
+            <svg width="15" height="15" aria-hidden="true"><use href="#out" /></svg>
+          </a>
+        </div>
+      </section>
+      <section id="installers" class="wrap chapter split" aria-labelledby="systems-title">
+        <div class="install">
+          <h2 id="systems-title">System requirements</h2>
+          <p>
+            Use a Mac or Windows PC with Chrome or Edge, a WebGPU-capable graphics processor and
+            hardware acceleration enabled. Maps need an internet connection.
+          </p>
+          <p>
+            Windows builds are unsigned. Mac builds aren’t notarized.
+            <a href="#security">About security warnings</a>
+          </p>
+        </div>
+        <div class="platforms">
+          <a
+            href="https://github.com/felixpy/tailfin/releases/latest/download/Tailfin-macOS-arm64.dmg"
+            download="Tailfin-macOS-arm64.dmg"
+          >
+            <strong>macOS</strong> <span>Apple silicon</span>
+            <small><!-- size:darwin-arm64 -->.dmg</small>
+            <svg width="20" height="20" aria-hidden="true"><use href="#down" /></svg>
+          </a>
+          <a
+            href="https://github.com/felixpy/tailfin/releases/latest/download/Tailfin-macOS-x64.dmg"
+            download="Tailfin-macOS-x64.dmg"
+          >
+            <strong>macOS</strong> <span>Intel</span>
+            <small><!-- size:darwin-amd64 -->.dmg</small>
+            <svg width="20" height="20" aria-hidden="true"><use href="#down" /></svg>
+          </a>
+          <a
+            href="https://github.com/felixpy/tailfin/releases/latest/download/Tailfin-Windows-x64.exe"
+            download="Tailfin-Windows-x64.exe"
+          >
+            <strong>Windows</strong> <span>x64</span>
+            <small><!-- size:windows-amd64 -->.exe</small>
+            <svg width="20" height="20" aria-hidden="true"><use href="#down" /></svg>
+          </a>
+        </div>
+      </section>
+      <section id="faq" class="wrap chapter split" aria-labelledby="faq-title">
+        <h2 id="faq-title">FAQ</h2>
+        <div class="questions">
+          <details>
+            <summary>How do I install Tailfin?</summary>
+            <p>
+              On Mac, open About This Mac from the Apple menu. Choose the Apple silicon download for
+              an Apple chip or Intel for an Intel processor. Open the DMG and drag Tailfin into
+              Applications.
+            </p>
+            <p>
+              On Windows, save the EXE where you want to keep it and double-click to fly. Both
+              downloads include the game and launcher. You don’t need Git, Node.js or Go.
+            </p>
+          </details>
+          <details id="security">
+            <summary>Why does my computer show a security warning?</summary>
+            <p>
+              The Mac app has an ad hoc signature and hasn’t been notarized by Apple. The Windows
+              app is unsigned. Your system may block the app. Only open a copy you trust. The
+              <a href="https://github.com/felixpy/tailfin/blob/main/docs/releases.md#installation"
+                >installation guide</a
+              >
+              explains how to verify your file.
+            </p>
+          </details>
+          <details>
+            <summary>Why does Tailfin open a browser window?</summary>
+            <p>
+              The launcher serves the game on your computer at <code>127.0.0.1:37269</code> and
+              opens a dedicated Chrome or Edge window so the game can use WebGPU.
+            </p>
+          </details>
+          <details id="quit">
+            <summary>How do I quit and stop the local server?</summary>
+            <p>
+              Close every Tailfin window or tab. You can leave the rest of your browser open. The
+              launcher waits eight seconds in case you refresh or reconnect, then shuts down and
+              frees the port.
+            </p>
+            <p>
+              If you started a server in a terminal with <code>pnpm dev</code> or
+              <code>--serve-only</code>, stop it there with Ctrl+C.
+            </p>
+          </details>
+          <details>
+            <summary>Why do I need a download and an internet connection?</summary>
+            <p>
+              Running the game locally keeps visits to this site from placing extra load on shared
+              map services. Tailfin streams terrain and imagery over the internet as you fly.
+            </p>
+          </details>
+          <details>
+            <summary>How do I fly to a place in the gallery?</summary>
+            <p>
+              Open a <a href="#gallery">photograph</a> and copy its flight code. In Tailfin, press
+              Esc, choose Flyby → Import, paste the code and select Fly here. You’ll start near the
+              scene with the aircraft and camera already set.
+            </p>
+          </details>
+          <details>
+            <summary>Where are my photos saved?</summary>
+            <p>
+              Your album and settings stay in the browser profile you used to fly. Open Album and
+              download your originals before clearing browser data or switching browsers. A source
+              checkout and the desktop app have separate albums.
+            </p>
+          </details>
+          <details>
+            <summary>How do I update Tailfin?</summary>
+            <p>
+              Choose Esc → What’s new → Check for updates. Close Tailfin,
+              <a href="#installers">download the latest build</a> and replace the app or EXE.
+              Updates are manual.
+            </p>
+            <p>
+              Running from source? In a clean checkout on a tracking branch, run
+              <code>git pull --ff-only</code>, then <code>pnpm install --frozen-lockfile</code> and
+              <code>pnpm dev</code>.
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <div class="byline">
+        <span>Created by <a href="https://felixpy.com">Felix Yang</a></span>
+        <a href="https://github.com/felixpy">GitHub</a>
+        <a href="https://x.com/gofelixpy">X</a>
+      </div>
+      <div class="credits">
+        <span>Imagery © Esri and its licensors. Terrain Tiles on AWS.</span>
+        <span
+          >OpenFreeMap · © OpenMapTiles
+          <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></span
+        >
+      </div>
+    </footer>
+    <dialog id="photograph" aria-labelledby="place">
+      <form method="dialog">
+        <button aria-label="Close photograph" autofocus>
+          <svg width="24" height="24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19" /></svg>
+        </button>
+      </form>
+      <div class="viewer">
+        <img id="still" alt="" />
+        <div class="caption">
+          <div aria-live="polite">
+            <h3 id="place"></h3>
+            <p id="aircraft"></p>
+          </div>
+          <div class="turn">
+            <button id="previous" aria-label="Previous photograph">
+              <svg width="20" height="20" aria-hidden="true"><path d="m14 4-8 8 8 8" /></svg>
+            </button>
+            <span id="position"></span>
+            <button id="next" aria-label="Next photograph">
+              <svg width="20" height="20" aria-hidden="true"><path d="m6 4 8 8-8 8" /></svg>
+            </button>
+          </div>
+          <div class="share">
+            <button id="copy">Copy flight code</button>
+            <p id="feedback" role="status"></p>
+            <input hidden readonly aria-label="Flight code" />
+          </div>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="choose" aria-labelledby="choose-title">
+      <form method="dialog">
+        <h2 id="choose-title">Download Tailfin</h2>
+        <button aria-label="Close downloads" autofocus>
+          <svg width="24" height="24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19" /></svg>
+        </button>
+      </form>
+      <p>Choose the computer you’ll fly on. On Mac, check About This Mac in the Apple menu.</p>
+      <a href="#installers">System requirements</a>
+    </dialog>
+  </body>
+</html>

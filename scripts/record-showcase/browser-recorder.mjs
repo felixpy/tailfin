@@ -233,17 +233,29 @@ export async function waitForStageReady(cdp, slug, width, height) {
   throw new Error(`Stage unavailable for ${slug}`);
 }
 
+const smoothstep = (t) => t * t * (3 - 2 * t);
+
 function serializeArg(value) {
   return value === undefined ? 'undefined' : JSON.stringify(value);
 }
 
 export async function applyFrameDirector(
   cdp,
-  { frame, instantByFrame, orbitTracks, zoomTracks, centerX, centerY },
+  { frame, instantByFrame, dragTracks, zoomTracks, centerX, centerY },
 ) {
   const cues = instantByFrame.get(frame);
   if (cues) {
     for (const cue of cues) {
+      if (cue.key) {
+        const modifier = cue.key === 'Shift';
+        await cdp.send('Input.dispatchKeyEvent', {
+          type: cue.down ? 'keyDown' : 'keyUp',
+          code: modifier ? 'ShiftLeft' : 'Key' + cue.key,
+          key: modifier || cue.shift ? cue.key : cue.key.toLowerCase(),
+          modifiers: cue.shift ? 8 : 0,
+          windowsVirtualKeyCode: modifier ? 16 : cue.key.charCodeAt(0),
+        });
+      }
       if (cue.shot !== undefined) {
         await cdp.eval(`window.__STAGE__.call('setShot', ${Number(cue.shot)})`);
       }
@@ -257,42 +269,48 @@ export async function applyFrameDirector(
     }
   }
 
-  for (const track of orbitTracks) {
+  for (const track of dragTracks) {
+    if (frame < track.startFrame || frame > track.endFrame) continue;
+    const button = track.pan ? 'right' : 'left';
+    const buttons = track.pan ? 2 : 1;
     if (frame === track.startFrame) {
       await cdp.send('Input.dispatchMouseEvent', {
         type: 'mousePressed',
         x: centerX,
         y: centerY,
-        button: 'left',
-        buttons: 1,
+        button,
+        buttons,
         clickCount: 1,
       });
-    } else if (frame > track.startFrame && frame <= track.endFrame) {
-      const u = (frame - track.startFrame) / (track.endFrame - track.startFrame);
-      const ease = track.easing === 'linear' ? u : u * u * (3 - 2 * u);
+      continue;
+    }
+    const u = (frame - track.startFrame) / (track.endFrame - track.startFrame);
+    const ease = track.easing === 'linear' ? u : smoothstep(u);
+    // The player's pan is relative to the viewport height. Orbit is measured in CSS pixels.
+    const travel = ease * (track.pan ? centerY * 2 : 1);
+    const x = centerX + track.dx * travel;
+    const y = centerY + track.dy * travel;
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button, buttons });
+    if (frame === track.endFrame) {
       await cdp.send('Input.dispatchMouseEvent', {
-        type: 'mouseMoved',
-        x: centerX + track.dx * ease,
-        y: centerY + track.dy * ease,
-        button: 'left',
-        buttons: 1,
+        type: 'mouseReleased',
+        x,
+        y,
+        button,
+        buttons: 0,
+        clickCount: 1,
       });
-      if (frame === track.endFrame) {
-        await cdp.send('Input.dispatchMouseEvent', {
-          type: 'mouseReleased',
-          x: centerX + track.dx,
-          y: centerY + track.dy,
-          button: 'left',
-          buttons: 0,
-          clickCount: 1,
-        });
-      }
     }
   }
 
   for (const track of zoomTracks) {
     if (frame >= track.startFrame && frame < track.endFrame) {
-      const stepDelta = track.deltaY / (track.endFrame - track.startFrame);
+      const frames = track.endFrame - track.startFrame;
+      const index = frame - track.startFrame;
+      const travel = track.ease
+        ? smoothstep((index + 1) / frames) - smoothstep(index / frames)
+        : 1 / frames;
+      const stepDelta = track.deltaY * travel;
       await cdp.send('Input.dispatchMouseEvent', {
         type: 'mouseWheel',
         x: centerX,

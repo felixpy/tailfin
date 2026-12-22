@@ -19,7 +19,9 @@ Run `pnpm check` for the [same checks as CI](.github/workflows/ci.yml). For a sh
 
 Maintainers review the player-visible result, passing checks and unresolved risks. Coordinate follow-up commits in the PR and preserve the original authorship.
 
-The [changelog](CHANGELOG.md) is updated when preparing a release. With a full Git history, preview the entries with `pnpm changelog --dry-run` and run `pnpm changelog` to update the file for review.
+For launcher changes, run `go -C desktop test ./...` and [test the packaged app](docs/releases.md#build-and-test). For website changes, [preview the static site](docs/releases.md#preview-the-website) on a narrow screen and with a keyboard.
+
+Describe player-visible changes in your PR. Maintainers [prepare the release](docs/releases.md#publish-a-release) on a separate branch and write the in-game highlights in [CHANGELOG.md](CHANGELOG.md).
 
 ## Repository media
 

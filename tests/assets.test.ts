@@ -8,22 +8,37 @@ import { AUDIO_CREDITS, RECORDINGS } from '@/config/audio-profiles';
 import { ASSET_BASE, CAMERA_SHOTS, CAMERA_MODE_BY_SHOT } from '@/config/constants';
 import {
   DEFAULT_AIRCRAFT,
+  riders,
   FLEET,
   type AircraftDefinition,
   type AircraftId,
 } from '@/config/fleet.catalog';
 import { WEATHER_OPTIONS } from '@/config/weather.presets';
+import { vehicles } from '@/plugins/catalog';
 import { GLOBAL_LANDMARKS } from '@/navigation';
 import { destinationArt, FEATURED_IDS, weatherArt } from '@/navigation/flight-previews';
 import { glbMetadata, loadTestModel } from './glb';
-import { parseGlb } from './parse-glb.mjs';
+import { parseGlb } from '../scripts/parse-glb.mjs';
 
 const root = 'public' + ASSET_BASE + '/';
 const file = (name: string) => readFileSync(root + name);
 const fleet = Object.values(FLEET);
+function photoPaths({ exterior, cockpit }: { exterior: string; cockpit: string }) {
+  return [exterior + '.webp', cockpit + '.webp'];
+}
 const artwork = new Set([
+  ...Object.values(vehicles).flatMap(({ liveries }) =>
+    (liveries ?? []).flatMap(({ photos }) => (photos ? photoPaths(photos) : [])),
+  ),
   ...fleet.flatMap(({ assets }) => Object.values(assets.textures)),
   ...fleet.map(({ art }) => art + '/hangar.webp'),
+  ...[...Object.values(vehicles), ...Object.values(riders)].flatMap(({ covers }) =>
+    Object.values(covers ?? {}).flatMap((art) =>
+      typeof art === 'string'
+        ? [art + '.webp']
+        : [photoPaths(art), ...Object.values(art.liveries ?? {}).map(photoPaths)].flat(),
+    ),
+  ),
   ...fleet.filter(({ camera }) => camera.cockpit).map(({ art }) => art + '/cockpit.webp'),
   ...WEATHER_OPTIONS.map(({ id }) => weatherArt(id) + '.webp'),
   ...FEATURED_IDS.map((id) => destinationArt(id) + '.webp'),
@@ -65,6 +80,7 @@ describe('Flight assets', () => {
   it('matches every managed asset on disk to the runtime catalogs in both directions', () => {
     const expected = new Set([
       ...fleet.map(({ assets }) => assets.model),
+      ...Object.values(riders).map(({ assets }) => assets.model),
       ...artwork,
       ...recordings,
       AUDIO_CREDITS,
@@ -167,6 +183,19 @@ describe('Flight assets', () => {
       expect(b.readUInt32LE(4) + 8, name).toBe(b.length);
     }
   });
+  it.each(Object.values(riders))(
+    'validates the independent rider mesh and rig',
+    async ({ assets }) => {
+      const raw = file(assets.model);
+      expect(raw.length).toBeLessThanOrEqual(3_500_000);
+      const scene = await parseGlb(raw);
+      for (const joint of assets.requiredNodes)
+        expect(scene.getObjectByName(joint), joint).toBeDefined();
+      scene.traverse((node) => {
+        if (isMesh(node)) checkGeometry(node.geometry, assets.model + '/' + node.name);
+      });
+    },
+  );
   it('credits each local recording', () => {
     const credits = file(AUDIO_CREDITS).toString();
     for (const name of recordings) {

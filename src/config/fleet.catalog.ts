@@ -1,3 +1,11 @@
+import {
+  vehicles,
+  mapVehicles,
+  riders as pluginRiders,
+  type VehicleSpec,
+} from '../plugins/catalog';
+import { flightEnvelope } from './flight-envelope';
+import { composeRiders } from '../riders/catalog';
 import { PISTON_AUDIO, TURBOFAN_AUDIO, type AudioProfile } from './audio-profiles';
 import {
   HEAVY_CAMERA,
@@ -9,6 +17,7 @@ import {
 } from './camera-profiles';
 import { AIRCRAFT_NODES } from './cirrus-nodes';
 import {
+  hasFlaps,
   HEAVY_CRUISE,
   SUPER_HEAVY_CRUISE,
   LIGHT_CRUISE,
@@ -18,7 +27,10 @@ import {
 import type { LiveryId } from './liveries.catalog';
 import type { CameraMode } from '@/contracts';
 
-export type AircraftActionId = 'airdrop' | 'launch';
+const riders = composeRiders(pluginRiders);
+type RiderId = keyof typeof riders;
+
+export type AircraftActionId = 'airdrop' | 'launch' | 'primary';
 export type AircraftCommand = AircraftActionId | 'restore';
 
 export interface AircraftDefinition {
@@ -26,12 +38,18 @@ export interface AircraftDefinition {
   readonly model: string;
   readonly tag: string;
   readonly aliases?: readonly string[];
-  readonly category: 'general' | 'airliner' | 'transport';
+  readonly category: 'general' | 'airliner' | 'transport' | 'mount';
   readonly family: 'piston' | 'widebody' | 'transport' | null;
   readonly action: AircraftActionId | null;
   readonly span: number;
   readonly retractableGear: boolean;
-  readonly liveries: readonly [LiveryId, ...LiveryId[]];
+  readonly seat: {
+    readonly type: string;
+    readonly enabled: boolean;
+    readonly defaultRider?: RiderId;
+  } | null;
+  readonly markings: boolean;
+  readonly liveries: readonly string[];
   readonly art: string;
   readonly motion: FlightProfile;
   readonly camera: CameraProfile;
@@ -58,7 +76,9 @@ const A350 = 'aircraft/a350-1000';
 const cirrusTexture = <Name extends string>(name: Name) =>
   `${SR22T}/textures/${name}.webp` as const;
 
-export const FLEET = {
+const cockpit = { type: 'cockpit', enabled: true, defaultRider: 'robot' } as const;
+
+const aircraft = {
   sr22t: {
     manufacturer: 'Cirrus',
     model: 'SR22T G7',
@@ -69,6 +89,8 @@ export const FLEET = {
     action: null,
     span: 11.67,
     retractableGear: false,
+    seat: cockpit,
+    markings: true,
     liveries: ['cobalt', 'glacier', 'meridian'],
     art: SR22T,
     motion: LIGHT_CRUISE,
@@ -99,6 +121,8 @@ export const FLEET = {
     action: null,
     span: 64.75,
     retractableGear: true,
+    seat: cockpit,
+    markings: true,
     liveries: [
       'airbus',
       'cathay-pacific',
@@ -107,6 +131,9 @@ export const FLEET = {
       'qatar-airways',
       'turkish-airlines',
       'midnight',
+      'glacier',
+      'meridian',
+      'bourget',
     ],
     art: A350,
     motion: HEAVY_CRUISE,
@@ -141,6 +168,8 @@ export const FLEET = {
     action: 'airdrop',
     span: 51.8,
     retractableGear: true,
+    seat: cockpit,
+    markings: true,
     liveries: ['ash', 'glacier', 'meridian'],
     art: C17,
     motion: TRANSPORT_CRUISE,
@@ -225,6 +254,8 @@ export const FLEET = {
     action: 'launch',
     span: 88.4,
     retractableGear: true,
+    seat: cockpit,
+    markings: true,
     liveries: ['bourget', 'antonov', 'glacier', 'meridian'],
     art: AN225,
     motion: SUPER_HEAVY_CRUISE,
@@ -286,9 +317,127 @@ export const FLEET = {
       ],
     },
   },
-} as const satisfies Record<string, AircraftDefinition>;
+} as const satisfies Record<
+  string,
+  AircraftDefinition & {
+    readonly liveries: readonly [LiveryId, ...LiveryId[]];
+  }
+>;
 
+const pluginCards = mapVehicles<AircraftDefinition & { readonly markings: false }>((id, spec) => {
+  if (Object.hasOwn(aircraft, id)) throw new Error('Vehicle conflicts with aircraft ' + id);
+  return {
+    manufacturer: spec.manufacturer,
+    model: spec.model,
+    tag: spec.tag,
+    aliases: spec.aliases ?? [],
+    span: spec.span,
+    art: spec.art,
+    category: spec.category ?? 'mount',
+    family: null,
+    action: spec.primary ? 'primary' : null,
+    retractableGear: spec.retractableGear ?? false,
+    seat: spec.seat ? { type: spec.seat, enabled: spec.ridersEnabled ?? true } : null,
+    markings: false,
+    liveries: spec.liveries?.map((livery) => livery.id) ?? [],
+    camera: spec.camera,
+    motion: spec.motion,
+    audio: spec.audio,
+    effects: { shadowHalfExtentM: spec.shadowHalfExtentM, wingLights: null },
+    assets: { ...spec.assets, textures: {} },
+  };
+});
+
+export const FLEET = { ...aircraft, ...pluginCards };
 export type AircraftId = keyof typeof FLEET;
+
+export function motionFor(id: AircraftId): FlightProfile {
+  return FLEET[id].motion;
+}
+
+export function flightSystems(id: AircraftId) {
+  const { motion, retractableGear } = aircraftDefinition(id);
+  return {
+    retractableGear,
+    flaps: hasFlaps(motion),
+    autopilot: motion.guidance !== 'manual',
+  };
+}
+export type FlightSystems = ReturnType<typeof flightSystems>;
+
+export function flightDefaults(id: AircraftId) {
+  const motion = motionFor(id);
+  return {
+    aircraft: id,
+    targetAltitudeMeters: flightEnvelope(motion).cruiseM,
+    autopilot: motion.guidance !== 'manual',
+  };
+}
+export type MarkableId = {
+  [Id in AircraftId]: (typeof FLEET)[Id]['markings'] extends true ? Id : never;
+}[AircraftId];
+const specs: Partial<Record<AircraftId, VehicleSpec>> = vehicles;
+
+export function isAircraft(value: unknown): value is AircraftId {
+  return typeof value === 'string' && Object.hasOwn(FLEET, value);
+}
+/** Dynamic consumers must also typecheck in builds where all optional packs are absent. */
+export function aircraftDefinition(id: AircraftId): AircraftDefinition {
+  return FLEET[id];
+}
+
+export function isPaintable(id: AircraftId) {
+  return FLEET[id].liveries.length > 0;
+}
+
+export function isLiveryChoice(id: AircraftId, value: unknown): value is string {
+  return FLEET[id].liveries.some((key) => key === value);
+}
+
+export function supportsMarkings(id: AircraftId): id is MarkableId {
+  return FLEET[id].markings;
+}
+
+export function supportsRiders(id: AircraftId) {
+  return FLEET[id].seat !== null;
+}
+
+export function ridersEnabled(id: AircraftId) {
+  return aircraftDefinition(id).seat?.enabled === true;
+}
+
+export function vehicleSpec(id: AircraftId): VehicleSpec | undefined {
+  return specs[id];
+}
+
+export function supportsActionCamera(id: AircraftId) {
+  const action = aircraftDefinition(id).action;
+  return action === 'primary' ? !!vehicleSpec(id)?.primary?.follow : action !== null;
+}
+
+export function compatibleRiders(id: AircraftId): RiderId[] {
+  const seat = aircraftDefinition(id).seat;
+  if (!seat?.enabled) return [];
+  const allowed = (Object.keys(riders) as RiderId[]).filter((key) =>
+    riders[key].seats.includes(seat.type),
+  );
+  const preferred = seat.defaultRider;
+  if (preferred && allowed.includes(preferred))
+    return [preferred, ...allowed.filter((key) => key !== preferred)];
+  return allowed;
+}
+
+export function isRiderChoice(id: AircraftId, value: unknown): value is RiderId | null {
+  return ridersEnabled(id) && (value === null || compatibleRiders(id).some((key) => key === value));
+}
+
+export function resolveRider(id: AircraftId, value: unknown): RiderId | null {
+  if (value === null) return null;
+  const allowed = compatibleRiders(id);
+  return allowed.find((key) => key === value) ?? allowed[0] ?? null;
+}
+
+export { riders, type RiderId };
 export const DEFAULT_AIRCRAFT: AircraftId = 'sr22t';
 
 export function cockpitView(id: AircraftId | null, mode: CameraMode) {

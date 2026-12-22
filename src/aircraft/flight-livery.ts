@@ -1,5 +1,6 @@
 import { createPaint } from '@engine/three/canvas-texture';
-import { LIVERIES, type AircraftFinish } from '@/config/liveries.catalog';
+import type { Vehicle } from '@/plugins/sdk';
+import { LIVERIES, type AircraftFinish, type VehicleFinish } from '@/config/liveries.catalog';
 import { sameFinish } from './finish';
 import type { DisposableBag } from '@engine/core/disposable';
 import * as THREE from 'three/webgpu';
@@ -22,10 +23,19 @@ export interface PaintRig {
 /** Allocate paint layers once per airframe. A preview borrows geometry and owns only its finishes. */
 export function bindPaint(
   root: THREE.Object3D,
-  rig: PaintRig,
+  rig: PaintRig | NonNullable<Vehicle['bindLivery']>,
   bag: DisposableBag,
   preview = false,
 ) {
+  if (typeof rig === 'function') {
+    const apply = rig(root, bag, preview);
+    let previous: string | undefined;
+    return ({ livery }: VehicleFinish) => {
+      if (livery === previous) return;
+      apply(livery);
+      previous = livery;
+    };
+  }
   const parts = new Map<string, ReturnType<typeof createPaint>>();
   const materials = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
   const accents = new Map<THREE.MeshStandardMaterial, 'base' | 'foil'>();
@@ -59,7 +69,8 @@ export function bindPaint(
     obj.material = Array.isArray(obj.material) ? obj.material.map(bind) : bind(obj.material);
   });
   let previous: AircraftFinish | undefined;
-  return (finish: AircraftFinish) => {
+  return (finish: VehicleFinish) => {
+    if (!('airline' in finish)) throw new Error('Missing aircraft markings');
     if (previous && sameFinish(previous, finish)) return;
     for (const [name, layer] of parts) {
       const { draw, field } = rig.surfaces.get(name)!;

@@ -79,19 +79,35 @@ export function buildPlan(opts) {
 export function compilePlanTracks(plan, fps) {
   const totalFrames = Math.max(1, Math.round(plan.duration * fps));
   const instantByFrame = new Map();
-  const orbitTracks = [];
+  const dragTracks = [];
   const zoomTracks = [];
+  const holds = new Map();
+  function schedule(frame, cue) {
+    const list = instantByFrame.get(frame) ?? [];
+    list.push(cue);
+    instantByFrame.set(frame, list);
+  }
 
   for (const cue of plan.cues) {
     const startFrame = Math.max(0, Math.round((cue.at ?? 0) * fps));
     if (startFrame >= totalFrames) continue;
-    if (cue.orbit) {
+    if (cue.hold) {
+      const endFrame = Math.max(startFrame + 1, Math.round(((cue.at ?? 0) + cue.duration) * fps));
+      for (const key of cue.hold.split('+')) {
+        const intervals = holds.get(key) ?? [];
+        intervals.push([startFrame, endFrame]);
+        holds.set(key, intervals);
+      }
+    }
+    const drag = cue.pan ?? cue.orbit;
+    if (drag && startFrame < totalFrames - 1) {
       const spanFrames = Math.max(2, Math.round((cue.duration ?? 2.5) * fps));
-      orbitTracks.push({
+      dragTracks.push({
         startFrame,
         endFrame: Math.min(totalFrames - 1, startFrame + spanFrames),
-        dx: Number(cue.orbit[0]),
-        dy: Number(cue.orbit[1]),
+        pan: !!cue.pan,
+        dx: drag[0],
+        dy: drag[1],
         easing: cue.easing === 'linear' ? 'linear' : 'smoothstep',
       });
     }
@@ -101,6 +117,7 @@ export function compilePlanTracks(plan, fps) {
         startFrame,
         endFrame: Math.min(totalFrames - 1, startFrame + spanFrames),
         deltaY: cue.zoom,
+        ease: cue.easing === 'smoothstep',
       });
     }
     if (
@@ -109,11 +126,36 @@ export function compilePlanTracks(plan, fps) {
       cue.call !== undefined ||
       cue.timeScale !== undefined
     ) {
-      const list = instantByFrame.get(startFrame) ?? [];
-      list.push(cue);
-      instantByFrame.set(startFrame, list);
+      schedule(startFrame, cue);
     }
   }
 
-  return { totalFrames, instantByFrame, orbitTracks, zoomTracks };
+  // A single captured pointer must release the first button before the next drag.
+  dragTracks.sort((a, b) => a.startFrame - b.startFrame);
+  for (let i = 1; i < dragTracks.length; i++) {
+    if (dragTracks[i].startFrame < dragTracks[i - 1].endFrame)
+      throw new Error(
+        'Invalid flight plan. Camera drags overlap at frame ' + dragTracks[i].startFrame,
+      );
+  }
+  // Merge overlapping holds before emitting transitions. One cue releasing a key mustn't cancel another.
+  for (const [key, intervals] of holds) {
+    let release = -1;
+    for (const [start, end] of intervals.toSorted((a, b) => a[0] - b[0])) {
+      if (start > release) {
+        if (release >= 0) schedule(release, { key, down: false });
+        schedule(start, { key, down: true });
+      }
+      release = Math.max(release, end);
+    }
+    if (release < totalFrames) schedule(release, { key, down: false });
+  }
+  const shift = holds.get('Shift');
+  if (shift) {
+    for (const [frame, cues] of instantByFrame) {
+      if (!shift.some(([start, end]) => start <= frame && frame < end)) continue;
+      for (const cue of cues) if (cue.key) cue.shift = true;
+    }
+  }
+  return { totalFrames, instantByFrame, dragTracks, zoomTracks };
 }

@@ -14,7 +14,13 @@ import {
   validMark,
   type Mark,
 } from '@/aircraft/finish';
-import { FLEET } from '@/config/fleet.catalog';
+import {
+  FLEET,
+  supportsMarkings,
+  vehicleSpec,
+  type AircraftId,
+  type MarkableId,
+} from '@/config/fleet.catalog';
 import {
   CREATOR,
   TAILFIN_MARKS,
@@ -22,7 +28,7 @@ import {
   type AircraftFinish,
   type PaintScheme,
 } from '@/config/liveries.catalog';
-import type { AircraftId, FlightRuntime } from '@/contracts';
+import type { FlightRuntime } from '@/contracts';
 import { useUi } from '@/i18n/LanguageProvider';
 import { AircraftPreview } from './AircraftPreview';
 import { Toggle } from '../Controls';
@@ -54,9 +60,79 @@ function PaintSample({ scheme }: { scheme: PaintScheme }) {
   );
 }
 
-export function LiveryStudio({ id, handle, dismiss }: Props) {
-  const { t } = useUi();
+export function LiveryStudio(props: Props) {
+  return supportsMarkings(props.id) ? (
+    <MarkingStudio {...props} id={props.id} />
+  ) : (
+    <PresetStudio {...props} />
+  );
+}
+
+function PresetStudio({ id, handle, dismiss }: Props) {
+  const { t, locale } = useUi();
   const [draft, setDraft] = useState(() => handle.getFinish(id));
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState(false);
+  const choices = vehicleSpec(id)?.liveries ?? [];
+  function apply() {
+    try {
+      dismiss(handle.applyFinish(id, draft));
+    } catch {
+      setError(true);
+    }
+  }
+  return (
+    <FlightDialog
+      name="tf-studio tf-riders tf-livery-picker"
+      title={t('studio.edit')}
+      dismiss={() => dismiss()}
+    >
+      <AircraftPreview handle={handle} id={id} finish={draft} onReady={setReady} />
+      <DialogClose className="tf-close" aria-label={t('studio.cancel')}>
+        <X size={20} />
+      </DialogClose>
+      <div className="tf-rider-select">
+        {error && <output role="alert">{t('hangar.error')}</output>}
+        <SegmentedControl
+          className="tf-options"
+          aria-label={t('studio.paint')}
+          disabled={!ready}
+          value={draft.livery}
+          onValueChange={(livery) => {
+            if (livery) {
+              setError(false);
+              setDraft({ livery });
+            }
+          }}
+        >
+          {choices.map(({ id: key, name, colors }) => (
+            <SegmentedControlItem key={key} value={key} data-livery={key}>
+              <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                <circle cx="9" cy="9" r="8" fill={colors[0]} />
+                <path d="M3.34 14.66A8 8 0 0 0 14.66 3.34Z" fill={colors[1]} />
+                <circle cx="9" cy="9" r="8" fill="none" stroke="white" strokeOpacity=".36" />
+              </svg>
+              {name[locale] ?? name.en}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+        <Button
+          className="tf-primary"
+          aria-label={t('studio.save')}
+          title={t('studio.save')}
+          disabled={!ready}
+          onClick={apply}
+        >
+          <Check size={18} />
+        </Button>
+      </div>
+    </FlightDialog>
+  );
+}
+
+function MarkingStudio({ id, handle, dismiss }: Props & { id: MarkableId }) {
+  const { t } = useUi();
+  const [draft, setDraft] = useState(() => readFinish(id, handle.getFinish(id)));
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(false);
   const [composing, setComposing] = useState<Mark>();

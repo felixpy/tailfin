@@ -1,15 +1,15 @@
 import { Button } from '@ui-sdk/react/button';
 import { LoaderCircle, Minus, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { aircraftName, FLEET } from '@/config/fleet.catalog';
-import type { AircraftFinish } from '@/config/liveries.catalog';
+import { aircraftName, FLEET, ridersEnabled } from '@/config/fleet.catalog';
+import type { VehicleFinish } from '@/config/liveries.catalog';
 import type { AircraftId, FinishPreview, FlightRuntime, InspectionView } from '@/contracts';
 import { useUi } from '@/i18n/LanguageProvider';
 
 interface Props {
   handle: Pick<FlightRuntime, 'inspectAircraft'>;
   id: AircraftId;
-  finish: AircraftFinish;
+  finish?: VehicleFinish;
   onReady: (ready: boolean) => void;
 }
 
@@ -18,7 +18,9 @@ export function AircraftPreview({ handle, id, finish, onReady }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const preview = useRef<FinishPreview | undefined>(undefined);
   const [state, setState] = useState<'loading' | 'error' | 'ready'>('loading');
-  const [view, setView] = useState<InspectionView | null>('overview');
+  const seated = ridersEnabled(id) && (!finish || FLEET[id].seat?.type !== 'cockpit');
+  const initial = seated && !finish ? 'rider' : 'overview';
+  const [view, setView] = useState<InspectionView | null>(initial);
   const drag = useRef<{ x: number; y: number; id: number } | null>(null);
   useEffect(() => {
     const signal = new AbortController();
@@ -34,6 +36,7 @@ export function AircraftPreview({ handle, id, finish, onReady }: Props) {
       .then((next) => {
         if (!next || signal.signal.aborted) return;
         preview.current = next;
+        if (initial === 'overview') next.pose('overview');
         setState('ready');
         onReady(true);
       })
@@ -45,9 +48,9 @@ export function AircraftPreview({ handle, id, finish, onReady }: Props) {
       preview.current = undefined;
       node.removeEventListener('wheel', wheel);
     };
-  }, [handle, id, onReady]);
+  }, [handle, id, onReady, initial]);
   useEffect(() => {
-    if (state !== 'ready') return;
+    if (state !== 'ready' || !finish) return;
     const timer = window.setTimeout(() => preview.current?.paint(finish), 70);
     return () => window.clearTimeout(timer);
   }, [finish, state]);
@@ -101,8 +104,8 @@ export function AircraftPreview({ handle, id, finish, onReady }: Props) {
               preview.current?.zoom(1 / 1.2);
               break;
             case 'Home':
-              preview.current?.pose('overview');
-              setView('overview');
+              preview.current?.pose(initial);
+              setView(initial);
               break;
             default:
               return;
@@ -110,27 +113,32 @@ export function AircraftPreview({ handle, id, finish, onReady }: Props) {
           e.preventDefault();
         }}
       />
-      <div className="tf-inspect-title">
-        <div className="tf-eyebrow">
-          {FLEET[id].manufacturer} · {FLEET[id].tag}
+      {!seated && (
+        <div className="tf-inspect-title">
+          <div className="tf-eyebrow">
+            {FLEET[id].manufacturer} · {FLEET[id].tag}
+          </div>
+          <h2>{FLEET[id].model}</h2>
         </div>
-        <h2>{FLEET[id].model}</h2>
-      </div>
+      )}
       {state !== 'ready' && (
         <output className="tf-render-note">
           {state === 'loading' ? (
             <>
               <LoaderCircle size={20} />
-              {t('hangar.preparing')}
+              {t(seated ? 'riding.preparing' : 'hangar.preparing')}
             </>
           ) : (
-            t('hangar.error')
+            t(seated ? 'riding.error' : 'hangar.error')
           )}
         </output>
       )}
       <div className="tf-inspect-actions">
         <div className="tf-inspect-views">
-          {(['overview', 'profile', 'above', 'tail'] as const).map((item) => (
+          {(seated
+            ? (['rider', 'overview'] as const)
+            : (['overview', 'profile', 'above', 'tail'] as const)
+          ).map((item) => (
             <Button
               key={item}
               disabled={state !== 'ready'}
@@ -140,7 +148,7 @@ export function AircraftPreview({ handle, id, finish, onReady }: Props) {
                 setView(item);
               }}
             >
-              {t(`studio.${item}`)}
+              {item === 'rider' ? t('camera.portrait') : t(`studio.${item}`)}
             </Button>
           ))}
         </div>

@@ -11,8 +11,6 @@ import type { WeatherMapData } from './clouds/cloud-noise';
 import { advectCloudSample, BILLOW_SPAN, PLUME_SPAN } from './clouds/cloud-motion';
 import type { SkyPalette } from './sky-shader';
 
-export const DEFAULT_CRUISE_ALT_M = 12_000;
-
 export const NOISE_3D_SIZE = 96;
 export const DETAIL_3D_SIZE = 64;
 export const WEATHER_TEX_SIZE = 256;

@@ -1,3 +1,4 @@
+import { cockpitSeat } from '../../cockpit-seat';
 import type { DisposableBag } from '@engine/core/disposable';
 import * as THREE from 'three/webgpu';
 import { createG1000Avionics } from '@/avionics/g1000-system';
@@ -126,6 +127,7 @@ export async function assemble(context: AssemblyContext<'sr22t'>): Promise<Airfr
   materials.displays.push(instrumentFaces.material);
   return {
     root,
+    seat: cockpitSeat(root, 'cirrus'),
     exterior: root,
     rig: cirrusRig(fuselageColor.image as CanvasImageSource, card.model),
     preparePreview,

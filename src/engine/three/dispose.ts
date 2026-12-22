@@ -36,7 +36,12 @@ export function disposeMaterial(material: THREE.Material): void {
  * Recursively disposes geometries, materials, and textures under any Object3D / Scene.
  */
 export function disposeObject3D(root: THREE.Object3D): void {
+  const skeletons = new Set<THREE.Skeleton>();
   root.traverse((obj) => {
+    if (obj instanceof THREE.SkinnedMesh && !skeletons.has(obj.skeleton)) {
+      skeletons.add(obj.skeleton);
+      obj.skeleton.dispose();
+    }
     if ('geometry' in obj && obj.geometry instanceof THREE.BufferGeometry) {
       obj.geometry.dispose();
     }

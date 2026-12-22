@@ -9,7 +9,14 @@ import { useState } from 'react';
 import { FlightShortcuts } from './FlightShortcuts';
 import { ArrowUpRight, Check, Keyboard, RotateCcw } from 'lucide-react';
 import { cameraLabel } from '@/config/camera-profiles';
-import { FLEET, supportsCamera } from '@/config/fleet.catalog';
+import {
+  FLEET,
+  motionFor,
+  flightSystems,
+  vehicleSpec,
+  supportsCamera,
+  supportsActionCamera,
+} from '@/config/fleet.catalog';
 import { CAMERA_SHOTS } from '@/config/constants';
 import {
   SOLAR_MAX_DEG,
@@ -17,10 +24,10 @@ import {
   TIME_OF_DAY_PRESETS,
   WEATHER_OPTIONS,
 } from '@/config/weather.presets';
-import { formatAltitudeLevelMeters } from '@/navigation';
+import { altitudeScale, flightEnvelope, hasAltitudeSelector } from '@/config/flight-envelope';
+import { flightInstruments } from '../flight-instruments';
 import { weatherArt } from '@/navigation/flight-previews';
 import { FLIGHT_BUDGETS, QUALITY_LEVELS, type QualityStatus } from '@engine/core/flight-quality';
-import { ALTITUDE_MAX_M, ALTITUDE_MIN_M, ALTITUDE_STEP_M } from '@/simulation/flight-atmosphere';
 import type { FlightSettings, FlightRuntime, FlightTelemetry } from '@/contracts';
 import { Options, Range, SectionTitle, Toggle, artwork } from '../Controls';
 import { preferences } from '@/platform/storage/preferences';
@@ -36,11 +43,18 @@ export function FlightOptions({
   handle: h,
   close,
 }: OptionProps & { close: () => void }) {
-  const { t, format } = useUi();
+  const { t, format, locale } = useUi();
+  const vehicle = vehicleSpec(p.aircraft);
+  const profile = motionFor(p.aircraft);
+  const systems = flightSystems(p.aircraft);
+  const scale = altitudeScale(flightEnvelope(profile));
+  const display = flightInstruments(profile, format.number);
+  const primary = vehicle?.primary;
+  const verb = primary?.label[locale] ?? primary?.label.en ?? '';
   const status = FLEET[p.aircraft].action ? h.getAircraftAction() : null;
   const action = status?.command ?? FLEET[p.aircraft].action;
   const actionBusy = status?.busy;
-  const gear = FLEET[p.aircraft].retractableGear ? h.getGearState() : null;
+  const gear = systems.retractableGear ? h.getGearState() : null;
   const [showKeys, setShowKeys] = useState(false);
   const shots = CAMERA_SHOTS.filter(({ mode }) => supportsCamera(p.aircraft, mode));
   const speeds = [0.25, 0.5, 1, 1.5, 2].map((id) => ({ id, label: format.number(id) + '×' }));
@@ -82,7 +96,9 @@ export function FlightOptions({
         />
         {showKeys && (
           <FlightShortcuts
-            retractable={gear !== null}
+            systems={systems}
+            canWave={h.canWave()}
+            primary={verb}
             action={action}
             shots={shots}
             getGamepadConnected={h.getGamepadConnected}
@@ -91,24 +107,26 @@ export function FlightOptions({
         )}
         <dl className="tf-instruments">
           <div>
-            <dt>{t('flight.speed')}</dt>
-            <dd>{format.number(Math.round(f.tasKt))} kt</dd>
+            <dt>{t(display.speedTitle)}</dt>
+            <dd>{display.speed(f.tasKt)}</dd>
           </div>
           <div>
             <dt>{t('flight.altitude')}</dt>
-            <dd>{format.number(Math.round(f.posY))} m</dd>
+            <dd>{display.altitude(f.posY)}</dd>
           </div>
           <div>
             <dt>{t('flight.heading')}</dt>
             <dd>{String(Math.round(f.headingDeg) % 360).padStart(3, '0')}°</dd>
           </div>
         </dl>
-        <Toggle
-          label={t('flight.auto')}
-          checked={p.autopilot}
-          detail={t('flight.takeOver')}
-          onChange={h.setAutopilot}
-        />
+        {systems.autopilot && (
+          <Toggle
+            label={t('flight.auto')}
+            checked={p.autopilot}
+            detail={t('flight.takeOver')}
+            onChange={h.setAutopilot}
+          />
+        )}
         <div className="tf-field">
           <span>{t('flight.response')}</span>
           <Options
@@ -130,34 +148,34 @@ export function FlightOptions({
             h.setAutoLevel(enabled);
           }}
         />
-        <Range
-          label={t('flight.selected')}
-          value={p.targetAltitudeMeters}
-          min={ALTITUDE_MIN_M}
-          max={ALTITUDE_MAX_M}
-          step={ALTITUDE_STEP_M}
-          display={
-            format.number(p.targetAltitudeMeters) +
-            ' m   ·   ' +
-            formatAltitudeLevelMeters(p.targetAltitudeMeters, format.number)
-          }
-          onValue={h.setTargetAltitude}
-        />
+        {hasAltitudeSelector(profile) && (
+          <Range
+            label={t('flight.selected')}
+            value={scale.nearest(p.targetAltitudeMeters)}
+            min={0}
+            max={scale.last}
+            step={1}
+            display={display.selection(p.targetAltitudeMeters)}
+            onValue={(index) => h.setTargetAltitude(scale.at(index))}
+          />
+        )}
         {altitude.msaActive && (
           <p className="tf-warning">
-            {t('flight.clearance', { height: format.number(altitude.effectiveTargetAltM) + ' m' })}
+            {t('flight.clearance', { height: display.altitude(altitude.effectiveTargetAltM) })}
           </p>
         )}
         <div className="tf-surfaces">
-          <div className="tf-field">
-            <span>{t('flight.flaps')}</span>
-            <Options
-              label={t('flight.flaps')}
-              options={flaps}
-              value={p.flaps}
-              onChange={h.setFlaps}
-            />
-          </div>
+          {systems.flaps && (
+            <div className="tf-field">
+              <span>{t('flight.flaps')}</span>
+              <Options
+                label={t('flight.flaps')}
+                options={flaps}
+                value={p.flaps}
+                onChange={h.setFlaps}
+              />
+            </div>
+          )}
           {gear && (
             <Toggle
               label={t('keys.gear')}
@@ -180,7 +198,11 @@ export function FlightOptions({
                 if (h.triggerAircraftAction()) close();
               }}
             >
-              {t(actionBusy ? `action.${action}Busy` : `action.${action}`)}
+              {action === 'primary'
+                ? actionBusy
+                  ? (primary?.active[locale] ?? primary?.active.en)
+                  : verb
+                : t(actionBusy ? `action.${action}Busy` : `action.${action}`)}
               {!actionBusy && (
                 <kbd>
                   {h.getGamepadConnected()
@@ -229,7 +251,7 @@ export function FlightOptions({
             );
           })}
         </RadioGroup>
-        {action && (
+        {systems.autopilot && supportsActionCamera(p.aircraft) && (
           <Toggle
             label={t('action.camera')}
             checked={p.actionCamera}

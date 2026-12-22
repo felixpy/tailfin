@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu';
 import { atlasConditions } from '@/navigation/overflight';
 import type { FlightAudioController } from '@/audio/flight-audio';
 import { CAMERA_MODE_BY_SHOT, DEFAULT_FLIGHT_SETTINGS } from '@/config/constants';
-import { supportsCamera } from '@/config/fleet.catalog';
+import { flightEnvelope, hasAltitudeSelector } from '@/config/flight-envelope';
+import { flightDefaults, flightSystems, motionFor, supportsCamera } from '@/config/fleet.catalog';
 import { RADIO_STATIONS } from '@/config/radio.catalog';
 import { REGION_SPAWNS } from '@/config/regions.catalog';
 import {
@@ -188,7 +189,7 @@ export function createSceneDirector(deps: {
 
     const desiredAltM =
       loc.recommendedAltM !== undefined
-        ? snapTargetAltitudeM(loc.recommendedAltM)
+        ? snapTargetAltitudeM(loc.recommendedAltM, flightEnvelope(motionFor(params.aircraft)))
         : state.currentTargetAltM;
 
     if (loc.frameDestination && params.cameraMode !== 'chase') {
@@ -213,7 +214,7 @@ export function createSceneDirector(deps: {
 
     const altState = flightDynamics.getAltitudeState();
     state.currentTargetAltM = altState.selectedAltM;
-    terrain.setAltitudeMeters(altState.effectiveTargetAltM);
+    terrain.setAltitudeMeters(altState.currentAltM);
     audio.clearThunder();
     atmosphere.resetWeatherOrigin(flightDynamics.aircraftPosition, lat, wrappedLon);
 
@@ -244,7 +245,7 @@ export function createSceneDirector(deps: {
       const peakM = terrain.getMaxElevationNear(0, 0, 4000);
       if (Number.isFinite(peakM) && peakM > 0) {
         stepSimulation(0, state.lastElapsed);
-        terrain.setAltitudeMeters(flightDynamics.getAltitudeState().effectiveTargetAltM);
+        terrain.setAltitudeMeters(flightDynamics.getAltitudeState().currentAltM);
       }
       emitNavState();
     });
@@ -264,10 +265,10 @@ export function createSceneDirector(deps: {
   };
 
   const setTargetAltitude = (meters: number): number => {
+    if (!hasAltitudeSelector(motionFor(params.aircraft))) return state.currentTargetAltM;
     const snapped = flightDynamics.setTargetAltitude(meters);
     state.currentTargetAltM = snapped;
     const altState = flightDynamics.getAltitudeState();
-    terrain.setAltitudeMeters(altState.effectiveTargetAltM);
     syncParams({ targetAltitudeMeters: snapped });
     callbacks?.onCockpitToast?.({
       type: 'altitude',
@@ -305,11 +306,13 @@ export function createSceneDirector(deps: {
   };
 
   const setAutopilot = (enabled: boolean) => {
+    if (!flightSystems(params.aircraft).autopilot) return;
     syncParams({ autopilot: enabled });
     flightDynamics.setAutopilot(enabled);
   };
 
   const setFlaps = (flaps: number) => {
+    if (!flightSystems(params.aircraft).flaps) return;
     const clamped = THREE.MathUtils.clamp(flaps, 0, 1);
     syncParams({ flaps: clamped });
     flightDynamics.setFlaps(clamped);
@@ -389,7 +392,8 @@ export function createSceneDirector(deps: {
     navRequestSeq += 1;
     const defaultMeta = resolveInitialLocationMeta(DEFAULT_FLIGHT_SETTINGS.region);
     state.currentRegion = DEFAULT_FLIGHT_SETTINGS.region;
-    state.currentTargetAltM = DEFAULT_FLIGHT_SETTINGS.targetAltitudeMeters;
+    const defaults = flightDefaults(params.aircraft);
+    state.currentTargetAltM = defaults.targetAltitudeMeters;
     state.currentRadioStation = DEFAULT_FLIGHT_SETTINGS.radioStation;
     state.currentRadioVolume = DEFAULT_FLIGHT_SETTINGS.radioVolume;
     state.activeLocationId = defaultMeta.activeLocationId;
@@ -397,13 +401,13 @@ export function createSceneDirector(deps: {
     state.locationTag = defaultMeta.locationTag;
     state.isNavigating = false;
 
-    terrain.setAltitudeMeters(DEFAULT_FLIGHT_SETTINGS.targetAltitudeMeters);
+    terrain.setAltitudeMeters(state.currentTargetAltM);
     terrain.setGlobalOrigin(46.58, 7.98, 'Swiss Alps');
     audio.setRadioStation?.(state.currentRadioStation);
     audio.setRadioVolume?.(state.currentRadioVolume);
     syncParams({
       ...DEFAULT_FLIGHT_SETTINGS,
-      aircraft: params.aircraft,
+      ...defaults,
       turnResponse: params.turnResponse,
       autoLevel: params.autoLevel,
       actionCamera: params.actionCamera,
@@ -412,7 +416,6 @@ export function createSceneDirector(deps: {
     });
     emitNavState();
     flightDynamics.reset();
-    flightDynamics.setTargetAltitude(DEFAULT_FLIGHT_SETTINGS.targetAltitudeMeters);
     audio.clearThunder();
     atmosphere.resetWeatherOrigin(flightDynamics.aircraftPosition, 46.58, 7.98);
     settleWeather();
@@ -432,7 +435,7 @@ export function createSceneDirector(deps: {
     weather: params.weather,
     cameraMode: params.cameraMode,
     region: state.currentRegion,
-    cruiseAltitudeMeters: state.currentTargetAltM,
+    cruiseAltitudeMeters: flightEnvelope(motionFor(params.aircraft)).cruiseM,
     autopilot: params.autopilot,
     telemetry: { ...state.lastTelemetry },
     tileStats: terrain.getTileStats(),

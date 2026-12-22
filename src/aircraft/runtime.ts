@@ -1,3 +1,5 @@
+import type { ActionController, Vehicle, VehiclePose, VehicleSound } from '@/plugins/sdk';
+import type { RiderSlot } from './riders';
 import type { AircraftActionSound, AircraftActionStatus } from '@/gameplay/aircraft-action';
 import type { DisposableBag } from '@engine/core/disposable';
 import type { LoadedGLB } from '@engine/three/asset-loader';
@@ -33,37 +35,20 @@ interface AssetContext<Assets extends AircraftDefinition['assets']> extends Airc
 export type AssemblyContext<Id extends AircraftId> = AssetContext<(typeof FLEET)[Id]['assets']>;
 
 /** Attached for the active airframe only. The simulation clock is the sole animation clock. */
-export interface AircraftAction {
+export interface AircraftAction extends ActionController {
   readonly id: AircraftActionId;
-  readonly world: THREE.Object3D;
-  readonly following: boolean;
-  /** Temporary climb command above the usual altitude target, autopilot only. */
-  readonly climbM?: number;
   readonly sound?: AircraftActionSound | undefined;
-  readonly shadowFocus?: THREE.Vector3 | undefined;
-  /** Prepare transient meshes with the live scene's lighting and sample count offscreen. */
-  prepare?(draw: () => void): void;
   paint?(finish: AircraftFinish): void;
   status(): AircraftActionStatus;
-  trigger(follow: boolean): boolean;
-  step(
-    dt: number,
-    velocity: THREE.Vector3,
-    wind: { readonly x: number; readonly z: number },
-    camera: THREE.PerspectiveCamera,
-  ): boolean;
-  rebase(reproject: (x: number, z: number) => { x: number; z: number }): void;
-  releaseView(): void;
-  orbit(dx: number, dy: number): void;
-  zoom(delta: number): void;
-  reset(): void;
 }
 
 /** An assembled aircraft stays detached until a selection is committed. */
-export interface Airframe {
+export interface Airframe extends Pick<Vehicle, 'seat' | 'eye' | 'soloPortrait' | 'bindLivery'> {
   readonly root: THREE.Object3D;
   readonly exterior: THREE.Object3D;
-  readonly rig: PaintRig;
+  readonly rig?: PaintRig;
+  readonly riders?: RiderSlot;
+  readonly sound?: VehicleSound;
   readonly action?: AircraftAction;
   activate?(): void;
   update?(
@@ -89,4 +74,5 @@ export interface AircraftRigUpdateInput {
   rudderDeflection: number;
   /** 0 = retracted, 1 = extended. Fixed-gear airframes ignore this. */
   gearActual: number;
+  readonly motion?: VehiclePose;
 }

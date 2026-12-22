@@ -10,13 +10,25 @@ import {
   validMark,
 } from '@/aircraft/finish';
 import { fitLettering } from '@/aircraft/lettering';
-import { FLEET } from '@/config/fleet.catalog';
+import { FLEET, supportsMarkings } from '@/config/fleet.catalog';
 import { CREATOR, LIVERIES, TAILFIN_MARKS } from '@/config/liveries.catalog';
 import type { AircraftId } from '@/contracts';
 
 describe('Aircraft finishes', () => {
+  it('validates unmarked palettes inside their own vehicle, without inheriting personal markings', () => {
+    expect(factoryFinish('vesper')).toEqual({ livery: 'cinder' });
+    for (const livery of FLEET.vesper.liveries) {
+      expect(readFinish('vesper', { ...CREATOR, livery })).toEqual({ livery });
+      expect(readFinish('sr22t', { livery })).toEqual(factoryFinish('sr22t'));
+    }
+    for (const livery of ['__proto__', null, 'glacier', {}, 1]) {
+      expect(readFinish('vesper', { livery })).toEqual(factoryFinish('vesper'));
+    }
+    expect(sameFinish({ livery: 'cinder' }, factoryFinish('vesper'))).toBe(true);
+    expect(sameFinish({ livery: 'glacier' }, { ...CREATOR, livery: 'glacier' })).toBe(false);
+  });
   it('gives every aircraft its first livery with the creator’s signature and public handles', () => {
-    for (const id of Object.keys(FLEET) as AircraftId[]) {
+    for (const id of (Object.keys(FLEET) as AircraftId[]).filter(supportsMarkings)) {
       const finish = factoryFinish(id);
       expect(finish.livery).toBe(FLEET[id].liveries[0]);
       expect(finish.airline).toEqual({ text: 'FELIX YANG', visible: true });
@@ -34,7 +46,7 @@ describe('Aircraft finishes', () => {
     }
   });
   it('preserves saved Tailfin branding and hidden social handles on every paint', () => {
-    for (const id of Object.keys(FLEET) as AircraftId[]) {
+    for (const id of (Object.keys(FLEET) as AircraftId[]).filter(supportsMarkings)) {
       for (const livery of FLEET[id].liveries) {
         const saved = { ...TAILFIN_MARKS, livery };
         const restored = readFinish(id, saved);

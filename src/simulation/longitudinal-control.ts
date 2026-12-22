@@ -1,3 +1,4 @@
+import type { FlightEnvelope } from '@/config/flight-envelope';
 import type { FixedWingProfile } from '@/config/flight-profiles';
 import { AttitudeAxis, type AttitudeStep } from './attitude-axis';
 import {
@@ -16,6 +17,7 @@ interface LongitudinalStep extends AttitudeStep {
   speedMps: number;
   targetAltitudeM: number;
   heaveM: number;
+  envelope: FlightEnvelope;
   tuning: FixedWingProfile['longitudinal'];
   pitch: FixedWingProfile['pitch'];
 }
@@ -26,7 +28,7 @@ export class LongitudinalControl {
   mode: FlightModel['verticalMode'] = 'altitude';
 
   reset(
-    pose: Readonly<MotionPose>,
+    pose: Readonly<Pick<MotionPose, 'vy' | 'pitchRad'>>,
     speedMps: number,
     mode: FlightModel['verticalMode'] = 'altitude',
   ) {
@@ -35,14 +37,14 @@ export class LongitudinalControl {
     else this.mode = 'altitude';
   }
 
-  private takePitch(pose: Readonly<MotionPose>, speedMps: number) {
+  private takePitch(pose: Readonly<Pick<MotionPose, 'vy' | 'pitchRad'>>, speedMps: number) {
     // Assisted climbs compress the displayed angle. Carry the excess vertical
     // velocity through the handover without pitching the nose to the path angle.
     this.transferMps = pose.vy - speedMps * Math.tan(pose.pitchRad);
     this.mode = 'pitch';
   }
 
-  step(pose: MotionPose, input: LongitudinalStep): number {
+  step(pose: Pick<MotionPose, 'vy' | 'pitchRad' | 'y'>, input: LongitudinalStep): number {
     const { dt, pitchAxis, level, speedMps, targetAltitudeM, heaveM } = input;
     if (dt <= 0) return 0;
     if (this.mode === 'altitude' && (pitchAxis !== 0 || level)) this.takePitch(pose, speedMps);
@@ -54,10 +56,15 @@ export class LongitudinalControl {
       const previousVy = pose.vy;
       let automaticPitch = null;
       if (this.mode === 'altitude') {
-        const desiredVs = computeTargetVerticalSpeedMps(pose.y, targetAltitudeM, heaveM);
+        const desiredVs = computeTargetVerticalSpeedMps(
+          pose.y,
+          targetAltitudeM,
+          input.envelope,
+          heaveM,
+        );
         pose.vy = damp(pose.vy, desiredVs, VERTICAL_SPEED_RESPONSE, h);
         automaticPitch = clamp(
-          computeFlightPathPitchRad(pose.vy, speedMps, input.pitch),
+          computeFlightPathPitchRad(pose.vy, speedMps, input.pitch, input.envelope),
           -8.5 * DEG_TO_RAD,
           10.5 * DEG_TO_RAD,
         );

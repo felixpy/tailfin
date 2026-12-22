@@ -1,25 +1,9 @@
-import { createFixedWingModel } from './fixed-wing';
+import { validateMotion } from '@/config/flight-profiles';
+import { createGuidedFlight } from './guided-flight';
+import type { MotionPose, MotionStep, MotionCycle } from '@/config/vehicle-motion';
+export type { MotionPose, MotionControls, MotionStep } from '@/config/vehicle-motion';
 import type { FlightProfile } from '@/config/flight-profiles';
-import type {
-  AltitudeState,
-  FlightTelemetry,
-  RegionPreset,
-  TurnResponse,
-  WeatherPreset,
-} from '@/contracts';
-
-/** Local metres, metres per second and radians. Y is up, north is -Z, east is +X. */
-export interface MotionPose {
-  x: number;
-  y: number;
-  z: number;
-  vx: number;
-  vy: number;
-  vz: number;
-  yawRad: number;
-  pitchRad: number;
-  bankRightRad: number;
-}
+import type { AltitudeState, FlightTelemetry, RegionPreset } from '@/contracts';
 
 export interface MotionEnvironment {
   readonly sampleElevation: (x: number, z: number) => number;
@@ -37,30 +21,16 @@ export interface MotionSpawn {
   readonly exactAltitude?: boolean;
 }
 
-export interface MotionControls {
-  readonly rollAxis: number;
-  /** Positive commands nose up. Release holds attitude or levels according to autoLevel. */
-  readonly pitchAxis: number;
-  readonly rudderAxis: number;
-  readonly throttleAxis: number;
-  readonly level: boolean;
-}
-
-export interface MotionStep extends MotionControls {
-  readonly actionClimbM?: number;
-  readonly dt: number;
-  readonly elapsed: number;
-  readonly weather: WeatherPreset;
-  readonly inCloud: number;
-  readonly turnResponse: TurnResponse;
-  readonly autoLevel: boolean;
-}
-
 /** Live values are borrowed until the next command or step. Copy the pose to keep a sample. */
 export interface FlightModel {
   readonly pose: Readonly<MotionPose>;
   readonly telemetry: FlightTelemetry;
   readonly autopilot: boolean;
+  /** Only explicit pilot requests survive aircraft changes. Cruise and location presets are local. */
+  readonly requestedAltitudeM: number | null;
+  /** Remove pedal yaw for a conventional aircraft. Free translation can be sideways or backward. */
+  readonly transferYawRad: number;
+  readonly cycle?: MotionCycle;
   /** A manual turn can leave altitude guidance engaged. */
   readonly verticalMode: 'altitude' | 'pitch';
   readonly flapsTarget: number;
@@ -70,7 +40,7 @@ export interface FlightModel {
   readonly rudder: number;
   readonly elevator: number;
   step(input: MotionStep): void;
-  setRegion(region: RegionPreset): void;
+  setRegion(region: RegionPreset, altitude?: 'selected' | 'cruise'): void;
   spawn(options: MotionSpawn): void;
   applyOriginShift(shiftX: number, shiftZ: number): void;
   setAutopilot(enabled: boolean): void;
@@ -86,8 +56,6 @@ export type FlightModelFactory = (
 ) => FlightModel;
 
 export const createFlightModel: FlightModelFactory = (profile, environment, previous) => {
-  switch (profile.model) {
-    case 'fixed-wing':
-      return createFixedWingModel(profile, environment, previous);
-  }
+  validateMotion(profile);
+  return createGuidedFlight(profile, environment, previous);
 };

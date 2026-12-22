@@ -1,4 +1,4 @@
-import { CRUISE_ALTITUDE_METERS, METERS_TO_FEET } from '@/config/constants';
+import { METERS_TO_FEET } from '@/config/constants';
 import { REGION_SPAWNS } from '@/config/regions.catalog';
 import type { RegionPreset, TeleportLocationInput } from '@/contracts';
 import { formatLatLon } from './global-geocoder';
@@ -61,7 +61,10 @@ export function formatAltitudeLevelMeters(
   meters: number,
   format: (n: number) => string = (n) => n.toLocaleString('en-US'),
 ): string {
-  const ft = Math.round((meters * METERS_TO_FEET) / 100) * 100;
+  const exactFt = meters * METERS_TO_FEET;
+  if (Math.abs(exactFt - Math.round(exactFt)) < 1e-6 && Math.round(exactFt) % 100 !== 0)
+    return format(Math.round(exactFt)) + ' FT';
+  const ft = Math.round(exactFt / 100) * 100;
   return ft >= 18000 ? `FL${Math.round(ft / 100)}` : `${format(ft)} FT`;
 }
 
@@ -118,6 +121,5 @@ export function buildRegionTeleportInput(region: RegionPreset): TeleportLocation
     label: spawn.label,
     regionTag: `${spawn.icao} · ${spawn.shortLabel.toUpperCase()}`,
     headingDeg: 340,
-    recommendedAltM: CRUISE_ALTITUDE_METERS,
   };
 }

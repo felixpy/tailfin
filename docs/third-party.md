@@ -40,6 +40,10 @@ See the [sharing guide](sharing.md) for an example of how to credit a recording.
 
 ## Local data and project materials
 
+The [crew build](../studio/crew) uses the realistic male mesh in [Human Base Meshes 1.4.1](https://mirror.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.4.1.zip) by Blender Studio under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The pipeline extracts the body and hand topology, reshapes it into flight clothing and gloves, adds skin weights and builds the suits, helmets, boots and accessories. The fighter pilot and astronaut GLBs include this adapted geometry. [Kite](../studio/crew/build_robot.py) uses independently modelled mechanical parts. Reference photographs and NASA models are not distributed.
+
+[Vesper](../studio/wyvern), its tack and the [flight, fire and sound](../src/plugins/builtin/wyverns) were authored for Tailfin. The hangar images come from the simulator. The [visual references](assets.md#vesper-and-riders) remain with their owners.
+
 The [C-17 model and relief cargo](../studio/c17), animated parachutes and cargo sounds were authored for Tailfin. The [photo references](assets.md#c-17-visual-references) retain their original licenses. They are not distributed with the aircraft.
 
 The [An-225 and Buran](../studio/an225), their paint, instrument faces, plume and launch audio were authored for Tailfin. The [archival images and drawings](assets.md#an-225-and-buran-visual-references) are linked for study. Both hangar images are captures from the simulator.

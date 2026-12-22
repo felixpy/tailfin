@@ -1,0 +1,98 @@
+name: Desktop builds
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/desktop-build.yml'
+      - '.github/workflows/release.yml'
+      - 'CHANGELOG.md'
+      - 'LICENSE'
+      - 'docs/third-party.md'
+      - 'public/assets/audio/audio-credits.txt'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'desktop/**'
+      - 'scripts/build-desktop.mjs'
+      - 'scripts/desktop/**'
+      - 'scripts/release*.mjs'
+      - 'src/platform/desktop-files.json'
+      - 'src/platform/release.ts'
+      - 'src/ui/menu/ReleaseMenu.tsx'
+      - 'website/icon.png'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-amd64
+            runner: windows-2025
+            file: Tailfin-Windows-x64.exe
+          - target: darwin-arm64
+            runner: macos-15
+            file: Tailfin-macOS-arm64.dmg
+          - target: darwin-amd64
+            runner: macos-15
+            file: Tailfin-macOS-x64.dmg
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      HUSKY: '0'
+      TARGET: ${{ matrix.target }}
+      INSTALLER: .local/desktop/${{ matrix.file }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          cache: true
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: stable
+          cache: false
+      - run: pnpm install --frozen-lockfile
+      - name: Test the launcher
+        working-directory: desktop
+        run: go test ./...
+      - run: pnpm build
+      - name: Build installer
+        shell: bash
+        run: node scripts/build-desktop.mjs "$TARGET"
+      - name: Launch Windows executable without opening a browser
+        if: runner.os == 'Windows'
+        shell: bash
+        run: node scripts/release-smoke.mjs "$TARGET" "$INSTALLER"
+      - name: Verify disk image and launch native build without opening a browser
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mount="$(mktemp -d)"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$INSTALLER"
+          trap 'hdiutil detach "$mount"' EXIT
+          app="$mount/Tailfin.app"
+          codesign --verify --strict "$app"
+          binary="$app/Contents/MacOS/Tailfin"
+          if [[ "$TARGET" == darwin-arm64 ]]; then
+            lipo "$binary" -verify_arch arm64
+            node scripts/release-smoke.mjs "$TARGET" "$binary"
+          else
+            lipo "$binary" -verify_arch x86_64
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-${{ matrix.target }}
+          path: ${{ env.INSTALLER }}
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: error

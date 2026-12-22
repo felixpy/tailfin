@@ -1,3 +1,4 @@
+import { cockpitSeat } from '../../cockpit-seat';
 import * as THREE from 'three/webgpu';
 import { deckCoating } from '@/avionics/deck-panels';
 import { createTransportDisplays } from '@/avionics/transport-displays';
@@ -133,6 +134,7 @@ export async function assemble(context: AssemblyContext<'c-17'>): Promise<Airfra
   const action = createAirdrop(root, body, template, bag, context);
   return {
     root,
+    seat: cockpitSeat(root, 'globemaster'),
     action,
     exterior: body,
     rig: transportRig(card.tag),

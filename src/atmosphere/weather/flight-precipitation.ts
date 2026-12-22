@@ -54,7 +54,8 @@ export function createFlightPrecipitation(
     curWindSpeedZ: number,
     weatherChangedJump: boolean,
   ) {
-    const isCockpit = cockpitView(input.aircraft, input.cameraMode) !== null;
+    const seat = cockpitView(input.aircraft, input.cameraMode);
+    const isCockpit = seat !== null;
     const localInCloudSmooth = uniforms.uLocalInCloud.value;
     const cloudsActive = uniforms.uCloudsEnabled.value > 0.5;
     const isImcStorm = cloudsActive && input.weather === 'imc-storm';
@@ -112,7 +113,7 @@ export function createFlightPrecipitation(
 
     uniforms.uCockpitRainStrength.value = windshieldRain.update({
       dt,
-      isCockpit,
+      isCockpit: isCockpit && !seat.open,
       weatherFxVisible: input.weatherFxVisible,
       rainIntensity: curRainIntensity,
       localInCloud: localInCloudSmooth,

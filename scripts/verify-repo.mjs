@@ -15,7 +15,8 @@ import {
 } from './source-boundaries.mjs';
 
 const root = resolve(import.meta.dirname, '..');
-process.chdir(root);
+const sourceOnly = process.argv[2] === '--source-root';
+process.chdir(sourceOnly ? resolve(process.argv[3]) : root);
 const read = (file) => readFileSync(file, 'utf8');
 const files = (folder) =>
   readdirSync(folder, { recursive: true })
@@ -76,7 +77,9 @@ function checkImport(file, specifier, eager = false) {
     assert.equal(toModule, 'engine', file + ' pulls flight policy into the renderer');
   if (fromModule === 'config')
     assert(
-      ['contracts.ts', 'config'].includes(toModule),
+      ['contracts.ts', 'config'].includes(toModule) ||
+        (file === 'src/config/fleet.catalog.ts' &&
+          ['src/plugins/catalog.ts', 'src/riders/catalog.ts'].includes(to)),
       file + ' should depend only on data and contracts',
     );
   if (fromModule === 'world')
@@ -138,6 +141,8 @@ assert.deepEqual(
   'Remove unused source modules',
 );
 console.log('Checked ' + src.length + ' TypeScript files and their dependency boundaries.');
+
+if (sourceOnly) process.exit(0);
 
 // Blender entry points import sibling modules after adding studio/ to sys.path.
 // Ruff checks the syntax, but only the asset build would catch missing packages.

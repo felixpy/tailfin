@@ -1,0 +1,141 @@
+{
+  "duration": 16,
+  "initialShot": 1,
+  "cues": [
+    {
+      "at": 0,
+      "call": "setAircraft",
+      "args": ["vesper"]
+    },
+    {
+      "at": 0,
+      "call": "setLivery",
+      "args": ["vesper", "rime"]
+    },
+    {
+      "at": 0,
+      "call": "setRider",
+      "args": ["vesper", "pilot"]
+    },
+    {
+      "at": 0,
+      "call": "teleportToLocation",
+      "args": [
+        {
+          "label": "Bernese Alps",
+          "lat": 46.5594,
+          "lon": 8.03906,
+          "headingDeg": 340,
+          "recommendedAltM": 4620,
+          "exactAltitude": true
+        }
+      ],
+      "spanMeters": 19200
+    },
+    {
+      "at": 0,
+      "call": "setWeather",
+      "args": ["golden-cumulus"]
+    },
+    {
+      "at": 0,
+      "call": "setCloudCoverage",
+      "args": [0.29]
+    },
+    {
+      "at": 0,
+      "call": "setTimeOfDay",
+      "args": [17, 22]
+    },
+    {
+      "at": 0,
+      "call": "setAutopilot",
+      "args": [false]
+    },
+    {
+      "at": 0,
+      "shot": 4,
+      "spanMeters": 19200
+    },
+    {
+      "at": 0,
+      "duration": 5.35,
+      "orbit": [46, -32],
+      "zoom": -52,
+      "easing": "linear"
+    },
+    {
+      "at": 0,
+      "hold": "L",
+      "duration": 0.42
+    },
+    {
+      "at": 0.78,
+      "hold": "Shift+S",
+      "duration": 1.48
+    },
+    {
+      "at": 2.26,
+      "hold": "Shift+W",
+      "duration": 2.03
+    },
+    {
+      "at": 5.45,
+      "shot": 3,
+      "spanMeters": 19200
+    },
+    {
+      "at": 5.45,
+      "duration": 2.35,
+      "orbit": [-32, 5],
+      "zoom": -182,
+      "easing": "linear"
+    },
+    {
+      "at": 5.65,
+      "hold": "D",
+      "duration": 0.64
+    },
+    {
+      "at": 6.45,
+      "hold": "Shift+S",
+      "duration": 2.12
+    },
+    {
+      "at": 7.85,
+      "shot": 2,
+      "spanMeters": 19200
+    },
+    {
+      "at": 8.57,
+      "hold": "Shift+W",
+      "duration": 2.13
+    },
+    {
+      "at": 10.12,
+      "shot": 1,
+      "spanMeters": 19200
+    },
+    {
+      "at": 10.34,
+      "hold": "A",
+      "duration": 0.58
+    },
+    {
+      "at": 12.68,
+      "hold": "Shift+W",
+      "duration": 1.01
+    },
+    {
+      "at": 12.7,
+      "shot": 4,
+      "spanMeters": 19200
+    },
+    {
+      "at": 12.7,
+      "duration": 3.15,
+      "orbit": [-160, -118],
+      "zoom": 72
+    }
+  ]
+}

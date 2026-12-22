@@ -25,7 +25,6 @@ import {
 import { blendWeatherStyleInPlace, createAtmosphereLightingRig } from './atmosphere-rig';
 import {
   createAtmosphereUniforms,
-  DEFAULT_CRUISE_ALT_M,
   EARTH_RADIUS_M,
   moveWeatherFrame,
   WEATHER_WORLD_SPAN,
@@ -70,7 +69,8 @@ export function createAtmosphereClouds(
   const initRegion: RegionPreset = initialParams.region ?? DEFAULT_FLIGHT_SETTINGS.region;
   const initCamMode: CameraMode = initialParams.cameraMode ?? DEFAULT_FLIGHT_SETTINGS.cameraMode;
   const initSpawn = REGION_SPAWNS[initRegion];
-  const initAltMeters = initialParams.targetAltitudeMeters ?? DEFAULT_CRUISE_ALT_M;
+  const initAltMeters =
+    initialParams.targetAltitudeMeters ?? DEFAULT_FLIGHT_SETTINGS.targetAltitudeMeters;
 
   const noise3DTexture = disposables.track(createCloudNoise3DTexture());
   const detail3DTexture = disposables.track(createCloudDetail3DTexture());
@@ -463,7 +463,7 @@ export function createAtmosphereClouds(
     applyAerialPerspective,
     sampleCloudShadow,
     sampleCloudReflection: volume.reflection,
-    reflectSky: (at, ray) => volume.reflection(at, ray, evalSkyRadiance(ray, float(0), float(1))),
+    reflectSky: (at, ray) => volume.environment(at, ray, evalSkyRadiance(ray, float(0), float(1))),
     createVolumetricCloudCompositeNode,
     updateCloudPass,
     setCloudBudget(budget) {

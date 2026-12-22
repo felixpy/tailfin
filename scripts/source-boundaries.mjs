@@ -129,6 +129,23 @@ const isAdapter = (path) =>
 const solver = (path) => path.startsWith('src/simulation/') && !isAdapter(path);
 
 export function checkFlightImport(file, target) {
+  const plugin = /^src\/plugins\/builtin\/[^/]+\//.exec(file)?.[0];
+  if (plugin) {
+    assert(
+      target.startsWith(plugin) ||
+        target.startsWith('src/plugins/sdk/') ||
+        target === 'three' ||
+        target.startsWith('three/'),
+      file + ' bypasses the plugin SDK via ' + target,
+    );
+  }
+  if (target.startsWith('src/plugins/builtin/') && !plugin) {
+    assert(
+      ['src/plugins/catalog.ts', 'src/plugins/extensions.ts'].includes(file) &&
+        target.endsWith('/manifest.ts'),
+      file + ' bypasses the plugin catalog via ' + target,
+    );
+  }
   if (target.startsWith(models)) {
     assert(
       file.startsWith(models) || file === 'src/aircraft/registry.ts',
