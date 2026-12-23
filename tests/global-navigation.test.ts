@@ -121,6 +121,26 @@ describe('Global coordinate parser', () => {
     expect(unicodeDms!.lon).toBeCloseTo(151 + 12 / 60 + 55 / 3600, 5);
   });
 
+  it('parses space-separated coordinates with leading hemispheres', () => {
+    const newYork = { lat: 40 + 42.767 / 60, lon: -(74 + 0.366 / 60) };
+    for (const input of [
+      `N 40° 42.767' W 074° 00.366'`,
+      'N 40° 42.767 W 074° 00.366',
+      `W 074° 00.366' N 40° 42.767'`,
+      `N 40° 42' 46.02" W 74° 0' 21.96"`,
+      'N 40.712783 W 74.0061',
+    ]) {
+      const parsed = parseCoordinates(input);
+      expect(parsed, input).not.toBeNull();
+      expect(parsed!.lat, input).toBeCloseTo(newYork.lat, 5);
+      expect(parsed!.lon, input).toBeCloseTo(newYork.lon, 5);
+    }
+  });
+
+  it('reads a typographic minus as a negative sign', () => {
+    expect(parseCoordinates('−22.9519, −43.2105')).toMatchObject({ lat: -22.9519, lon: -43.2105 });
+  });
+
   it('keeps the sign of a negative-zero DMS degree', () => {
     const parsed = parseCoordinates(`-0°30'00", -0°30'00"`);
     expect(parsed).not.toBeNull();
