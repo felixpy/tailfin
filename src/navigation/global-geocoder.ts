@@ -136,16 +136,16 @@ function splitCoordinatePair(normalized: string): [string, string] | null {
   if (byDelim.length === 2) return [byDelim[0]!, byDelim[1]!];
   if (byDelim.length > 2) return null;
 
+  const leadHemSplit = normalized.match(/^([NSEW]\s*[^NSEW]+?)\s+([NSEW]\s*.+)$/i);
+  if (leadHemSplit && leadHemSplit[1] && leadHemSplit[2]) {
+    return [leadHemSplit[1].trim(), leadHemSplit[2].trim()];
+  }
+
   const hemSplit = normalized.match(/^(.+?[NSEW])\s+(.+)$/i);
   if (hemSplit && hemSplit[1] && hemSplit[2]) {
     const first = hemSplit[1].trim();
     const second = hemSplit[2].trim();
     if (first.length > 1) return [first, second];
-  }
-
-  const leadHemSplit = normalized.match(/^([NSEW]\s*[^NSEW]+?)\s+([NSEW]\s*.+)$/i);
-  if (leadHemSplit && leadHemSplit[1] && leadHemSplit[2]) {
-    return [leadHemSplit[1].trim(), leadHemSplit[2].trim()];
   }
 
   const tokens = normalized.split(/\s+/).filter(Boolean);
@@ -154,7 +154,10 @@ function splitCoordinatePair(normalized: string): [string, string] | null {
 }
 
 export function parseCoordinates(input: string): ParsedCoordinate | null {
-  const trimmed = input.trim().replace(/[！-～]/gu, (char) => char.normalize('NFKC'));
+  const trimmed = input
+    .trim()
+    .replace(/[！-～]/gu, (char) => char.normalize('NFKC'))
+    .replaceAll('−', '-');
   if (trimmed.length < 3 || trimmed.length > 80) return null;
 
   const pair = splitCoordinatePair(trimmed);
