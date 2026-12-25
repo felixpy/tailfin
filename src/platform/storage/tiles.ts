@@ -112,15 +112,22 @@ export class TileDiskCache {
         this.writesSincePrune = 0;
         await this.pruneExcessEntries(cache);
       }
-    } catch {}
+    } catch (error) {
+      // The browser can run out of bytes before we reach the entry limit.
+      if (error instanceof DOMException && error.name === 'QuotaExceededError' && !this.pruning) {
+        await this.pruneExcessEntries(cache, true);
+      }
+    }
   }
 
-  private async pruneExcessEntries(cache: Cache): Promise<void> {
+  private async pruneExcessEntries(cache: Cache, quotaExceeded = false): Promise<void> {
     this.pruning = true;
     try {
       const keys = await cache.keys();
-      if (keys.length <= policy.maxEntries) return;
-      const targetSize = Math.floor(policy.maxEntries * policy.retainFraction);
+      if (!quotaExceeded && keys.length <= policy.maxEntries) return;
+      const targetSize = Math.floor(
+        Math.min(keys.length, policy.maxEntries) * policy.retainFraction,
+      );
       const removeCount = keys.length - targetSize;
       for (let i = 0; i < removeCount; i++) {
         const req = keys[i];
