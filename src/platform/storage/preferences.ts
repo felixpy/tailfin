@@ -26,6 +26,7 @@ function placesFrom(raw: unknown): GlobalLocationResult[] {
       Math.abs(lon) > 180 ||
       typeof headingDeg !== 'number' ||
       typeof recommendedAltM !== 'number' ||
+      recommendedAltM <= 0 ||
       ![lat, lon, headingDeg, recommendedAltM].every(Number.isFinite)
     )
       continue;

@@ -85,7 +85,14 @@ it('filters incomplete atlas records and lets an explicit flash preference overr
   };
   data.set(
     'tailfin:saved',
-    JSON.stringify([null, {}, site, { ...site, region: 123 }, { ...site, lat: null }]),
+    JSON.stringify([
+      null,
+      {},
+      site,
+      { ...site, region: 123 },
+      { ...site, lat: null },
+      { ...site, recommendedAltM: 0 },
+    ]),
   );
   expect(preferences.saved.read()).toMatchObject([{ ...site, source: 'landmark' }]);
   const online = {
@@ -100,6 +107,7 @@ it('filters incomplete atlas records and lets an explicit flash preference overr
     JSON.stringify([
       online,
       { ...online, lat: 200 },
+      { ...online, recommendedAltM: -1 },
       { ...site, id: 'custom', category: 'bad-key' },
     ]),
   );
