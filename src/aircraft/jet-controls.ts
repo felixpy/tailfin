@@ -17,7 +17,7 @@ export function bindJetControls(
   let lastGear: number | undefined;
 
   root.traverse((obj) => {
-    if (obj.name.startsWith('Rotor_')) rotors.push(obj);
+    if (/^Rotor_[LR]\d*$/.test(obj.name)) rotors.push(obj);
     const move = bindLeg(obj);
     if (move) gearLegs.push({ part: obj, move });
     const { doorAxis, doorSwing, legDoor } = obj.userData;

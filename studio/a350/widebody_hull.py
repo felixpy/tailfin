@@ -7,21 +7,25 @@ from widebody_mesh import TAU, Part, interp, subdivide
 from widebody_wing import WING, skin
 
 PROFILE = [
-    (0, 0.034, -0.64, -0.72),
-    (0.04, 0.25, -0.46, -0.916),
-    (0.2, 0.568, -0.201, -1.17),
-    (0.51, 0.899, 0.052, -1.454),
-    (1.1, 1.276, 0.36, -1.80),
-    (1.76, 1.544, 0.574, -2.126),
-    (2.52, 1.803, 0.735, -2.425),
-    (3.08, 1.995, 0.837, -2.583),
-    (3.35, 2.072, 0.966, -2.66),
-    (3.95, 2.23, 1.515, -2.776),
-    (4.48, 2.366, 1.945, -2.82),
-    (5.18, 2.52, 2.291, -2.868),
-    (6.03, 2.664, 2.584, -2.919),
-    (7.48, 2.859, 2.866, -2.976),
-    (9.5, 2.967, 3.029, -3.019),
+    (0, 0.012, -1.448, -1.472),
+    (0.006, 0.069, -1.383, -1.533),
+    (0.021, 0.131, -1.311, -1.599),
+    (0.052, 0.211, -1.215, -1.688),
+    (0.118, 0.317, -1.078, -1.809),
+    (0.25, 0.455, -0.897, -1.954),
+    (0.48, 0.638, -0.66, -2.126),
+    (0.82, 0.851, -0.373, -2.286),
+    (1.23, 1.073, -0.06, -2.416),
+    (1.72, 1.309, 0.302, -2.553),
+    (2.13, 1.487, 0.653, -2.656),
+    (2.72, 1.71, 1.246, -2.776),
+    (3.12, 1.85, 1.566, -2.835),
+    (3.82, 2.052, 1.943, -2.913),
+    (4.55, 2.238, 2.218, -2.966),
+    (5.36, 2.409, 2.462, -3.001),
+    (6.34, 2.596, 2.689, -3.022),
+    (7.48, 2.775, 2.855, -3.037),
+    (9.5, 2.954, 3.022, -3.045),
     (12, 2.98, 3.045, -3.045),
     (53, 2.98, 3.045, -3.045),
     (55.44, 2.979, 3.037, -3.022),
@@ -55,74 +59,193 @@ def side_point(sign, y, s, depth):
     return (sign * (rx * sqrt(max(0, 1 - ((y - cy) / ry) ** 2)) + depth), y, s)
 
 
-def cabin_port(part, side, station):
+def rounded(cx, cy, w, h, r, steps=4):
+    for i in range(4):
+        sx, sy = (1 if i in (0, 3) else -1), (1 if i in (0, 1) else -1)
+        for j in range(steps + 1):
+            a = (i + j / steps) * pi / 2
+            yield cx + sx * (w - r) + r * cos(a), cy + sy * (h - r) + r * sin(a)
+
+
+def cabin_port(part, side, station, door=False):
     rows = []
+    k = 0.59 if door else 1.0
     for w, h, rad, depth in (
-        (0.181, 0.265, 0.153, 0.005),
-        (0.165, 0.247, 0.138, 0.026),
-        (0.144, 0.222, 0.13, 0.023),
-        (0.136, 0.211, 0.124, 0.016),
+        (0.175, 0.242, 0.156, 0.002),
+        (0.158, 0.223, 0.14, 0.018),
+        (0.144, 0.209, 0.13, 0.019),
+        (0.133, 0.196, 0.122, 0.01),
     ):
-        vertices = []
-        for i in range(20):
-            a = (i // 5 + i % 5 / 4) * pi / 2
-            sx = 1 if i // 5 in (0, 3) else -1
-            sy = 1 if i // 5 in (0, 1) else -1
-            s = station - (sx * (w - rad) + rad * cos(a))
-            y = 0.373 + sy * (h - rad) + rad * sin(a)
-            vertices.append(side_point(side, y, s, depth))
-        rows.append(part.row(vertices))
-    for a, b, mat in zip(rows[:-1], rows[1:], ("Alloy", "Titanium", "Seal"), strict=True):
-        part.bridge(a, b, mat, False, side < 0)
-    part.face(rows[-1], "Glass", False, reverse=side < 0)
+        rows.append(
+            part.row(
+                [
+                    side_point(side, y, s, depth)
+                    for s, y in rounded(station, 0.69, k * w, k * h, k * rad)
+                ]
+            )
+        )
+    for a, b, mat in zip(rows[:-1], rows[1:], ("Inlay", "Titanium", "Seal"), strict=True):
+        part.bridge(a, b, mat, False, side > 0)
+    part.face(rows[-1], "Glass", False, reverse=side > 0)
 
 
-def visor(part, sign):
-    bounds = [
-        (0, 2.98, 4.24, 0, 0),
-        (0.21, 3.123, 4.252, 0.292, 0.232),
-        (0.46, 3.628, 4.414, 0.634, 0.506),
-        (0.56, 3.926, 4.545, 0.77, 0.637),
-        (0.78, 4.926, 5.198, 1.024, 0.903),
-        (0.934, 5.903, 5.979, 1.195, 1.055),
-        (1, 6.3, 6.278, 1.215, 1.081),
+def door_fittings(part, side, station):
+    cabin_port(part, side, station + 0.018, True)
+    for h, w, half, depth, material in (
+        (1.835, 0.355, 0.012, 0.018, "Alloy"),
+        (0.32, 0.234, 0.054, 0.01, "Seal"),
+        (0.323, 0.212, 0.04, 0.017, "Inlay"),
+        (0.33, 0.178, 0.019, 0.025, "Titanium"),
+    ):
+        row = part.row(
+            [side_point(side, y, s, depth) for s, y in rounded(station, h, w, half, half * 0.74, 2)]
+        )
+        part.face(row, material, False, reverse=side > 0)
+
+
+def radome(part):
+    def point(a, s, d):
+        w, y, h = section(s)
+        return ((w + d) * cos(a), y + (h + d) * sin(a), s)
+
+    rows = [part.row([point(i * TAU / 112, s, 0.004) for i in range(112)]) for s in (1.186, 1.193)]
+    part.bridge(*rows, "Alloy")
+    for j in range(8):
+        a = (j + 0.5) * TAU / 8
+        rows = [part.row([point(a + i * 0.012, s, 0.006) for i in (-1, 1)]) for s in (1.065, 1.164)]
+        part.bridge(*rows, "Titanium", False, closed=False)
+
+
+def probes(part, side):
+    def mount(s, h, r, mat):
+        for radius, depth, finish in ((r, 0.006, mat), (r * 0.56, 0.011, "Panel")):
+            row = part.row(
+                [
+                    side_point(
+                        side, h + radius * sin(i * TAU / 18), s + radius * cos(i * TAU / 18), depth
+                    )
+                    for i in range(18)
+                ]
+            )
+            part.face(row, finish, False, reverse=side > 0)
+
+    mount(3.48, -0.139, 0.117, "Titanium")
+    for s, h, r in (
+        (2.505, -0.595, 0.065),
+        (2.509, -0.941, 0.114),
+        (2.516, -1.43, 0.105),
+        (2.53, -1.82, 0.057),
+    ):
+        mount(s, h, r, "Seal" if r < 0.1 else "Inlay")
+        x, y, _ = side_point(side, h, s, 0.01)
+        stem = (x + side * 0.12, y, s - 0.054)
+        part.tube((x, y, s), stem, 0.028 if r > 0.1 else 0.015, "Vane", 10, 0.015)
+        part.tube(stem, (stem[0] + side * 0.004, y, s - 0.169), 0.015, "Titanium", 10, 0.011)
+
+
+def escape_hatch(part):
+    def loop(w, h):
+        out = []
+        outline = list(rounded(0.826, 4.12, w, h, 0.068))
+        for (x, s), (nx, ns) in zip(outline, outline[1:] + outline[:1], strict=True):
+            for i in range(4 if max(abs(x - nx), abs(s - ns)) > 0.1 else 1):
+                u = x + (nx - x) * i / 4
+                v = s + (ns - s) * i / 4
+                rx, cy, ry = section(v)
+                out.append((u, cy + ry * sqrt(1 - (u / rx) ** 2) + 0.006, v))
+        return part.row(out)
+
+    part.bridge(loop(0.237, 0.26), loop(0.224, 0.247), "Alloy", False, True)
+
+
+def visor(part, side):
+    profile = [
+        (0, 0, 0.237, 0, 1.006),
+        (0.11, 0.235, 0.252, 0.18, 1.028),
+        (0.35, 0.75, 0.366, 0.58, 1.128),
+        (0.49, 1.031, 0.391, 0.805, 1.162),
+        (0.60, 1.241, 0.35, 0.98, 1.166),
+        (0.78, 1.689, 0.217, 1.222, 1.137),
+        (0.9, 1.863, 0.191, 1.398, 1.071),
+        (1, 1.932, 0.254, 1.588, 0.917),
     ]
 
-    def p(u, v, dist):
-        a, b, k, j = interp(u, bounds)
-        s = a + (b - a) * v
-        w, y, h = section(s)
-        angle = k + (j - k) * v + (0.225 - 0.38 * v) * u**2
-        return (sign * (w + dist) * sin(angle), y + (h + dist) * cos(angle), s)
+    def p(u, v, depth):
+        lower, sill, upper, brow = interp(u, profile)
+        x = lower + (upper - lower) * v + (0.09 * u + 0.109 * u**6) * v * (1 - v)
+        y = sill + (brow - sill) * v
+        a, b = 1.25, 4.8
+        for _ in range(19):
+            s = (a + b) / 2
+            rx, cy, ry = section(s)
+            if (x / rx) ** 2 + ((y - cy) / ry) ** 2 > 1:
+                a = s
+            else:
+                b = s
+        return side * x, y, s - depth
 
-    def surface(lo, hi, vmin, vmax, depth, mat):
+    def sheet(lo, hi, low, high, depth, mat, steps):
+        outer = lo == 0
         last = None
-        for row in range(9):
-            v = row / 8
-            r = []
-            for col in range(33):
-                u = col / 32
-                inset = max(0, abs(v - 0.5) - 0.28) ** 2 * 0.36
-                u = lo + inset + (hi - lo - 2 * inset) * u if lo > 0 else u * (hi - inset)
-                bottom = vmin + (0.2 * max(0, (u - 0.83) / 0.17) ** 2 if lo == 0 else 0)
-                r.append(p(u, bottom + (vmax - bottom) * v, depth))
-            cur = part.row(r)
+        for v in (
+            0,
+            0.012,
+            0.035,
+            0.077,
+            0.132,
+            0.218,
+            0.36,
+            0.5,
+            0.64,
+            0.782,
+            0.868,
+            0.923,
+            0.965,
+            0.988,
+            1,
+        ):
+            t = max(0, 1 - min(v, 1 - v) / (0.39 if hi > 0.9 else 0.178))
+            fillet = 1 - sqrt(1 - t * t)
+            left = lo + (0 if outer else (0.028 if hi > 0.9 else 0.042) * fillet)
+            right = hi - (0.078 if hi > 0.9 else 0.045) * fillet
+            row = part.row(
+                [
+                    p(left + (right - left) * i / steps, low + (high - low) * v, depth)
+                    for i in range(steps + 1)
+                ]
+            )
             if last:
-                part.bridge(last, cur, mat, reverse=sign > 0, closed=False)
-            last = cur
+                part.bridge(last, row, mat, reverse=side > 0, closed=False)
+            last = row
 
-    surface(0, 1, 0, 1, 0.022, "Rubber")
-    for start, end in ((0.012, 0.544), (0.564, 0.793), (0.816, 0.962)):
-        surface(start, end, 0.158, 0.89, 0.039, "Alloy")
-        surface(start + 0.008, end - 0.008, 0.184, 0.86, 0.05, "Skylight")
-    for start, end in ((0.077, 0.225), (0.224, 0.473)):
-        part.tube(p(start, 0.167, 0.086), p(end, 0.195, 0.088), 0.026, "Seal", 8)
-    part.tube(p(0.30, 0.15, 0.103), p(0.488, 0.18, 0.12), 0.017, "Rubber", 8)
+    sheet(0, 1, 0, 1, 0.011, "Rubber", 44)
+    for a, b, steps in ((0.018, 0.48, 15), (0.508, 0.77, 10), (0.793, 0.96, 10)):
+        sheet(a, b, 0.09, 0.919, 0.021, "Seal" if a < 0.1 else "Titanium", steps)
+        sheet(a + 0.004, b - 0.004, 0.104, 0.907, 0.026, "Skylight", steps)
+
+    fasteners = [(0.079 + 0.034 * i, v) for i in range(11) for v in (0.056, 0.953)]
+    fasteners.extend((0.493, 0.185 + i * 0.092) for i in range(8))
+    for u, v in fasteners:
+        ring = part.row(
+            [p(u + 0.003 * cos(i * TAU / 7), v + 0.006 * sin(i * TAU / 7), 0.015) for i in range(7)]
+        )
+        part.face(ring, "Vane", False, reverse=side > 0)
+
+    pivot = p(0.083, -0.012, 0.045)
+    part.tube(p(0.083, -0.012, -0.01), pivot, 0.022, "Seal", 12)
+    part.tube(pivot, p(0.017, 0.086, 0.051), 0.012, "Vane", 8)
+    part.tube(p(0.017, 0.086, 0.051), p(0.024, 0.59, 0.06), 0.011, "Seal", 8)
+    part.tube(p(0.024, 0.59, 0.06), p(0.033, 0.59, 0.045), 0.017, "Vane", 8)
+    for v in (0.23, 0.44, 0.65):
+        part.tube(p(0.033, v, 0.045), p(0.033, v + 0.21, 0.045), 0.009, "Rubber", 7)
 
 
 def fuselage(root):
     hull = Part("Fuselage")
-    stations = subdivide(PROFILE, 0.34)
+    stations = [0]
+    for a, b in zip(PROFILE[:-1], PROFILE[1:], strict=True):
+        step = 0.092 if a[0] < 6.34 else 1.15 if 12 <= a[0] < 53 else 0.395
+        stations.extend(subdivide((a, b), step)[1:])
     circles = []
     for s in stations:
         rx, y, ry = section(s)
@@ -130,35 +253,27 @@ def fuselage(root):
             [(rx * cos(a * TAU / 112), y + ry * sin(a * TAU / 112), s) for a in range(112)]
         )
     hull.loft(
-        circles, lambda i: "Skin" if i >= 0 and stations[i] < 73.24 else "Thermal", mapper=map_skin
+        circles,
+        lambda i: "Porcelain" if i == -1 else "Skin" if stations[i] < 73.24 else "Thermal",
+        mapper=map_skin,
     )
     cut_wells(hull, nose=True)
     hull.build(root)
     trim = Part("Doors_windows_and_ports")
+    radome(trim)
+    escape_hatch(trim)
     for side in (-1, 1):
         visor(trim, side)
+        probes(trim, side)
         for start, last, count in (
-            (8.95, 17.56, 14),
-            (20.53, 29.8, 15),
-            (30.46, 40.72, 17),
-            (43.44, 52.69, 15),
-            (53.33, 58.95, 10),
+            (8.34, 21.75, 22),
+            (24.91, 40.76, 26),
+            (43.92, 58.04, 23),
         ):
             for i in range(count):
                 cabin_port(trim, side, start + (last - start) * i / (count - 1))
-        for s in (7.6, 19, 42.09, 60.4):
-            cabin_port(trim, side, s + 0.018)
-        for i in range(3):
-            s = 2.6 + 0.38 * i
-            c = side_point(side, -0.395 - 0.18 * i, s, 0.06)
-            trim.tube(c, (c[0] + side * 0.1, c[1], s - 0.24), 0.047, "Titanium", 10, 0.026)
-        trim.tube(
-            side_point(side, -0.24, 4.07, 0.07),
-            side_point(side, -0.24, 4.07, 0.019),
-            0.109,
-            "Titanium",
-            18,
-        )
+        for s in (6.82, 23.30, 42.38, 59.53):
+            door_fittings(trim, side, s)
     trim.ellipsoid((0, 3.005, 21.1), (0.59, 0.247, 1.14), "Porcelain", 32, 12)
     trim.ellipsoid((0, 3.028, 21.1), (0.645, 0.083, 1.194), "Alloy", 32, 8)
     for s in [10.15, 14.45, 46, 49.85, 54.22]:

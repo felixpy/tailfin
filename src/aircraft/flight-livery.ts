@@ -57,7 +57,14 @@ export function bindPaint(
         layer.texture.flipY = part.flipY ?? false;
         parts.set(source.name, layer);
       }
-      material.map = layer.texture;
+      const original = material.map;
+      const { texture } = layer;
+      material.map = texture;
+      if (!preview) {
+        bag.add(() => {
+          if (material.map === texture) material.map = original;
+        });
+      }
       material.color.set(0xffffff);
       material.needsUpdate = true;
     }

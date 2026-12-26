@@ -201,6 +201,32 @@
   right: 7px;
   stroke-width: 2.6;
 }
+.tf-paint[data-compact] .tf-swatches {
+  row-gap: 4px;
+}
+.tf-paint[data-compact] .tf-swatches button {
+  display: grid;
+  grid-template-columns: clamp(36px, 29%, 54px) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 9px;
+  min-height: 44px;
+  text-wrap: balance;
+}
+.tf-paint[data-compact] .tf-sample {
+  grid-area: 1 / 1;
+  height: 32px;
+  margin: 0;
+}
+.tf-paint[data-compact] .tf-swatches button svg:last-child {
+  grid-area: 1 / 1;
+  position: static;
+  justify-self: center;
+  width: 20px;
+  height: 20px;
+  padding: 2px;
+  border-radius: 50%;
+  background: #061220c9;
+}
 .tf-ui .tf-swatches button:focus-visible {
   outline-offset: 4px;
 }
@@ -279,6 +305,33 @@
   }
   .tf-presets {
     padding-bottom: 5px;
+  }
+}
+@media (min-width: 851px) and (min-height: 561px) {
+  .tf-paint[data-compact] {
+    --studio-gap: clamp(9px, 7dvh - 39px, 26px);
+  }
+  .tf-paint[data-compact] :is(header, footer) {
+    padding-block: var(--studio-gap);
+  }
+  .tf-paint[data-compact] .tf-paint-scroll {
+    padding-bottom: 6px;
+  }
+  .tf-paint[data-compact] fieldset {
+    margin-top: var(--studio-gap);
+  }
+  .tf-paint[data-compact] legend {
+    margin-bottom: calc(var(--studio-gap) * 0.65);
+  }
+  .tf-paint[data-compact] .tf-swatches {
+    row-gap: clamp(0px, 4dvh - 28px, 4px);
+  }
+  .tf-paint[data-compact] .tf-swatches button:focus-visible {
+    outline-offset: 2px;
+  }
+  .tf-paint[data-compact] .tf-mark {
+    min-height: calc(40px + var(--studio-gap));
+    padding-block: 4px;
   }
 }
 @media (max-width: 1050px) {

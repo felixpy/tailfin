@@ -8,6 +8,63 @@ export interface PaintScheme {
   readonly motif: 'sweep' | 'ribbon' | 'chevron';
 }
 
+const FIXED_LIVERIES = {
+  airbus: {
+    name: 'Airbus House',
+    base: '#f4f7fa',
+    shadow: '#00205b',
+    stripe: '#0057a8',
+    trim: '#00a6d6',
+    foil: '#d1e6f2',
+    motif: 'sweep',
+  },
+  'cathay-pacific': {
+    name: 'Cathay Pacific',
+    base: '#dceceb',
+    shadow: '#00645a',
+    stripe: '#198479',
+    trim: '#366866',
+    foil: '#dceceb',
+    motif: 'ribbon',
+  },
+  delta: {
+    name: 'Delta Air Lines',
+    base: '#10264b',
+    shadow: '#082246',
+    stripe: '#9f1735',
+    trim: '#e51937',
+    foil: '#f4f6f8',
+    motif: 'chevron',
+  },
+  lufthansa: {
+    name: 'Lufthansa',
+    base: '#f5f7f9',
+    shadow: '#06193c',
+    stripe: '#102d56',
+    trim: '#ffcc00',
+    foil: '#f5f7f9',
+    motif: 'sweep',
+  },
+  'qatar-airways': {
+    name: 'Qatar Airways',
+    base: '#f6f7f9',
+    shadow: '#cdd1d4',
+    stripe: '#aeb5bc',
+    trim: '#5c0931',
+    foil: '#f6f7f9',
+    motif: 'ribbon',
+  },
+  'turkish-airlines': {
+    name: 'Turkish Airlines',
+    base: '#f6f7f8',
+    shadow: '#c70a23',
+    stripe: '#e12132',
+    trim: '#142943',
+    foil: '#f6f7f8',
+    motif: 'chevron',
+  },
+} as const satisfies Record<string, PaintScheme>;
+
 export const LIVERIES = {
   bourget: {
     name: 'Le Bourget 1989',
@@ -72,9 +129,15 @@ export const LIVERIES = {
     foil: '#ffc49a',
     motif: 'chevron',
   },
+  ...FIXED_LIVERIES,
 } as const satisfies Record<string, PaintScheme>;
 
 export type LiveryId = keyof typeof LIVERIES;
+export type FixedLiveryId = keyof typeof FIXED_LIVERIES;
+
+export function isFixedLivery(id: LiveryId): id is FixedLiveryId {
+  return Object.hasOwn(FIXED_LIVERIES, id);
+}
 
 export interface Marking {
   readonly visible: boolean;

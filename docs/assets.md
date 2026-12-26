@@ -13,7 +13,7 @@ python3 studio/sr22t/build.py
 python3 studio/a350/build.py
 python3 studio/c17/build.py
 python3 studio/an225/build.py
-pnpm exec vitest run tests/assets.test.ts tests/c17-clearance.test.ts tests/an225-clearance.test.ts tests/an225-action.test.ts
+pnpm exec vitest run tests/assets.test.ts tests/a350-*.test.ts tests/c17-clearance.test.ts tests/an225-clearance.test.ts tests/an225-action.test.ts
 ```
 
 To rebuild the piano bank, run `python3 studio/audio/build_piano.py Samples` with FFmpeg and the [Salamander Grand Piano v3 recordings](third-party.md#sound).
@@ -44,6 +44,15 @@ In the extended bind pose Vesper spans 60.38 m and measures 40.94 m from snout t
 - **Pigment** · [Grand Cayman blue iguana](https://nationalzoo.si.edu/animals/grand-cayman-blue-iguana) for Rime and [emerald tree monitor](https://commons.wikimedia.org/wiki/File:Varanus_prasinus_at_Manchester_Museum_03.jpg) for Verdigris.
 - **Tack and riders** · [flat leather reins](https://freedmanharness.com/products/flat-reins-with-finger-hold), [George Lawrence saddle](https://www.icollector.com/George-Lawrence-Saddle-Portland-Oregon-circa-1900_i30148515), [forward seat](https://content.scootboots.com/blogs/blog/get-your-horse-ready-for-the-retired-thoroughbred-makeover) and [rider fit and motion](riders.md).
 - **Combustion** · [Fire breathing in profile](https://susandennard.com/2010/01/04/reigniting-the-writing-flame/).
+
+## A350-1000 visual references
+
+The [Airbus A350-1000](https://www.aircraft.airbus.com/en/aircraft/a350/a350-1000) has a 64.75 m wingspan. Figure 2-2-0-991-002-C01 in the [A350 airport planning manual](https://www.aircraft.airbus.com/en/customer-care/fleet-wide-care/airport-operations-and-aircraft-characteristics/aircraft-characteristics) shows the 73.79 m length, wing outline and landing gear positions. The [clearance tests](../tests/a350-clearance.test.ts) check the tyres and doors as the gear moves.
+
+The [high-lift design](https://www.icas.org/icas_archive/ICAS2014/data/papers/2014_0298_paper.pdf), [Trent XWB fan](https://www.rolls-royce.com/~/media/Files/R/Rolls-Royce/documents/civil-aerospace-downloads/High-Res-posters/High-Res-poster_Trent-XWB.pdf), [main gear](https://commons.wikimedia.org/wiki/File:Airbus_A350-1000_landing_gear.jpg) and [flight deck](https://commons.wikimedia.org/wiki/File:Airbus_A-350_XWB_F-WWYB_cockpit_view.jpg) informed the [Blender build](../studio/a350). The [livery painter](../src/aircraft/models/a350/paint.ts) draws the markings in the browser with Canvas 2D.
+
+- **Custom** · Midnight Gold, Glacier, Meridian and Le Bourget 1989 use your airline name and social handles.
+- **Fixed** · Six unofficial designs draw on Airbus House, Cathay Pacific, Delta Air Lines, Lufthansa, Qatar Airways and Turkish Airlines. The aircraft keeps its Tailfin registration in every scheme.
 
 ## An-225 and Buran visual references
 

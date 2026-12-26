@@ -106,6 +106,7 @@ def _fairing(part, underside):
         aft = ramp((s - LEG_END) / 1.43)
         outer = ramp((x - OUTER) / apron)
         blend = 1 - (1 - fore) * (1 - end) * (1 - elbow * aft) * (1 - outer)
+        x -= max(0, x - OUTER) * 0.82 * ramp((s - LEG_END) / 0.30)
         x *= 1 - 0.16 * end
         low = _main_floor(x, s)
         return sign * x, low + blend * (underside(x, s) + 0.028 - low), s
