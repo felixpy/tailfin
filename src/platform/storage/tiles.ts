@@ -14,6 +14,7 @@ export class TileDiskCache {
   private clearing: Promise<boolean> | null = null;
   private writesSincePrune = 0;
   private pruning = false;
+  private quotaPrunes = 0;
 
   private async open(): Promise<Cache | null> {
     try {
@@ -99,6 +100,7 @@ export class TileDiskCache {
     const cache = await this.getCache();
     if (!cache) return;
     const url = buildCacheUrl(kind, z, x, y);
+    const quotaPrunes = this.quotaPrunes;
     try {
       const response = new Response(blob, {
         headers: {
@@ -114,7 +116,9 @@ export class TileDiskCache {
       }
     } catch (error) {
       // The browser can run out of bytes before we reach the entry limit.
-      if (error instanceof DOMException && error.name === 'QuotaExceededError' && !this.pruning) {
+      // A late rejection from the same burst of writes must not evict another batch.
+      if (this.pruning || this.quotaPrunes !== quotaPrunes) return;
+      if (error instanceof DOMException && error.name === 'QuotaExceededError') {
         await this.pruneExcessEntries(cache, true);
       }
     }
@@ -137,6 +141,7 @@ export class TileDiskCache {
       }
     } catch {
     } finally {
+      if (quotaExceeded) this.quotaPrunes++;
       this.pruning = false;
     }
   }

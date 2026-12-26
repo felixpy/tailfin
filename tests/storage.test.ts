@@ -147,6 +147,24 @@ describe('Tile cache ownership', () => {
     await vi.waitFor(() => expect(cache.put).toHaveBeenCalledTimes(3));
     expect(await (await tiles.getBlob('sat', 13, 3, 0))?.text()).toBe('new');
   });
+  it('does not evict twice when a concurrent quota failure arrives after pruning', async () => {
+    const { records, cache } = cacheDevice();
+    const tiles = new TileDiskCache();
+    for (let i = 0; i < 20; i++) records.set(String(i), new Response());
+    const error = new DOMException('Full', 'QuotaExceededError');
+    let rejectLate!: (error: Error) => void;
+    const late = new Promise<void>((_, reject) => {
+      rejectLate = reject;
+    });
+    cache.put.mockRejectedValueOnce(error).mockReturnValueOnce(late);
+    tiles.putBlob('sat', 13, 1, 0, new Blob(['a']));
+    tiles.putBlob('dem', 13, 2, 0, new Blob(['b']));
+    await vi.waitFor(() => expect(cache.delete).toHaveBeenCalled());
+    rejectLate(error);
+    await late.catch(() => {});
+    expect(cache.keys).toHaveBeenCalledOnce();
+    expect(records.size).toBe(Math.floor(20 * storageCatalog.tiles.retainFraction));
+  });
   it('keeps cached tiles on unrelated write failures', async () => {
     const { records, cache } = cacheDevice();
     records.set('existing', new Response());
