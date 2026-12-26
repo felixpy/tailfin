@@ -7,16 +7,32 @@ import {
 } from '@/config/fleet.catalog';
 import {
   CREATOR,
+  LIVERIES,
   type AircraftFinish,
   type VehicleFinish,
   type Insignia,
   type Marking,
+  type PaintScheme,
 } from '@/config/liveries.catalog';
 import { isRecord } from '@/platform/records';
 
 export const MARK_LIMITS = { airline: 24, github: 39, x: 15 } as const;
 export const MARKS = ['airline', 'github', 'x'] as const;
 export type Mark = keyof Insignia;
+
+export function allowsMark(scheme: PaintScheme, field: Mark): boolean {
+  return scheme.markings?.[field] !== false;
+}
+
+export function paintFinish(finish: AircraftFinish): AircraftFinish {
+  const scheme: PaintScheme = LIVERIES[finish.livery];
+  if (!scheme.markings) return finish;
+  const paint = { ...finish };
+  for (const field of MARKS) {
+    if (!allowsMark(scheme, field)) paint[field] = { visible: false, text: '' };
+  }
+  return paint;
+}
 
 export function factoryFinish(id: MarkableId): AircraftFinish;
 export function factoryFinish(id: AircraftId): VehicleFinish;

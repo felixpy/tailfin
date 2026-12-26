@@ -95,23 +95,24 @@ export function sponsor(
   y: number,
   w: number,
   h: number,
-  surface: 'cirrus' | 'wing' | 'airliner',
+  surface: 'cirrus' | 'wing' | 'airliner' | 'compact',
   accent: string,
 ) {
   if (!mark.visible || !mark.text) return;
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(w / 6, h);
-  const light = surface === 'cirrus';
-  const ink = light ? '#f5f8f7' : '#10243e';
+  const compact = surface === 'compact';
+  const scale = compact ? h : w / 6;
+  ctx.scale(scale, h);
+  const ink = compact ? accent : surface === 'cirrus' ? '#f5f8f7' : '#10243e';
   ctx.fillStyle = ink;
-  const diameter = { cirrus: 0.74, wing: 0.86, airliner: 0.91 }[surface];
+  const diameter = { cirrus: 0.74, wing: 0.86, airliner: 0.91, compact: 0.91 }[surface];
   const label = service === 'x' ? '@' + mark.text : mark.text;
-  const showWord = service === 'github' && label.length <= 9;
+  const showWord = !compact && service === 'github' && label.length <= 9;
   ctx.font = 'bold 100px Arial, sans-serif';
   const span = Math.min(
-    showWord ? 2.41 : 5.7 - diameter,
-    (ctx.measureText(label).width / 100) * 1.09,
+    showWord ? 2.41 : w / scale - 0.3 - diameter,
+    (ctx.measureText(label).width / 100) * (compact ? 0.96 : 1.09),
   );
   const group = diameter + 0.21 + span + (showWord ? 2.37 : 0);
   ctx.translate(-group / 2, 0);
@@ -121,7 +122,7 @@ export function sponsor(
     ctx.scale(diameter, 1);
     fillGlyph(
       ctx,
-      'M-.46 -.46H-.17L.48 .46H.19ZM-.44 .46H-.29L.44 -.46H.29Z M-.31 -.38H-.22L.32 .38H.23Z',
+      'M-.46 -.46H-.17L.047 -.153 .29 -.46H.44L.117 -.053 .48 .46H.19L-.036 .14 -.29 .46H-.44L-.107 .04Z M-.31 -.38H-.22L.32 .38H.23Z',
     );
   } else {
     ctx.scale(diameter / 23, 1 / 23);

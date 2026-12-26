@@ -52,7 +52,7 @@ The [Airbus A350-1000](https://www.aircraft.airbus.com/en/aircraft/a350/a350-100
 The [high-lift design](https://www.icas.org/icas_archive/ICAS2014/data/papers/2014_0298_paper.pdf), [Trent XWB fan](https://www.rolls-royce.com/~/media/Files/R/Rolls-Royce/documents/civil-aerospace-downloads/High-Res-posters/High-Res-poster_Trent-XWB.pdf), [main gear](https://commons.wikimedia.org/wiki/File:Airbus_A350-1000_landing_gear.jpg) and [flight deck](https://commons.wikimedia.org/wiki/File:Airbus_A-350_XWB_F-WWYB_cockpit_view.jpg) informed the [Blender build](../studio/a350). The [livery painter](../src/aircraft/models/a350/paint.ts) draws the markings in the browser with Canvas 2D.
 
 - **Custom** · Midnight Gold, Glacier, Meridian and Le Bourget 1989 use your airline name and social handles.
-- **Fixed** · Six unofficial designs draw on Airbus House, Cathay Pacific, Delta Air Lines, Lufthansa, Qatar Airways and Turkish Airlines. The aircraft keeps its Tailfin registration in every scheme.
+- **Branded** · Six unofficial designs retain the names and emblems of Airbus House, Cathay Pacific, Delta Air Lines, Lufthansa, Qatar Airways and Turkish Airlines. You can display GitHub and X handles above the windows on both sides. Every scheme keeps the Tailfin registration.
 
 ## An-225 and Buran visual references
 

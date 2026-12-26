@@ -1,4 +1,5 @@
-import { LIVERIES, isFixedLivery, type AircraftFinish } from '@/config/liveries.catalog';
+import { LIVERIES, type AircraftFinish } from '@/config/liveries.catalog';
+import { isBrandedLivery } from './fuselage-paint';
 
 export function paintWing(ctx: CanvasRenderingContext2D, { livery }: AircraftFinish) {
   const { base, shadow, foil, trim } = LIVERIES[livery];
@@ -44,15 +45,15 @@ export function paintWing(ctx: CanvasRenderingContext2D, { livery }: AircraftFin
     ctx.fillStyle = '#8d999f';
     ctx.fillRect(x * span - 4.7, 475, 9.4, 2.2);
   }
-  const fixed = isFixedLivery(livery);
-  ctx.fillStyle = !fixed ? base : livery === 'qatar-airways' ? trim : shadow;
+  const branded = isBrandedLivery(livery);
+  ctx.fillStyle = !branded ? base : livery === 'qatar-airways' ? trim : shadow;
   ctx.beginPath();
   ctx.moveTo(29.5 * span, 0);
   ctx.lineTo(30.15 * span, 1024);
   ctx.lineTo(2048, 1024);
   ctx.lineTo(2048, 0);
   ctx.fill();
-  if (!fixed) {
+  if (!branded) {
     line(trim, 19, [29.18, 0], [29.83, 1]);
     line(foil, 6, [29.39, 0], [30.04, 1]);
   }

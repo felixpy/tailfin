@@ -11,7 +11,7 @@ import type {
 } from '@/contracts';
 import { preferences } from '@/platform/storage/preferences';
 import { createAirframeCache } from './airframe-cache';
-import { readFinish } from './finish';
+import { paintFinish, readFinish } from './finish';
 import { bindPaint } from './flight-livery';
 import { createInspection } from './inspection';
 import { loadAirframe } from './registry';
@@ -54,7 +54,7 @@ export function createFleet({ disposables, renderer, initialRider, ...environmen
     const paintBody = binding && bindPaint(frame.exterior, binding, bag);
     function paint(finish: VehicleFinish) {
       paintBody?.(finish);
-      if ('airline' in finish) frame.action?.paint?.(finish);
+      if ('airline' in finish) frame.action?.paint?.(paintFinish(finish));
     }
     if (isPaintable(id)) paint(getFinish(id));
     if (frame.riders) {

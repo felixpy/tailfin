@@ -6,11 +6,13 @@ export interface PaintScheme {
   readonly trim: string;
   readonly foil: string;
   readonly motif: 'sweep' | 'ribbon' | 'chevron';
+  readonly markings?: { readonly [field in keyof Insignia]?: false };
 }
 
-const FIXED_LIVERIES = {
+export const LIVERIES = {
   airbus: {
     name: 'Airbus House',
+    markings: { airline: false },
     base: '#f4f7fa',
     shadow: '#00205b',
     stripe: '#0057a8',
@@ -20,6 +22,7 @@ const FIXED_LIVERIES = {
   },
   'cathay-pacific': {
     name: 'Cathay Pacific',
+    markings: { airline: false },
     base: '#dceceb',
     shadow: '#00645a',
     stripe: '#198479',
@@ -29,6 +32,7 @@ const FIXED_LIVERIES = {
   },
   delta: {
     name: 'Delta Air Lines',
+    markings: { airline: false },
     base: '#10264b',
     shadow: '#082246',
     stripe: '#9f1735',
@@ -38,6 +42,7 @@ const FIXED_LIVERIES = {
   },
   lufthansa: {
     name: 'Lufthansa',
+    markings: { airline: false },
     base: '#f5f7f9',
     shadow: '#06193c',
     stripe: '#102d56',
@@ -47,6 +52,7 @@ const FIXED_LIVERIES = {
   },
   'qatar-airways': {
     name: 'Qatar Airways',
+    markings: { airline: false },
     base: '#f6f7f9',
     shadow: '#cdd1d4',
     stripe: '#aeb5bc',
@@ -56,6 +62,7 @@ const FIXED_LIVERIES = {
   },
   'turkish-airlines': {
     name: 'Turkish Airlines',
+    markings: { airline: false },
     base: '#f6f7f8',
     shadow: '#c70a23',
     stripe: '#e12132',
@@ -63,9 +70,6 @@ const FIXED_LIVERIES = {
     foil: '#f6f7f8',
     motif: 'chevron',
   },
-} as const satisfies Record<string, PaintScheme>;
-
-export const LIVERIES = {
   bourget: {
     name: 'Le Bourget 1989',
     base: '#e7e6e1',
@@ -129,15 +133,9 @@ export const LIVERIES = {
     foil: '#ffc49a',
     motif: 'chevron',
   },
-  ...FIXED_LIVERIES,
 } as const satisfies Record<string, PaintScheme>;
 
 export type LiveryId = keyof typeof LIVERIES;
-export type FixedLiveryId = keyof typeof FIXED_LIVERIES;
-
-export function isFixedLivery(id: LiveryId): id is FixedLiveryId {
-  return Object.hasOwn(FIXED_LIVERIES, id);
-}
 
 export interface Marking {
   readonly visible: boolean;

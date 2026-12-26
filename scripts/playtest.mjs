@@ -264,6 +264,16 @@ try {
   assert.deepEqual(await marks(), ['TAILFIN']);
   await click('.tf-presets button:nth-child(2)');
   assert.deepEqual(await marks(), creator);
+  await click('[data-livery="cathay-pacific"]');
+  assert.deepEqual(await marks(), creator.slice(1));
+  await click('.tf-studio [data-mark="x"] [role="switch"]');
+  assert.deepEqual(await marks(), [creator[1]]);
+  await click('.tf-inspect-views button:nth-child(2)');
+  await snap('branded-livery');
+  await click('[data-livery="midnight"]');
+  assert.deepEqual(await marks(), creator.slice(0, 2));
+  await click('.tf-studio [data-mark="x"] [role="switch"]');
+  assert.deepEqual(await marks(), creator);
   await click('.tf-inspect-views button:last-child');
   await snap('tail');
   await esc();

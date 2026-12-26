@@ -1,7 +1,7 @@
 import { createPaint } from '@engine/three/canvas-texture';
 import type { Vehicle } from '@/plugins/sdk';
 import { LIVERIES, type AircraftFinish, type VehicleFinish } from '@/config/liveries.catalog';
-import { sameFinish } from './finish';
+import { paintFinish, sameFinish } from './finish';
 import type { DisposableBag } from '@engine/core/disposable';
 import * as THREE from 'three/webgpu';
 import { isMesh } from './mesh';
@@ -75,8 +75,9 @@ export function bindPaint(
     obj.material = Array.isArray(obj.material) ? obj.material.map(bind) : bind(obj.material);
   });
   let previous: AircraftFinish | undefined;
-  return (finish: VehicleFinish) => {
-    if (!('airline' in finish)) throw new Error('Missing aircraft markings');
+  return (value: VehicleFinish) => {
+    if (!('airline' in value)) throw new Error('Missing aircraft markings');
+    const finish = paintFinish(value);
     if (previous && sameFinish(previous, finish)) return;
     for (const [name, layer] of parts) {
       const { draw, field } = rig.surfaces.get(name)!;

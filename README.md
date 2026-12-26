@@ -85,7 +85,7 @@ Choose **Esc → Flyby → Share** to send a friend your view. They can paste th
 
 **Altitude** · Set a target in **Flight**. In Advanced, only autopilot follows that target. Each aircraft has its own [cruise altitude and ceiling](docs/flight.md). You can fly 15% above the selector limit on the four planes by taking manual control. Reset returns to the current vehicle’s cruise altitude.
 
-In **Hangar → Livery studio**, rotate the aircraft to preview each paint scheme. Each aircraft remembers its own finish. The [A350-1000](docs/assets.md#a350-1000-visual-references) offers four schemes you can personalise with your airline name and social handles, plus six with fixed markings. On the C-17, the tail emblem also appears on the parachutes. Custom names use the first and last initials, or the first two characters of a single word.
+In **Hangar → Livery studio**, rotate the aircraft to preview each paint scheme. Each aircraft remembers its own finish. On all ten [A350-1000](docs/assets.md#a350-1000-visual-references) schemes you can enter GitHub and X handles and choose which to show. Four also let you set your airline name. The other six keep their original names and emblems. On the C-17, the tail emblem also appears on the parachutes. Custom names use the first and last initials, or the first two characters of a single word.
 
 Tap for small corrections. Hold <kbd>L</kbd> to level the wings. In Advanced, you still control pitch.
 

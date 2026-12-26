@@ -1,4 +1,5 @@
-import { LIVERIES, type FixedLiveryId } from '@/config/liveries.catalog';
+import { LIVERIES } from '@/config/liveries.catalog';
+import type { BrandedLiveryId } from './fuselage-paint';
 import { fillGlyph } from '../../felix-signature';
 
 type Pen = CanvasRenderingContext2D;
@@ -150,7 +151,7 @@ const designs = {
   lufthansa: crane,
   'qatar-airways': oryx,
   'turkish-airlines': wildGoose,
-} satisfies Record<FixedLiveryId, (ctx: Pen, port: boolean) => void>;
+} satisfies Record<BrandedLiveryId, (ctx: Pen, port: boolean) => void>;
 
 function cap(ctx: Pen) {
   ctx.strokeStyle = 'rgba(12, 17, 28, .31)';
@@ -168,7 +169,7 @@ function cap(ctx: Pen) {
   ctx.stroke();
 }
 
-export function paintFixedFin(ctx: Pen, id: FixedLiveryId, port: boolean): void {
+export function paintBrandedFin(ctx: Pen, id: BrandedLiveryId, port: boolean): void {
   ctx.save();
   ctx.fillStyle = LIVERIES[id].shadow;
   ctx.fillRect(0, 0, 21, 11.2);

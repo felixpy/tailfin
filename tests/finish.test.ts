@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  allowsMark,
   cleanMark,
   factoryFinish,
   MARKS,
   markLength,
+  paintFinish,
   readFinish,
   sameFinish,
   tailLetters,
@@ -15,6 +17,20 @@ import { CREATOR, LIVERIES, TAILFIN_MARKS } from '@/config/liveries.catalog';
 import type { AircraftId } from '@/contracts';
 
 describe('Aircraft finishes', () => {
+  it('defaults to all markings and honours only the fields excluded by a scheme', () => {
+    const scheme = LIVERIES.glacier;
+    for (const field of MARKS) {
+      expect(allowsMark(scheme, field)).toBe(true);
+      const limited = { ...scheme, markings: { [field]: false as const } };
+      for (const key of MARKS) expect(allowsMark(limited, key)).toBe(key !== field);
+    }
+    const finish = { ...CREATOR, livery: 'airbus' } as const;
+    expect(paintFinish(finish)).toEqual({ ...finish, airline: { text: '', visible: false } });
+    expect(finish.airline).toEqual(CREATOR.airline);
+    const custom = { ...finish, livery: 'glacier' } as const;
+    expect(paintFinish(custom)).toBe(custom);
+  });
+
   it('validates unmarked palettes inside their own vehicle, without inheriting personal markings', () => {
     expect(factoryFinish('vesper')).toEqual({ livery: 'cinder' });
     for (const livery of FLEET.vesper.liveries) {
