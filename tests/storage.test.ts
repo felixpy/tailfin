@@ -49,7 +49,7 @@ describe('Device settings', () => {
     expect(local.write(factoryFinish('sr22t'))).toBe(true);
     expect(local.read()).toEqual(factoryFinish('sr22t'));
   });
-  it('preserves A350 markings and visibility across a saved fixed livery', () => {
+  it('preserves A350 markings and visibility across a saved branded livery', () => {
     device();
     const id = 'a350-1000';
     const slot = preferences.finish(id);

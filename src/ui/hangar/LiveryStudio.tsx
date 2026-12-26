@@ -6,6 +6,7 @@ import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-
 import { Check, RotateCcw, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import {
+  allowsMark,
   factoryFinish,
   MARKS,
   MARK_LIMITS,
@@ -23,10 +24,10 @@ import {
 } from '@/config/fleet.catalog';
 import {
   CREATOR,
-  isFixedLivery,
   TAILFIN_MARKS,
   LIVERIES,
   type AircraftFinish,
+  type Insignia,
   type PaintScheme,
 } from '@/config/liveries.catalog';
 import type { FlightRuntime } from '@/contracts';
@@ -137,7 +138,8 @@ function MarkingStudio({ id, handle, dismiss }: Props & { id: MarkableId }) {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(false);
   const [composing, setComposing] = useState<Mark>();
-  const fixed = isFixedLivery(draft.livery);
+  const fields = MARKS.filter((field) => allowsMark(LIVERIES[draft.livery], field));
+  const canEditAirline = fields.includes('airline');
   const activeSwatch = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     activeSwatch.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -147,25 +149,28 @@ function MarkingStudio({ id, handle, dismiss }: Props & { id: MarkableId }) {
   const update = (field: Mark, patch: Partial<AircraftFinish[Mark]>) => {
     setDraft((prev) => ({ ...prev, [field]: { ...prev[field], ...patch } }));
   };
-  const hide = () =>
-    setDraft((prev) => ({
-      ...prev,
-      airline: { ...prev.airline, visible: false },
-      github: { ...prev.github, visible: false },
-      x: { ...prev.x, visible: false },
-    }));
+  const setMarks = (preset?: Insignia) =>
+    setDraft((prev) => {
+      const next = { ...prev };
+      for (const field of fields)
+        next[field] = preset?.[field] ?? { ...prev[field], visible: false };
+      return next;
+    });
+  const hideAll = (
+    <Button onClick={() => setMarks()} disabled={!fields.some((field) => draft[field].visible)}>
+      {t('studio.hide')}
+    </Button>
+  );
   function apply() {
     try {
       const finish = { ...draft };
-      if (fixed) {
-        const saved = readFinish(id, handle.getFinish(id));
-        for (const field of MARKS) {
-          if (!validMark(field, draft[field].text)) {
-            finish[field] = {
-              text: saved[field].text,
-              visible: saved[field].visible && draft[field].visible,
-            };
-          }
+      const saved = readFinish(id, handle.getFinish(id));
+      for (const field of MARKS) {
+        if (!validMark(field, draft[field].text)) {
+          finish[field] = {
+            text: saved[field].text,
+            visible: saved[field].visible && draft[field].visible,
+          };
         }
       }
       dismiss(handle.applyFinish(id, finish));
@@ -212,19 +217,22 @@ function MarkingStudio({ id, handle, dismiss }: Props & { id: MarkableId }) {
               ))}
             </SegmentedControl>
           </fieldset>
-          {!fixed && (
-            <fieldset>
-              <legend>{t('studio.marks')}</legend>
-              <div className="tf-presets">
-                <Button onClick={() => setDraft({ ...draft, ...TAILFIN_MARKS })}>
-                  {TAILFIN_MARKS.airline.text}
-                </Button>
-                <Button onClick={() => setDraft({ ...draft, ...CREATOR })}>Felix Yang</Button>
-                <Button onClick={hide} disabled={!MARKS.some((field) => draft[field].visible)}>
-                  {t('studio.hide')}
-                </Button>
-              </div>
-              {MARKS.map((field) => {
+          {fields.length > 0 && (
+            <fieldset aria-label={t('studio.marks')}>
+              <legend className={canEditAirline ? undefined : 'tf-presets'}>
+                {t('studio.marks')}
+                {!canEditAirline && hideAll}
+              </legend>
+              {canEditAirline && (
+                <div className="tf-presets">
+                  <Button onClick={() => setMarks(TAILFIN_MARKS)}>
+                    {TAILFIN_MARKS.airline.text}
+                  </Button>
+                  <Button onClick={() => setMarks(CREATOR)}>Felix Yang</Button>
+                  {hideAll}
+                </div>
+              )}
+              {fields.map((field) => {
                 const mark = draft[field];
                 const issue = composing !== field && invalid(field);
                 const limit = MARK_LIMITS[field];
@@ -272,7 +280,7 @@ function MarkingStudio({ id, handle, dismiss }: Props & { id: MarkableId }) {
           </Button>
           <Button
             className="tf-primary"
-            disabled={!ready || (!fixed && (!!composing || MARKS.some(invalid)))}
+            disabled={!ready || !!composing || fields.some(invalid)}
             onClick={apply}
           >
             {t('studio.save')}

@@ -799,7 +799,7 @@ describe('Flight menu controls', () => {
     expect(dismiss).toHaveBeenCalledWith(true);
   });
 
-  it('keeps the A350 draft while switching between personal and fixed liveries', async () => {
+  it('keeps the A350 draft while switching between personal and branded liveries', async () => {
     const user = userEvent.setup();
     const { handle, dismiss, preview } = studio();
     await show(<LiveryStudio id="a350-1000" handle={handle} dismiss={dismiss} />);
@@ -827,9 +827,15 @@ describe('Flight menu controls', () => {
     for (const name of names.slice(4)) {
       await user.keyboard('{ArrowRight}');
       expect(choices.getByRole('radio', { name, checked: true })).toBe(document.activeElement);
-      expect(screen.queryByRole('textbox')).toBeNull();
-      expect(screen.queryByRole('switch')).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Hide all' })).toBeNull();
+      expect(screen.queryByRole('switch', { name: 'Show Airline' })).toBeNull();
+      expect(screen.queryByRole('textbox', { name: 'Airline' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Felix Yang' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'TAILFIN' })).toBeNull();
+      expect(screen.getAllByRole('switch')).toHaveLength(2);
+      expect(input('GitHub').value).toBe('my-flight');
+      expect(screen.getByRole('switch', { name: 'Show X' }).getAttribute('aria-checked')).toBe(
+        'false',
+      );
     }
     await user.keyboard('{ArrowRight}');
     expect(input('Airline').value).toBe('Sky Club');
@@ -838,11 +844,13 @@ describe('Flight menu controls', () => {
     await user.click(screen.getByRole('switch', { name: 'Show X' }));
     expect(input('X').value).toBe('my_flight');
     await user.click(choices.getByRole('radio', { name: 'Cathay Pacific' }));
+    fireEvent.input(input('GitHub'), { target: { value: 'crew-hub' } });
+    fireEvent.input(input('X'), { target: { value: 'crew_feed' } });
     const saved = {
       livery: 'cathay-pacific',
       airline: { text: 'Sky Club', visible: true },
-      github: { text: 'my-flight', visible: true },
-      x: { text: 'my_flight', visible: true },
+      github: { text: 'crew-hub', visible: true },
+      x: { text: 'crew_feed', visible: true },
     };
     await waitFor(() => expect(preview.paint).toHaveBeenLastCalledWith(saved));
     expect(handle.applyFinish).not.toHaveBeenCalled();
@@ -872,12 +880,13 @@ describe('Flight menu controls', () => {
     expect(scroll).not.toHaveBeenCalled();
   });
 
-  it('applies a fixed livery without invalid hidden edits erasing a saved handle', async () => {
+  it('validates visible handles on branded schemes and preserves a masked airline after an invalid edit', async () => {
     const user = userEvent.setup();
     const { handle, dismiss } = studio();
     const saved = {
       ...factoryFinish('a350-1000'),
       livery: 'delta',
+      airline: { text: 'Sky Club', visible: true },
       github: { text: 'sky-captain', visible: true },
     } as const;
     await show(
@@ -887,14 +896,20 @@ describe('Flight menu controls', () => {
         dismiss={dismiss}
       />,
     );
-    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Airline' })).toBeNull();
     const apply = screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' });
     await user.click(screen.getByRole('radio', { name: 'Glacier' }));
+    fireEvent.input(screen.getByRole('textbox', { name: 'Airline' }), { target: { value: '***' } });
     const github = screen.getByRole<HTMLInputElement>('textbox', { name: 'GitHub' });
     expect(github.value).toBe('sky-captain');
     fireEvent.input(github, { target: { value: 'bad--name' } });
     expect(apply.disabled).toBe(true);
     await user.click(screen.getByRole('radio', { name: 'Qatar Airways' }));
+    expect(screen.getByRole('alert')).toBeDefined();
+    expect(apply.disabled).toBe(true);
+    fireEvent.input(screen.getByRole('textbox', { name: 'GitHub' }), {
+      target: { value: 'sky-captain' },
+    });
     expect(screen.queryByRole('alert')).toBeNull();
     expect(apply.disabled).toBe(false);
     await user.click(apply);
@@ -904,7 +919,7 @@ describe('Flight menu controls', () => {
     });
   });
 
-  it('keeps a cleared handle hidden when returning from a fixed livery', async () => {
+  it('hides only editable handles on a branded livery and recovers the previous valid value', async () => {
     const user = userEvent.setup();
     const { handle, dismiss } = studio();
     const saved = {
@@ -915,18 +930,24 @@ describe('Flight menu controls', () => {
       show(<LiveryStudio id="a350-1000" handle={{ ...handle, getFinish }} dismiss={dismiss} />);
     await open(() => saved);
     await user.clear(screen.getByRole('textbox', { name: 'GitHub' }));
-    await user.click(screen.getByRole('button', { name: 'Hide all' }));
     await user.click(screen.getByRole('radio', { name: 'Delta Air Lines' }));
+    await user.click(screen.getByRole('button', { name: 'Hide all' }));
+    expect(screen.queryByRole('alert')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Apply' }));
     const finish = handle.applyFinish.mock.calls[0]![1];
     expect(finish).toMatchObject({
       livery: 'delta',
+      airline: saved.airline,
       github: { text: 'sky-captain', visible: false },
+      x: { ...saved.x, visible: false },
     });
     cleanup();
     await open(() => finish);
-    await user.click(screen.getByRole('radio', { name: 'Glacier' }));
     expect(screen.queryByRole('textbox')).toBeNull();
+    await user.click(screen.getByRole('radio', { name: 'Glacier' }));
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Airline' }).value).toBe(
+      saved.airline.text,
+    );
     await user.click(screen.getByRole('switch', { name: 'Show GitHub' }));
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'GitHub' }).value).toBe(
       'sky-captain',

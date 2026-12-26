@@ -1,4 +1,4 @@
-import { LIVERIES, type FixedLiveryId } from '@/config/liveries.catalog';
+import { LIVERIES, type LiveryId } from '@/config/liveries.catalog';
 import { fillGlyph } from '../../felix-signature';
 
 type Pen = CanvasRenderingContext2D;
@@ -207,9 +207,15 @@ const schemes = {
   lufthansa,
   'qatar-airways': qatar,
   'turkish-airlines': turkish,
-} satisfies Record<FixedLiveryId, (ctx: Pen, port: boolean) => void>;
+} satisfies Partial<Record<LiveryId, (ctx: Pen, port: boolean) => void>>;
 
-export function paintFixedBody(ctx: Pen, id: FixedLiveryId, port: boolean): void {
+export type BrandedLiveryId = keyof typeof schemes;
+
+export function isBrandedLivery(id: LiveryId): id is BrandedLiveryId {
+  return Object.hasOwn(schemes, id);
+}
+
+export function paintBrandedBody(ctx: Pen, id: BrandedLiveryId, port: boolean): void {
   ctx.save();
   schemes[id](ctx, port);
   ctx.restore();

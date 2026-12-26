@@ -2,35 +2,40 @@ import { DisposableBag } from '@engine/core/disposable';
 import { disposeObject3D } from '@engine/three/dispose';
 import * as THREE from 'three/webgpu';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { factoryFinish } from '@/aircraft/finish';
+import { allowsMark, factoryFinish, MARK_LIMITS, MARKS } from '@/aircraft/finish';
 import { bindPaint } from '@/aircraft/flight-livery';
+import * as markings from '@/aircraft/markings';
+import { isBrandedLivery, type BrandedLiveryId } from '@/aircraft/models/a350/fuselage-paint';
 import { airlinerRig } from '@/aircraft/models/a350/paint';
 import { FLEET, isAircraft, isLiveryChoice } from '@/config/fleet.catalog';
-import { isFixedLivery, type FixedLiveryId } from '@/config/liveries.catalog';
+import { LIVERIES } from '@/config/liveries.catalog';
 
 const id = 'a350-1000';
 const { model, tag, liveries } = FLEET[id];
 const editable = ['midnight', 'glacier', 'meridian', 'bourget'] as const;
-const fixed = [
+const branded = [
   'airbus',
   'cathay-pacific',
   'delta',
   'lufthansa',
   'qatar-airways',
   'turkish-airlines',
-] as const satisfies readonly FixedLiveryId[];
+] as const satisfies readonly BrandedLiveryId[];
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 function traceLettering() {
-  const labels = new Set<string>();
+  const labels: string[] = [];
   const noop = () => {};
   const gradient = () => ({ addColorStop: noop });
   const ctx = new Proxy(
     {
-      fillText: (text: string) => labels.add(text),
-      measureText: () => ({
-        width: 100,
+      fillText: (text: string) => labels.push(text),
+      measureText: (text: string) => ({
+        width: text.length * 56,
         actualBoundingBoxLeft: 50,
         actualBoundingBoxRight: 50,
         actualBoundingBoxAscent: 40,
@@ -47,18 +52,22 @@ function traceLettering() {
 }
 
 describe('A350-1000 finishes', () => {
-  it('keeps the original editable schemes and restricts fixed liveries to the A350', () => {
+  it('allows handles on every A350 scheme and reserves branded artwork for the A350', () => {
     expect(factoryFinish(id).livery).toBe('midnight');
-    expect(new Set(liveries.filter(isFixedLivery))).toEqual(new Set(fixed));
-    expect(new Set(liveries.filter((key) => !isFixedLivery(key)))).toEqual(new Set(editable));
+    expect(new Set(liveries.filter(isBrandedLivery))).toEqual(new Set(branded));
+    expect(new Set(liveries.filter((key) => !isBrandedLivery(key)))).toEqual(new Set(editable));
+    for (const key of liveries) {
+      const fields = MARKS.filter((field) => allowsMark(LIVERIES[key], field));
+      expect(fields, key).toEqual(isBrandedLivery(key) ? ['github', 'x'] : MARKS);
+    }
     const fleet = Object.keys(FLEET).filter(isAircraft);
-    for (const livery of fixed) {
+    for (const livery of branded) {
       const available = fleet.filter((key) => isLiveryChoice(key, livery));
       expect(available, livery).toEqual([id]);
     }
   });
 
-  it('removes personal lettering from fixed paint and restores it on editable finishes', () => {
+  it('paints both handles on each side without replacing the brand or losing personal titles', () => {
     const labels = traceLettering();
     const marks = {
       airline: { text: 'YUKON QUARTZ', visible: true },
@@ -71,15 +80,87 @@ describe('A350-1000 finishes', () => {
     );
     const mesh = new THREE.Mesh(bag.track(new THREE.BufferGeometry()), materials);
     const paint = bindPaint(mesh, airlinerRig(model, tag), bag);
-    const personal = [marks.airline.text, 'YQ', marks.github.text, '@' + marks.x.text];
-    for (const livery of ['midnight', ...fixed, ...editable] as const) {
-      labels.clear();
+    for (const livery of ['midnight', ...branded, ...editable] as const) {
+      labels.length = 0;
       paint({ ...marks, livery });
-      expect(labels.has(tag), livery).toBe(true);
-      const custom = personal.filter((text) => labels.has(text));
-      expect(custom, livery).toEqual(isFixedLivery(livery) ? [] : personal);
-      const brand = isFixedLivery(livery) ? livery.split('-')[0]! : 'yukon';
-      expect([...labels].join('').toLowerCase().replaceAll(' ', ''), livery).toContain(brand);
+      for (const label of [tag, marks.github.text, '@' + marks.x.text]) {
+        expect(
+          labels.filter((text) => text === label),
+          livery,
+        ).toHaveLength(2);
+      }
+      const hasBrand = isBrandedLivery(livery);
+      expect(labels.includes(marks.airline.text), livery).toBe(!hasBrand);
+      expect(labels.includes('YQ'), livery).toBe(!hasBrand);
+      const brand = hasBrand ? livery.split('-')[0]! : 'yukon';
+      expect(labels.join('').toLowerCase().replaceAll(' ', ''), livery).toContain(brand);
+    }
+    bag.dispose();
+  });
+
+  it('repaints only the fuselage when handles change and ignores a masked title', () => {
+    const labels = traceLettering();
+    const bag = new DisposableBag();
+    const skin = bag.track(new THREE.MeshStandardMaterial({ name: 'Skin' }));
+    const fin = bag.track(new THREE.MeshStandardMaterial({ name: 'Fin' }));
+    const mesh = new THREE.Mesh(bag.track(new THREE.BufferGeometry()), [skin, fin]);
+    const paint = bindPaint(mesh, airlinerRig(model, tag), bag, true);
+    const finish = { ...factoryFinish(id), livery: 'delta' } as const;
+    paint(finish);
+    const [body, tail] = mesh.material;
+    const before = [body!.map!.version, tail!.map!.version];
+    paint({ ...finish, airline: { text: 'Other name', visible: true } });
+    expect([body!.map!.version, tail!.map!.version]).toEqual(before);
+    for (const [github, x] of [
+      [false, true],
+      [true, false],
+      [false, false],
+    ] as const) {
+      labels.length = 0;
+      paint({
+        ...finish,
+        github: { ...finish.github, visible: github },
+        x: { ...finish.x, visible: x },
+      });
+      expect(labels).toContain('DELTA');
+      expect(labels.includes(finish.github.text)).toBe(github);
+      expect(labels.includes('@' + finish.x.text)).toBe(x);
+      expect(tail!.map!.version).toBe(before[1]);
+    }
+    bag.dispose();
+  });
+
+  it('keeps long handles on separate rows within the same fuselage space on both sides', () => {
+    const labels = traceLettering();
+    const sponsor = vi.spyOn(markings, 'sponsor');
+    const bag = new DisposableBag();
+    const skin = bag.track(new THREE.MeshStandardMaterial({ name: 'Skin' }));
+    const mesh = new THREE.Mesh(bag.track(new THREE.BufferGeometry()), skin);
+    const paint = bindPaint(mesh, airlinerRig(model, tag), bag);
+    const github = 'W'.repeat(MARK_LIMITS.github);
+    const x = 'W'.repeat(MARK_LIMITS.x);
+    for (const livery of branded) {
+      sponsor.mockClear();
+      labels.length = 0;
+      paint({
+        ...factoryFinish(id),
+        livery,
+        github: { text: github, visible: true },
+        x: { text: x, visible: true },
+      });
+      expect(labels, livery).toContain(github);
+      expect(labels, livery).toContain('@' + x);
+      expect(sponsor).toHaveBeenCalledTimes(4);
+      for (const side of [0, 2]) {
+        const [, , , left, top, width, height] = sponsor.mock.calls[side]!;
+        const [, , , right, bottom] = sponsor.mock.calls[side + 1]!;
+        expect(left).toBe(right);
+        expect(bottom - top).toBeGreaterThan(height);
+        const station = side === 0 ? left : 73.79 - left;
+        const [start, end] = livery === 'airbus' ? ([24, 41.7] as const) : ([43.1, 52.8] as const);
+        expect(station - width / 2).toBeGreaterThan(start);
+        expect(station + width / 2).toBeLessThan(end);
+      }
     }
     bag.dispose();
   });

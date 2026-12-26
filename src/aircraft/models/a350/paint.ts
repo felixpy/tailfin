@@ -1,8 +1,8 @@
 import { emblem, lettering, sponsor, title } from '../../markings';
-import { isFixedLivery, LIVERIES, type AircraftFinish } from '@/config/liveries.catalog';
+import { LIVERIES, type AircraftFinish } from '@/config/liveries.catalog';
 import type { PaintRig, Surface } from '../../flight-livery';
-import { paintFixedBody } from './fuselage-paint';
-import { paintFixedFin } from './fin-paint';
+import { isBrandedLivery, paintBrandedBody } from './fuselage-paint';
+import { paintBrandedFin } from './fin-paint';
 import { paintNacelle } from './nacelle-paint';
 import { paintWing } from './wing-paint';
 
@@ -88,6 +88,20 @@ function accessPanels(ctx: Ctx, port: boolean) {
   }
 }
 
+function paintHandles(ctx: Ctx, { github, x }: AircraftFinish, center: number, ink: string) {
+  const paired = github.visible && x.visible;
+  ctx.font = 'bold 100px Arial, sans-serif';
+  const stacked =
+    paired &&
+    Math.max(ctx.measureText(github.text).width, ctx.measureText('@' + x.text).width) > 750;
+  const dx = paired && !stacked ? 2.26 : 0;
+  const dy = stacked ? 0.34 : 0;
+  const width = dx ? 4.2 : 8.6;
+  const height = stacked ? 0.52 : 0.67;
+  sponsor(ctx, 'github', github, center - dx, -1.78 - dy, width, height, 'compact', ink);
+  sponsor(ctx, 'x', x, center + dx, -1.78 + dy, width, height, 'compact', ink);
+}
+
 function paintBody(ctx: Ctx, finish: AircraftFinish, model: string, tag: string) {
   const { base, shadow, trim } = LIVERIES[finish.livery];
   ctx.fillStyle = ICE;
@@ -100,8 +114,8 @@ function paintBody(ctx: Ctx, finish: AircraftFinish, model: string, tag: string)
     ctx.beginPath();
     ctx.rect(0, -3.4, LENGTH, 6.8);
     ctx.clip();
-    const fixed = isFixedLivery(finish.livery);
-    if (fixed) paintFixedBody(ctx, finish.livery, port);
+    const branded = isBrandedLivery(finish.livery);
+    if (branded) paintBrandedBody(ctx, finish.livery, port);
     else paintCustomBody(ctx, finish);
     accessPanels(ctx, port);
     if (!port) {
@@ -116,10 +130,14 @@ function paintBody(ctx: Ctx, finish: AircraftFinish, model: string, tag: string)
       finish.livery === 'cathay-pacific' ? 0.51 : -0.13,
       1.76,
       0.245,
-      fixed ? '#334053' : shadow,
+      branded ? '#334053' : shadow,
     );
-    if (fixed) lettering(ctx, tag, at(57.15), 0.05, 2.28, 0.37, '#334053');
-    else {
+    if (branded) {
+      lettering(ctx, tag, at(57.15), 0.05, 2.28, 0.37, '#334053');
+      const { livery } = finish;
+      const ink = livery === 'qatar-airways' || livery === 'turkish-airlines' ? trim : shadow;
+      paintHandles(ctx, finish, at(livery === 'airbus' ? 32.84 : 48.2), ink);
+    } else {
       const light = finish.livery === 'bourget';
       emblem(ctx, finish.airline, at(14.94), -1.84, 2.54, 1.49, light ? shadow : base, trim);
       title(ctx, finish.airline, at(32.84), -1.815, 16.78, 1.135, shadow, trim);
@@ -150,8 +168,8 @@ function airlinerFin(c: Ctx, finish: AircraftFinish) {
     c.beginPath();
     c.rect(0, 0, 21, 11.2);
     c.clip();
-    if (isFixedLivery(finish.livery)) {
-      paintFixedFin(c, finish.livery, port);
+    if (isBrandedLivery(finish.livery)) {
+      paintBrandedFin(c, finish.livery, port);
       c.restore();
       continue;
     }
