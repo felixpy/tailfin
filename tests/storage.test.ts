@@ -144,6 +144,53 @@ describe('Tile cache ownership', () => {
     expect(records.has('0')).toBe(false);
     expect(await (await tiles.getBlob('sat', 13, pruneInterval - 1, 0))?.text()).toBe('map');
   });
+  it('makes room once for concurrent quota failures below the entry limit', async () => {
+    const { records, cache } = cacheDevice();
+    const tiles = new TileDiskCache();
+    const response = new Response();
+    for (let i = 0; i < 20; i++) records.set(String(i), response);
+    const error = new DOMException('Full', 'QuotaExceededError');
+    cache.put.mockRejectedValueOnce(error).mockRejectedValueOnce(error);
+    tiles.putBlob('sat', 13, 1, 0, new Blob(['a']));
+    tiles.putBlob('dem', 13, 2, 0, new Blob(['b']));
+
+    await vi.waitFor(() => expect(cache.delete).toHaveBeenCalled());
+    expect(cache.keys).toHaveBeenCalledOnce();
+    expect(records.size).toBe(Math.floor(20 * storageCatalog.tiles.retainFraction));
+    expect(records.has('0')).toBe(false);
+    expect(records.has('19')).toBe(true);
+
+    tiles.putBlob('sat', 13, 3, 0, new Blob(['new']));
+    await vi.waitFor(() => expect(cache.put).toHaveBeenCalledTimes(3));
+    expect(await (await tiles.getBlob('sat', 13, 3, 0))?.text()).toBe('new');
+  });
+  it('does not evict twice when a concurrent quota failure arrives after pruning', async () => {
+    const { records, cache } = cacheDevice();
+    const tiles = new TileDiskCache();
+    for (let i = 0; i < 20; i++) records.set(String(i), new Response());
+    const error = new DOMException('Full', 'QuotaExceededError');
+    let rejectLate!: (error: Error) => void;
+    const late = new Promise<void>((_, reject) => {
+      rejectLate = reject;
+    });
+    cache.put.mockRejectedValueOnce(error).mockReturnValueOnce(late);
+    tiles.putBlob('sat', 13, 1, 0, new Blob(['a']));
+    tiles.putBlob('dem', 13, 2, 0, new Blob(['b']));
+    await vi.waitFor(() => expect(cache.delete).toHaveBeenCalled());
+    rejectLate(error);
+    await late.catch(() => {});
+    expect(cache.keys).toHaveBeenCalledOnce();
+    expect(records.size).toBe(Math.floor(20 * storageCatalog.tiles.retainFraction));
+  });
+  it('keeps cached tiles on unrelated write failures', async () => {
+    const { records, cache } = cacheDevice();
+    records.set('existing', new Response());
+    cache.put.mockRejectedValueOnce(new DOMException('Denied', 'SecurityError'));
+    new TileDiskCache().putBlob('dem', 10, 9, 8, new Blob(['x']));
+    await vi.waitFor(() => expect(cache.put).toHaveBeenCalledOnce());
+    expect(cache.keys).not.toHaveBeenCalled();
+    expect(records.has('existing')).toBe(true);
+  });
   it('survives a quota error, a cache read failure or a locked-down browser', async () => {
     const { caches, cache } = cacheDevice();
     const tiles = new TileDiskCache();
