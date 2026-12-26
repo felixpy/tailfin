@@ -38,7 +38,7 @@ export const PISTON_AUDIO: AudioProfile = {
 
 export const TURBOFAN_AUDIO: AudioProfile = {
   pistonGain: 0,
-  turbofans: { stationsM: [-9.62, 9.62], blades: 22, gain: 1 },
+  turbofans: { stationsM: [-10.5, 10.5], blades: 22, gain: 1 },
   cabinGain: 1,
   flapMotor: true,
   cabinCutoffHz: 920,

@@ -49,6 +49,23 @@ describe('Device settings', () => {
     expect(local.write(factoryFinish('sr22t'))).toBe(true);
     expect(local.read()).toEqual(factoryFinish('sr22t'));
   });
+  it('preserves A350 markings and visibility across a saved fixed livery', () => {
+    device();
+    const id = 'a350-1000';
+    const slot = preferences.finish(id);
+    const custom = {
+      livery: 'glacier',
+      airline: { text: 'Cloud Coast', visible: true },
+      github: { text: 'sky-region', visible: false },
+      x: { text: 'sky_watch', visible: true },
+    };
+    expect(slot.write(custom)).toBe(true);
+    expect(slot.write({ ...slot.read(), livery: 'cathay-pacific' })).toBe(true);
+    const restored = preferences.finish(id).read();
+    expect(restored).toEqual({ ...custom, livery: 'cathay-pacific' });
+    expect(slot.write({ ...restored, livery: custom.livery })).toBe(true);
+    expect(slot.read()).toEqual(custom);
+  });
   it('deduplicates and limits recent visits independently of bookmarks', () => {
     device();
     const site = coordinatePlace(parseCoordinates('48.88,2.29')!);

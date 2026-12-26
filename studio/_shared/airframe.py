@@ -176,11 +176,14 @@ class AirframePart:
         geo.polygons.foreach_set("material_index", [names.index(name) for name in self.finish])
         geo.polygons.foreach_set("use_smooth", self.smooth)
         if any(self.tex):
+            mapped = {name for name, pts in zip(self.finish, self.tex, strict=True) if pts}
             uv = geo.uv_layers.new(name="Livery")
-            for face, pts in zip(geo.polygons, self.tex, strict=True):
-                if pts:
-                    for index, tex in zip(face.loop_indices, pts, strict=True):
-                        uv.data[index].uv = tex
+            for face, name, pts in zip(geo.polygons, self.finish, self.tex, strict=True):
+                if not pts and name in mapped:
+                    continue
+                coords = pts or [(0, 0)] * face.loop_total
+                for index, tex in zip(face.loop_indices, coords, strict=True):
+                    uv.data[index].uv = tex
         if geo.validate(verbose=True):
             raise ValueError("Mesh repair was required for " + self.name)
         geo.update()
