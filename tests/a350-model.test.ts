@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { expect, it } from 'vitest';
-import { bindAirbusControls } from '@/aircraft/models/a350/animation';
+import { AIRCRAFT_MODULES } from '@/aircraft/registry';
 import type { AircraftRigUpdateInput } from '@/aircraft/runtime';
 import { loadTestModel } from './glb';
+import { meshes } from './mesh-clearance';
 
 const input: AircraftRigUpdateInput = {
   dt: 0,
@@ -18,84 +19,70 @@ const input: AircraftRigUpdateInput = {
   gearActual: 1,
 };
 
-async function rigged(bind = true) {
-  const scene = await loadTestModel('a350-1000');
-  scene.updateMatrixWorld(true);
-  const update = bind ? bindAirbusControls(scene) : () => {};
-  const pose = (patch: Partial<AircraftRigUpdateInput>) => {
-    update({ ...input, ...patch });
-    scene.updateMatrixWorld(true);
-  };
-  const box = (match: (name: string) => boolean) => {
-    const bounds = new THREE.Box3();
-    scene.traverse((node) => {
-      if (node instanceof THREE.Mesh && match(node.name)) bounds.expandByObject(node, true);
-    });
-    expect(bounds.isEmpty()).toBe(false);
-    return bounds;
-  };
-  const center = (match: (name: string) => boolean) => box(match).getCenter(new THREE.Vector3());
-  return { scene, pose, box, center };
+function trailingEdge(surface: THREE.Object3D) {
+  const axis = surface.name.startsWith('JetYaw') ? 'y' : 'x';
+  const position = (mesh: THREE.Mesh, index: number) =>
+    mesh.getVertexPosition(index, new THREE.Vector3()).applyMatrix4(mesh.matrixWorld);
+  const vertices = meshes(surface).flatMap((mesh) => {
+    const length = mesh.geometry.getAttribute('position').count;
+    return Array.from({ length }, (_, index) => ({ mesh, index, rest: position(mesh, index) }));
+  });
+  const span = vertices.map((v) => v.rest[axis]);
+  const middle = (Math.min(...span) + Math.max(...span)) / 2;
+  const nearest = Math.min(...span.map((s) => Math.abs(s - middle)));
+  const { mesh, index, rest } = vertices
+    .filter((v) => Math.abs(v.rest[axis] - middle) <= nearest + 0.01)
+    .reduce((a, b) => (a.rest.z > b.rest.z ? a : b));
+  return { name: surface.name, rest, delta: () => position(mesh, index).sub(rest) };
 }
 
-it('ships every control clip and the Tailfin nodes', { timeout: 20_000 }, async () => {
-  const { scene } = await rigged();
-  const clips = scene.animations.map((clip) => clip.name);
-  for (const name of ['aileron', 'elevator', 'rudder', 'flaps', 'gear', 'fan_spin.1', 'fan_spin.3'])
-    expect(clips).toContain(name);
-  const port = scene.getObjectByName('NavLight_Port')!;
-  const stbd = scene.getObjectByName('NavLight_Stbd')!;
-  expect(port.position.x).toBeLessThan(-30);
-  expect(stbd.position.x).toBeGreaterThan(30);
-  expect(scene.getObjectByName('Rotor_L')!.position.x).toBeLessThan(0);
-  expect(scene.getObjectByName('Rotor_R')!.position.x).toBeGreaterThan(0);
-});
-
-it(
-  'stands on the contact plane parked, extends its struts in flight, stows the gear and retraces the same pose',
+it.each(['a350-1000', 'c-17', 'an-225'] as const)(
+  'moves the %s trailing edges with the flight controls and returns them to neutral',
   { timeout: 20_000 },
-  async () => {
-    const tyres = (name: string) => name.startsWith('tyres');
-    // As modelled (parked strut compression) the tyres touch Tailfin's contact plane.
-    expect((await rigged(false)).box(tyres).min.y).toBeCloseTo(-6.22, 2);
-    const { pose, box } = await rigged();
-    // Tailfin has no ground state: the struts hang fully extended, as airborne.
-    pose({ gearActual: 1 });
-    const hanging = box(tyres).min.y;
-    expect(hanging).toBeLessThan(-6.22);
-    expect(hanging).toBeGreaterThan(-6.22 - 0.6);
-    pose({ gearActual: 0 });
-    const stowed = box(tyres).min.y;
-    expect(stowed).toBeGreaterThan(-6.22 + 2);
-    pose({ gearActual: 0.5 });
-    const midway = box(tyres).min.y;
-    expect(midway).toBeGreaterThan(hanging);
-    expect(midway).toBeLessThan(stowed);
-    pose({ gearActual: 1 });
-    pose({ gearActual: 0.5 });
-    expect(box(tyres).min.y).toBeCloseTo(midway, 6);
+  async (id) => {
+    const scene = await loadTestModel(id);
+    scene.updateMatrixWorld(true);
+    const update = AIRCRAFT_MODULES[id].bindControls(scene);
+    const pose = (patch: Partial<AircraftRigUpdateInput>) => {
+      update({ ...input, ...patch });
+      scene.updateMatrixWorld(true);
+    };
+    const edges = (match: RegExp, count: number) => {
+      const parts: THREE.Object3D[] = [];
+      scene.traverse((node) => {
+        if (match.test(node.name)) parts.push(node);
+      });
+      expect(parts, match.source).toHaveLength(count);
+      return parts.map(trailingEdge);
+    };
+
+    const ailerons = edges(/^JetRoll[LR]\d+$/, 4);
+    const elevators = edges(/^JetPitch[LR]\d*$/, id === 'an-225' ? 4 : 2);
+    const rudders = edges(/^JetYaw(?:[LR]\d+)?$/, id === 'an-225' ? 4 : 1);
+    const flaps = edges(/^JetFlap[LR]\d+$/, id === 'an-225' ? 6 : 4);
+
+    for (const sign of [1, -1]) {
+      pose({ aileronDeflection: sign });
+      for (const { name, rest, delta } of ailerons)
+        expect(delta().y * sign * Math.sign(rest.x), name).toBeGreaterThan(0.01);
+      pose({ elevatorDeflection: sign });
+      for (const { name, delta } of elevators) expect(delta().y * sign, name).toBeGreaterThan(0.01);
+      pose({ rudderDeflection: sign * 0.65 });
+      for (const { name, delta } of rudders)
+        expect.soft(delta().x * sign, `${name} at ${sign * 0.65}`).toBeGreaterThan(0.01);
+      pose({});
+      for (const { name, delta } of [...ailerons, ...elevators, ...rudders])
+        expect(delta().length(), name).toBeLessThan(1e-6);
+    }
+
+    pose({ flapsActual: 0.5 });
+    const halfway = flaps.map(({ delta }) => delta().y);
+    pose({ flapsActual: 1 });
+    for (const [i, { name, delta }] of flaps.entries()) {
+      expect(halfway[i], name).toBeLessThan(-0.01);
+      expect(delta().y, name).toBeLessThan(halfway[i]!);
+    }
+    pose({});
+    for (const { name, delta } of flaps) expect(delta().length(), name).toBeLessThan(1e-6);
   },
 );
-
-it('moves the surfaces with Tailfin signs', { timeout: 20_000 }, async () => {
-  const { pose, center } = await rigged();
-  // Aileron meshes sit outboard on each wing; Tailfin's +X is starboard.
-  const aileron = (side: number) => (name: string) =>
-    name.startsWith('aileron') && Math.sign(center((n) => n === name).x) === side;
-  pose({});
-  const rest = { port: center(aileron(-1)), stbd: center(aileron(1)) };
-  const elevator = center((n) => n.startsWith('elevator'));
-  const rudder = center((n) => n === 'rudder');
-  const flaps = center((n) => /^flap\d+$/.test(n));
-  pose({ aileronDeflection: 1, elevatorDeflection: 1, rudderDeflection: 1, flapsActual: 1 });
-  // Roll right: right trailing edge up, left down.
-  expect(center(aileron(-1)).y).toBeLessThan(rest.port.y);
-  expect(center(aileron(1)).y).toBeGreaterThan(rest.stbd.y);
-  // Nose up: elevator trailing edge up. Nose right: rudder trailing edge to starboard.
-  expect(center((n) => n.startsWith('elevator')).y).toBeGreaterThan(elevator.y);
-  expect(center((n) => n === 'rudder').x).toBeGreaterThan(rudder.x);
-  // Flaps extend aft and down.
-  const deployed = center((n) => /^flap\d+$/.test(n));
-  expect(deployed.z).toBeGreaterThan(flaps.z);
-  expect(deployed.y).toBeLessThan(flaps.y);
-});

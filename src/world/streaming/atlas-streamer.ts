@@ -56,7 +56,6 @@ export interface OriginRebaseResult {
   readonly shiftZ: number;
   readonly originLat: number;
   readonly originLon: number;
-  /** Maps a second actor from the previous tangent frame into the new one. */
   reproject(x: number, z: number): { x: number; z: number };
 }
 
@@ -205,7 +204,6 @@ export function createAtlasStreamer(init: AtlasStreamerInit): AtlasStreamerHandl
     },
   });
 
-  // The synchronous bootstrap and incremental rebuilds use the same staging arrays.
   const preload = (epoch: number) => {
     preloading = true;
     return pumper.preloadOriginAsync(epoch, lastFwdX, lastFwdZ).finally(() => {
@@ -216,7 +214,6 @@ export function createAtlasStreamer(init: AtlasStreamerInit): AtlasStreamerHandl
 
   const setGlobalOrigin = (lat: number, lon: number, label?: string, heading?: number): void => {
     if (disposed) return;
-    // Resetting a camera or flight at the current origin must not evict its live mosaic.
     if (lat === geo.latDeg && Math.abs(lon - geo.lonDeg) < 1e-9 && farSlot.ready) {
       originLabel = label ?? originLabel;
       return;
@@ -403,7 +400,7 @@ export function createAtlasStreamer(init: AtlasStreamerInit): AtlasStreamerHandl
         MID_SNAP_METERS,
         false,
       );
-      if (pumper.stats.detailTilesPending < 6 && pumper.stats.farTilesPending < 8) {
+      if (pumper.stats.farTilesPending < 8) {
         pumper.pumpCascade(
           farSlot,
           farSlot.targetCenterX,

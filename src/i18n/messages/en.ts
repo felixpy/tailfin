@@ -107,6 +107,10 @@ export const messages = {
     session: 'Storage unavailable. This choice lasts until you reload.',
   },
   app: {
+    gpuFailed: 'WebGPU couldn’t start',
+    switchBrowser:
+      'Enable graphics acceleration and reload. To try a different browser on this computer, keep this window open and paste the link there.',
+    copyAddress: 'Copy game link',
     prepare: 'Preparing flight',
     unsupported: 'This flight requires WebGPU',
     requirements:
@@ -154,6 +158,11 @@ export const messages = {
     auto: 'Autopilot',
     takeOver: 'Pitch, roll or yaw to take control',
     response: 'Control response',
+    handling: 'Handling',
+    throttle: 'Throttle',
+    handlingHelp:
+      'With autopilot off, you control the throttle. Pulling back too hard can cause a stall.',
+    autopilotPreset: 'Autopilot preset altitude',
     level: 'Auto-level',
     release: 'Release the controls to level out',
     hold: 'Release the controls to hold bank and pitch',
@@ -169,6 +178,10 @@ export const messages = {
     camera: 'Camera',
     hud: 'Flight HUD',
     hudHelp: 'Heading, altitude, speed and guidance',
+  },
+  handling: {
+    assisted: 'Assisted',
+    advanced: 'Advanced',
   },
   response: {
     gentle: 'Gentle',

@@ -10,7 +10,6 @@ import (
 	"time"
 )
 
-// Changing the origin hides the player's browser-local album and preferences.
 const host = "127.0.0.1:37269"
 const origin = "http://" + host
 
@@ -19,7 +18,7 @@ type desktop struct {
 	Platform string `json:"platform"`
 }
 
-func launch(root fs.FS, build desktop, serveOnly bool) error {
+func launch(root fs.FS, build desktop, serveOnly bool, browserChoice string) error {
 	windows := &windowTracker{}
 	site, err := newSite(root, build, windows, updateClient())
 	if err != nil {
@@ -36,12 +35,14 @@ func launch(root fs.FS, build desktop, serveOnly bool) error {
 		fmt.Println(origin + "/")
 		return server.Serve(listener)
 	}
-	if err := openWindow(origin + "/"); err != nil {
-		return err
-	}
 	defer server.Close()
-	ended := make(chan error, 1)
+	ended := make(chan error, 2)
 	go func() { ended <- server.Serve(listener) }()
+	go func() {
+		if err := openWindow(browserChoice, browserOptions()); err != nil {
+			ended <- err
+		}
+	}()
 	timeout := time.Now().Add(time.Minute)
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
@@ -57,8 +58,6 @@ func launch(root fs.FS, build desktop, serveOnly bool) error {
 	}
 }
 
-// A window can be handed off to a running browser. Its event stream, unlike
-// the process ID, follows the lifetime of the page through that handoff.
 type windowTracker struct {
 	mu        sync.Mutex
 	count     int
@@ -72,11 +71,10 @@ func (windows *windowTracker) finished(now, timeout time.Time) (bool, error) {
 		return false, nil
 	}
 	if !windows.lastClose.IsZero() {
-		// Leave time for a reload or an EventSource reconnect.
 		return now.Sub(windows.lastClose) >= 8*time.Second, nil
 	}
 	if now.After(timeout) {
-		return true, errors.New("Tailfin didn't connect to the browser. Check that Chrome or Edge can open local pages, then try again.")
+		return true, errors.New("Tailfin didn't connect to the browser. Check that it can open local pages or try another browser with --browser.")
 	}
 	return false, nil
 }

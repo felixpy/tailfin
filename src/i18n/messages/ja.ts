@@ -107,6 +107,10 @@ export const messages = {
     session: '設定を保存できません。再読み込みまで有効です。',
   },
   app: {
+    gpuFailed: 'WebGPU を起動できませんでした',
+    switchBrowser:
+      'グラフィック アクセラレーションを有効にして再読み込みしてください。このパソコンで別のブラウザーを試す場合は、このウィンドウを開いたまま、リンクを別のブラウザーに貼り付けてください。',
+    copyAddress: 'ゲームのリンクをコピー',
     prepare: 'フライトを準備中',
     unsupported: '飛行には WebGPU が必要です',
     requirements:
@@ -154,6 +158,11 @@ export const messages = {
     auto: '自動操縦',
     takeOver: 'ピッチ、ロール、ヨーの操作で手動操縦に切り替え',
     response: '操縦の応答性',
+    handling: '操縦特性',
+    throttle: 'スロットル',
+    handlingHelp:
+      '手動操縦ではスロットルを自分で調整します。操縦桿を引きすぎると失速することがあります。',
+    autopilotPreset: '自動操縦の設定高度',
     level: '自動水平復帰',
     release: '手を離すと水平飛行に戻ります',
     hold: '手を離すとバンク角とピッチ角を維持します',
@@ -169,6 +178,10 @@ export const messages = {
     camera: 'カメラ',
     hud: '飛行 HUD',
     hudHelp: '機首方位、高度、速度、飛行案内を表示',
+  },
+  handling: {
+    assisted: 'アシスト',
+    advanced: '上級',
   },
   response: {
     gentle: '緩やか',

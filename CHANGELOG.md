@@ -6,6 +6,20 @@
 
 <!-- commits:end -->
 
+## 0.1.1
+
+### Highlights
+
+- Fly in Safari on Mac or Firefox on Mac and Windows. If none of the supported browsers opens, Tailfin tries your default browser.
+- If WebGPU can’t start, copy the game link and open it in another browser on the same computer.
+- Tailfin now retries missing map tiles after a temporary network failure.
+
+### Updating from 0.1.0
+
+Close Tailfin and [replace the app or EXE](https://tailfin.felixpy.com/#installers). In the same browser profile, your photos and settings stay in place. Before switching browsers, download any photos you want to keep from Album.
+
+Playing requires WebGPU and hardware acceleration. Windows builds are unsigned. Mac builds use an ad hoc signature and are not notarized. See the [installation guide](https://github.com/felixpy/tailfin/blob/v0.1.1/docs/releases.md#installation) to verify your download.
+
 ## 0.1.0
 
 ### Highlights

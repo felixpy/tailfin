@@ -110,6 +110,10 @@ export const messages = {
     session: 'Enregistrement impossible. Ce choix reste actif jusqu’au rechargement.',
   },
   app: {
+    gpuFailed: 'Impossible de démarrer WebGPU',
+    switchBrowser:
+      'Activez l’accélération graphique et rechargez la page. Pour essayer un autre navigateur sur cet ordinateur, laissez cette fenêtre ouverte et collez le lien dans l’autre navigateur.',
+    copyAddress: 'Copier le lien du jeu',
     prepare: 'Préparation du vol',
     unsupported: 'Ce vol nécessite WebGPU',
     requirements:
@@ -158,6 +162,11 @@ export const messages = {
     auto: 'Pilote automatique',
     takeOver: 'Agissez sur le manche ou le palonnier pour reprendre la main',
     response: 'Réactivité des commandes',
+    handling: 'Pilotage',
+    throttle: 'Manette des gaz',
+    handlingHelp:
+      'Sans pilote automatique, vous gérez les gaz. Tirer trop fort sur le manche peut provoquer un décrochage.',
+    autopilotPreset: 'Altitude présélectionnée pour le pilote automatique',
     level: 'Remise à plat auto',
     release: 'Relâchez pour revenir en vol horizontal',
     hold: 'Relâchez pour garder l’inclinaison et l’assiette',
@@ -173,6 +182,10 @@ export const messages = {
     camera: 'Caméra',
     hud: 'HUD de vol',
     hudHelp: 'Cap, altitude, vitesse et guidage',
+  },
+  handling: {
+    assisted: 'Assisté',
+    advanced: 'Avancé',
   },
   response: {
     gentle: 'Douce',

@@ -110,6 +110,10 @@ export const messages = {
     session: 'Opslaan lukt niet. De keuze geldt tot je de pagina herlaadt.',
   },
   app: {
+    gpuFailed: 'WebGPU kon niet starten',
+    switchBrowser:
+      'Schakel grafische versnelling in en laad de pagina opnieuw. Wil je een andere browser op deze computer proberen? Laat dit venster open en plak de link in die browser.',
+    copyAddress: 'Link naar het spel kopiëren',
     prepare: 'Vlucht voorbereiden',
     unsupported: 'Voor deze vlucht is WebGPU nodig',
     requirements:
@@ -158,6 +162,11 @@ export const messages = {
     auto: 'Automatische piloot',
     takeOver: 'Neem over met het hoogte-, rol- of richtingsroer',
     response: 'Stuurrespons',
+    handling: 'Vlieggedrag',
+    throttle: 'Gashendel',
+    handlingHelp:
+      'Zonder automatische piloot regel je zelf het gas. Als je te hard aan de stuurknuppel trekt, kan het vliegtuig overtrekken.',
+    autopilotPreset: 'Ingestelde hoogte voor de automatische piloot',
     level: 'Automatisch rechtzetten',
     release: 'Laat los om weer horizontaal te vliegen',
     hold: 'Laat los om de stand van neus en vleugels te behouden',
@@ -173,6 +182,10 @@ export const messages = {
     camera: 'Camera',
     hud: 'Vlucht-HUD',
     hudHelp: 'Koers, hoogte, snelheid en begeleiding',
+  },
+  handling: {
+    assisted: 'Ondersteund',
+    advanced: 'Geavanceerd',
   },
   response: {
     gentle: 'Rustig',

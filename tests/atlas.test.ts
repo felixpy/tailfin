@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PerspectiveCamera, Quaternion, Vector2, Vector3 } from 'three/webgpu';
 import { DEFAULT_AIRCRAFT, FLEET } from '@/config/fleet.catalog';
-import type { CameraProfile } from '@/config/camera-profiles';
 import { GLOBAL_LANDMARKS } from '@/navigation';
 import { approachPoint, atlasConditions, overflight } from '@/navigation/overflight';
 import { defocus } from '@/camera/depth-of-field';
@@ -91,6 +90,21 @@ function rigFlight(profile: CameraRigUpdateInput['profile'] = FLEET[DEFAULT_AIRC
 }
 
 describe('Chase camera', () => {
+  it('crosses inverted flight without swinging the trailing camera at the bank wrap', () => {
+    const { inputs, camera, frame, ac } = rigFlight();
+    inputs.cameraMode = 'chase';
+    inputs.bankRightRad = Math.PI - 0.001;
+    frame();
+    const before = camera.position.clone();
+    const angle = camera.quaternion.clone();
+    inputs.bankRightRad = -Math.PI + 0.001;
+    for (let i = 0; i < 60; i++) frame();
+    expect(camera.position.distanceTo(before) / before.distanceTo(ac)).toBeLessThan(0.001);
+    expect(camera.quaternion.angleTo(angle)).toBeLessThan(0.001);
+    inputs.dt = 0;
+    frame();
+    expect(camera.position.distanceTo(before) / before.distanceTo(ac)).toBeLessThan(0.001);
+  });
   it.each(Object.keys(FLEET))('orbits above and below %s, including a full turn', (id) => {
     const profile = FLEET[id as keyof typeof FLEET].camera;
     const { rig, inputs, camera, frame, ac } = rigFlight(profile);
@@ -252,18 +266,7 @@ describe('Camera mounts', () => {
 
   it.each([
     { profile: FLEET.sr22t.camera, pitch: -4.5, cockpit: 60, side: 50, x: -7.95, near: 3.2 },
-    {
-      // The A350-1000 ships without a flight deck; its cabin-window mount is tested with a widebody deck.
-      profile: {
-        ...FLEET['a350-1000'].camera,
-        cockpit: { pitchDeg: -13, fov: 66, shadowHalfExtentM: 2.35, eyeOffsetM: [0, 0.08, -0.03] },
-      } satisfies CameraProfile,
-      pitch: -13,
-      cockpit: 66,
-      side: 58,
-      x: -3.11,
-      near: 0.18,
-    },
+    { profile: FLEET['a350-1000'].camera, pitch: -13, cockpit: 66, side: 58, x: -3.11, near: 0.18 },
   ])(
     'preserves the $cockpit° flight deck and the side mount through a camera cut',
     ({ profile, pitch, cockpit, side, x, near }) => {

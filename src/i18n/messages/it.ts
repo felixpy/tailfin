@@ -110,6 +110,10 @@ export const messages = {
     session: 'Salvataggio non disponibile. La scelta vale fino alla ricarica.',
   },
   app: {
+    gpuFailed: 'Impossibile avviare WebGPU',
+    switchBrowser:
+      'Attiva l’accelerazione grafica e ricarica la pagina. Per provare un altro browser su questo computer, lascia aperta questa finestra e incolla il link nell’altro browser.',
+    copyAddress: 'Copia link del gioco',
     prepare: 'Preparazione del volo',
     unsupported: 'Per volare serve WebGPU',
     requirements:
@@ -157,6 +161,11 @@ export const messages = {
     auto: 'Pilota automatico',
     takeOver: 'Usa la cloche o il timone per prendere il controllo',
     response: 'Risposta dei comandi',
+    handling: 'Pilotaggio',
+    throttle: 'Manetta',
+    handlingHelp:
+      'Senza pilota automatico, gestisci tu la manetta. Tirare troppo la cloche può causare uno stallo.',
+    autopilotPreset: 'Quota preselezionata per il pilota automatico',
     level: 'Livellamento automatico',
     release: 'Rilascia i comandi per tornare in volo livellato',
     hold: 'Rilascia i comandi per mantenere rollio e beccheggio',
@@ -172,6 +181,10 @@ export const messages = {
     camera: 'Visuale',
     hud: 'HUD di volo',
     hudHelp: 'Prua, quota, velocità e guida',
+  },
+  handling: {
+    assisted: 'Assistito',
+    advanced: 'Avanzato',
   },
   response: {
     gentle: 'Dolce',

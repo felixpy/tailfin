@@ -107,6 +107,10 @@ export const messages = {
     session: '無法儲存偏好設定，重新整理後會還原。',
   },
   app: {
+    gpuFailed: '無法啟動 WebGPU',
+    switchBrowser:
+      '請開啟圖形加速後重新載入。如要改用其他瀏覽器，請保持此視窗開啟，將遊戲連結貼到這台電腦上的另一個瀏覽器。',
+    copyAddress: '複製遊戲連結',
     prepare: '正在準備飛行',
     unsupported: '飛行需要 WebGPU 支援',
     requirements:
@@ -154,6 +158,10 @@ export const messages = {
     auto: '自動駕駛',
     takeOver: '手動控制俯仰、滾轉或偏航即可接手',
     response: '操控反應',
+    handling: '操縱方式',
+    throttle: '油門',
+    handlingHelp: '手動飛行時需自行控制油門。拉桿過猛可能導致失速。',
+    autopilotPreset: '自動駕駛預選高度',
     level: '自動改平',
     release: '放開後自動恢復水平飛行',
     hold: '放開後保持目前的傾角與俯仰角',
@@ -169,6 +177,10 @@ export const messages = {
     camera: '視角',
     hud: '飛行資訊列',
     hudHelp: '顯示航向、高度、速度與飛行引導',
+  },
+  handling: {
+    assisted: '輔助',
+    advanced: '進階',
   },
   response: {
     gentle: '柔和',

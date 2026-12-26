@@ -6,15 +6,20 @@ import (
 	"path/filepath"
 )
 
-func browserPaths() []string {
+func browserOptions() []browser {
 	roots := []string{"/Applications"}
 	if home, err := os.UserHomeDir(); err == nil {
 		roots = append(roots, filepath.Join(home, "Applications"))
 	}
-	return installations(roots, []string{
-		"Google Chrome.app/Contents/MacOS/Google Chrome",
-		"Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-	})
+	return []browser{
+		installedBrowser("chrome", roots, "Google Chrome.app/Contents/MacOS/Google Chrome"),
+		installedBrowser("edge", roots, "Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
+		{"safari", func(url string) error {
+			return exec.Command("/usr/bin/open", "-b", "com.apple.Safari", url).Run()
+		}},
+		installedBrowser("firefox", roots, "Firefox.app/Contents/MacOS/firefox"),
+		{"default", func(url string) error { return exec.Command("/usr/bin/open", url).Run() }},
+	}
 }
 
 func showError(msg string) {

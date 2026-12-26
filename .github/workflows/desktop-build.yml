@@ -35,10 +35,10 @@ jobs:
             runner: windows-2025
             file: Tailfin-Windows-x64.exe
           - target: darwin-arm64
-            runner: macos-15
+            runner: macos-26
             file: Tailfin-macOS-arm64.dmg
           - target: darwin-amd64
-            runner: macos-15
+            runner: macos-15-intel
             file: Tailfin-macOS-x64.dmg
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
@@ -85,10 +85,10 @@ jobs:
           binary="$app/Contents/MacOS/Tailfin"
           if [[ "$TARGET" == darwin-arm64 ]]; then
             lipo "$binary" -verify_arch arm64
-            node scripts/release-smoke.mjs "$TARGET" "$binary"
           else
             lipo "$binary" -verify_arch x86_64
           fi
+          node scripts/release-smoke.mjs "$TARGET" "$binary"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: desktop-${{ matrix.target }}

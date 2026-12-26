@@ -123,27 +123,12 @@ const aircraft = {
     retractableGear: true,
     seat: cockpit,
     markings: true,
-    liveries: [
-      'airbus',
-      'cathay-pacific',
-      'delta',
-      'lufthansa',
-      'qatar-airways',
-      'turkish-airlines',
-      'midnight',
-      'glacier',
-      'meridian',
-      'bourget',
-    ],
+    liveries: ['midnight', 'glacier', 'meridian', 'bourget'],
     art: A350,
     motion: HEAVY_CRUISE,
     camera: HEAVY_CAMERA,
-    // Our A350-1000's fan hubs sit 10.37 m either side of the centreline.
-    audio: {
-      ...TURBOFAN_AUDIO,
-      turbofans: { stationsM: [-10.372, 10.372], blades: 22, gain: 1 },
-    },
-    effects: { shadowHalfExtentM: 42, wingLights: { rightM: 30.706, upM: 1.527, aftM: 9.683 } },
+    audio: TURBOFAN_AUDIO,
+    effects: { shadowHalfExtentM: 42, wingLights: { rightM: 30.405, upM: 3.12, aftM: 6.994 } },
     assets: {
       model: `${A350}/a350-1000.glb`,
       textures: {},
@@ -153,8 +138,26 @@ const aircraft = {
         'Pilot_Eye_Anchor',
         'Rotor_L',
         'Rotor_R',
-        'NavLight_Port',
-        'NavLight_Stbd',
+        'JetFlapL1',
+        'JetFlapL2',
+        'JetFlapR1',
+        'JetFlapR2',
+        'JetRollL3',
+        'JetRollL4',
+        'JetRollR3',
+        'JetRollR4',
+        'JetPitchL',
+        'JetPitchR',
+        'JetYaw',
+        'WheelWells',
+        'DoorNoseL',
+        'DoorNoseR',
+        'DoorNoseLegL',
+        'DoorNoseLegR',
+        'DoorMainL',
+        'DoorMainR',
+        'DoorMainLegL',
+        'DoorMainLegR',
       ],
     },
   },
@@ -381,7 +384,6 @@ const specs: Partial<Record<AircraftId, VehicleSpec>> = vehicles;
 export function isAircraft(value: unknown): value is AircraftId {
   return typeof value === 'string' && Object.hasOwn(FLEET, value);
 }
-/** Dynamic consumers must also typecheck in builds where all optional packs are absent. */
 export function aircraftDefinition(id: AircraftId): AircraftDefinition {
   return FLEET[id];
 }

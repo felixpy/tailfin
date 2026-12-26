@@ -1,7 +1,17 @@
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { createAircraftRig } from '@/aircraft/aircraft-rig';
+import {
+  createAirbusLandingGear,
+  LANDING_GEAR_NAMES,
+  LANDING_GEAR_RETRACT_RAD,
+} from '@/aircraft/models/a350/gear';
 import type { AircraftRigUpdateInput } from '@/aircraft/runtime';
+import { ASSET_BASE } from '@/config/constants';
+import { FLEET } from '@/config/fleet.catalog';
+import { DisposableBag } from '@engine/core/disposable';
+import { glbMetadata } from './glb';
 
 const input: AircraftRigUpdateInput = {
   dt: 0.01,
@@ -26,27 +36,22 @@ describe('visual aircraft rig', () => {
   it('selects controls by aircraft ID, even if both model conventions appear in one scene', () => {
     const rig = createAircraftRig();
     const root = new THREE.Group();
-    // The A350-1000 drives its own clips; the clip's extras carry the control mapping.
-    const jetFlap = part('flap_track');
-    const flaps = new THREE.AnimationClip('flaps', 25, [
-      new THREE.NumberKeyframeTrack('flap_track.rotation[x]', [0, 25], [0, 0.5]),
-    ]);
-    flaps.userData = { control: { family: 'flaps', kind: 'timed', range: [0, 1], rest: 0 } };
+    const jetFlap = part('JetFlapL1');
+    jetFlap.userData['hinge'] = [-1, 0, 0];
+    const rotor = part('Rotor_L');
     const prop = part('Prop_Hub');
     const flap = part('Flap_L');
-    root.add(jetFlap, prop, flap);
-    root.animations = [flaps];
+    root.add(rotor, jetFlap, prop, flap);
     rig.attach(root, 'a350-1000');
     rig.updateArticulated(input);
-    expect(jetFlap.rotation.x).toBeCloseTo(0.5, 4);
+    expect(rotor.rotation.z).not.toBe(0);
+    expect(jetFlap.rotation.x).toBeCloseTo(0.48);
     expect(prop.rotation.z).toBe(0);
     expect(flap.rotation.x).toBe(0);
-    rig.updateArticulated({ ...input, flapsActual: 0.5 });
-    expect(jetFlap.rotation.x).toBeCloseTo(0.25, 4);
-    const angle = jetFlap.rotation.x;
+    const angle = rotor.rotation.z;
     rig.attach(root, 'sr22t');
     rig.updateArticulated(input);
-    expect(jetFlap.rotation.x).toBe(angle);
+    expect(rotor.rotation.z).toBe(angle);
     expect(prop.rotation.z).not.toBe(0);
     expect(flap.rotation.x).toBeCloseTo(-0.56);
     rig.dispose();
@@ -99,5 +104,182 @@ describe('visual aircraft rig', () => {
     rig.syncTransform(position, orientation);
     rig.updateArticulated(input);
     expect(external.position.length()).toBe(0);
+  });
+
+  it('sets the A350-1000 twin nose wheels and both six-wheel bogies on one contact plane', () => {
+    const bag = new DisposableBag();
+    const gear = createAirbusLandingGear(bag);
+    const rig = createAircraftRig();
+    rig.attach(gear, 'a350-1000');
+    rig.updateArticulated(input);
+    gear.updateMatrixWorld();
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
+    function contact(x: number, z: number) {
+      ray.ray.origin.set(x, -10, z);
+      return ray.intersectObject(gear)[0]?.point.y;
+    }
+    const noseZ = gear.getObjectByName(LANDING_GEAR_NAMES.nose)!.position.z;
+    const plane = contact(-0.375, noseZ)!;
+    expect(plane).toBeLessThan(-5);
+    expect(contact(0.375, noseZ)).toBeCloseTo(plane);
+    for (const centerX of [-10.73 / 2, 10.73 / 2]) {
+      for (const offset of [-1.55, 0, 1.55]) {
+        const axleZ = noseZ + 32.48 + offset;
+        expect(contact(centerX - 0.7, axleZ)).toBeCloseTo(plane);
+        expect(contact(centerX + 0.7, axleZ)).toBeCloseTo(plane);
+      }
+    }
+    rig.dispose();
+    bag.dispose();
+  });
+
+  it('opens the shipped A350 doors before moving the legs and closes only the clear bays', () => {
+    const bag = new DisposableBag();
+    const gear = createAirbusLandingGear(bag);
+    const root = part('Airframe');
+    root.add(gear);
+    const { model, requiredNodes } = FLEET['a350-1000'].assets;
+    const { nodes } = glbMetadata(readFileSync(`public${ASSET_BASE}/${model}`));
+    const doors = requiredNodes
+      .filter((name) => name.startsWith('Door'))
+      .map((name) => {
+        const { extras, translation } = nodes.find((n) => n.name === name)!;
+        const { doorAxis, doorSwing, legDoor } = extras ?? {};
+        if (
+          !Array.isArray(doorAxis) ||
+          doorAxis.length !== 3 ||
+          !doorAxis.every(Number.isFinite) ||
+          typeof doorSwing !== 'number'
+        )
+          throw new Error(`Missing hinge for ${name}`);
+        expect(legDoor, name).toBe(name.includes('Leg'));
+        const door = part(name);
+        door.position.fromArray(translation!);
+        door.userData = extras!;
+        root.add(door);
+        const axis = new THREE.Vector3().fromArray(doorAxis).normalize();
+        const opened = new THREE.Quaternion().setFromAxisAngle(axis, doorSwing);
+        const side = Math.sign(door.position.x);
+        const onKeel = name.startsWith('DoorMain') && !legDoor;
+        const edge = new THREE.Vector3(onKeel ? side : -side, 0, 0);
+        expect(edge.applyQuaternion(opened).y, name).toBeLessThan(-0.9);
+        return { door, opened, legDoor };
+      });
+    expect(doors).toHaveLength(8);
+
+    const rig = createAircraftRig();
+    rig.attach(root, 'a350-1000');
+    const closed = new THREE.Quaternion();
+    function pose(gearActual: number) {
+      rig.updateArticulated({ ...input, gearActual });
+      const angles = gear.children.map((leg) => leg.quaternion.angleTo(closed));
+      const up = angles.every((v) => Math.abs(v - LANDING_GEAR_RETRACT_RAD) < 1e-6);
+      const down = angles.every((v) => v < 1e-6);
+      const clear = doors.filter(({ legDoor }) => !up && (!down || legDoor));
+      const sealed = doors.filter(
+        ({ legDoor }) => gearActual === 0 || (gearActual === 1 && !legDoor),
+      );
+      for (const { door, opened } of clear)
+        expect(door.quaternion.angleTo(opened), door.name).toBeLessThan(1e-6);
+      for (const { door } of sealed)
+        expect(door.quaternion.angleTo(closed), door.name).toBeLessThan(1e-6);
+      return doors.map(({ door }) => door.quaternion.toArray());
+    }
+    const steps = 20;
+    const forward = Array.from({ length: steps + 1 }, (_, i) => pose(i / steps));
+    for (let i = steps - 1; i >= 0; i--) expect(pose(i / steps)).toEqual(forward[i]);
+    rig.dispose();
+    bag.dispose();
+  });
+
+  it('keeps the A350 hydraulic jacks pinned to the airframe and moving struts on reversal', () => {
+    const bag = new DisposableBag();
+    const gear = createAirbusLandingGear(bag);
+    const rig = createAircraftRig();
+    rig.attach(gear, 'a350-1000');
+    const mounts = gear.children.map((leg) => {
+      const jack = leg.getObjectByName('Jack')!;
+      const ram = jack.getObjectByName('Ram')!;
+      const fixed = () => jack.getWorldPosition(new THREE.Vector3());
+      const moving = () => leg.worldToLocal(ram.getWorldPosition(new THREE.Vector3()));
+      return { fixed, moving, pin: fixed(), lug: moving() };
+    });
+    for (const gearActual of [0.35, 0.7, 0.35, 1, 0]) {
+      rig.updateArticulated({ ...input, gearActual });
+      for (const { fixed, moving, pin, lug } of mounts) {
+        expect(fixed().distanceTo(pin)).toBeLessThan(1e-6);
+        expect(moving().distanceTo(lug)).toBeLessThan(1e-6);
+      }
+    }
+    rig.dispose();
+    bag.dispose();
+  });
+
+  it('retracts the A350 legs inward and retraces the same pose after reversing', () => {
+    const bag = new DisposableBag();
+    const gear = createAirbusLandingGear(bag);
+    expect(gear.children).toHaveLength(3);
+    for (const name of Object.values(LANDING_GEAR_NAMES))
+      expect(gear.getObjectByName(name)).toBeDefined();
+
+    const rig = createAircraftRig();
+    rig.attach(gear, 'a350-1000');
+    rig.updateArticulated({ ...input, gearActual: 0 });
+    const nose = gear.getObjectByName(LANDING_GEAR_NAMES.nose)!;
+    const left = gear.getObjectByName(LANDING_GEAR_NAMES.left)!;
+    const right = gear.getObjectByName(LANDING_GEAR_NAMES.right)!;
+    expect(nose.rotation.x).toBeCloseTo(LANDING_GEAR_RETRACT_RAD);
+    expect(left.rotation.z).toBeCloseTo(LANDING_GEAR_RETRACT_RAD);
+    expect(right.rotation.z).toBeCloseTo(-LANDING_GEAR_RETRACT_RAD);
+    expect(nose.visible).toBe(false);
+    const axle = nose.getObjectByName('Truck')!;
+    const compressed = axle.position.length();
+    const bounds = new THREE.Box3();
+    for (const leg of [left, right, nose])
+      expect(bounds.setFromObject(leg, true).min.y).toBeGreaterThan(-3);
+
+    rig.updateArticulated({ ...input, gearActual: 0.5 });
+    const midway = left.rotation.z;
+    const partial = axle.position.length();
+    expect(partial).toBeGreaterThan(compressed);
+    expect(midway).toBeGreaterThan(0);
+    expect(midway).toBeLessThan(LANDING_GEAR_RETRACT_RAD);
+    expect(right.rotation.z).toBeCloseTo(-midway);
+    expect(left.visible && right.visible && nose.visible).toBe(true);
+    rig.updateArticulated({ ...input, gearActual: 0.6 });
+    expect(left.rotation.z).toBeLessThan(midway);
+    rig.updateArticulated({ ...input, gearActual: 0.5 });
+    expect(left.rotation.z).toBeCloseTo(midway);
+
+    rig.updateArticulated({ ...input, gearActual: 1 });
+    expect(nose.rotation.x).toBeCloseTo(0);
+    expect(left.rotation.z).toBeCloseTo(0);
+    expect(right.rotation.z).toBeCloseTo(0);
+    expect(nose.visible).toBe(true);
+    expect(axle.position.length()).toBeGreaterThan(partial);
+    rig.dispose();
+    bag.dispose();
+  });
+
+  it('releases shared landing gear buffers once and detaches them before airframe cleanup', () => {
+    const bag = new DisposableBag();
+    const gear = createAirbusLandingGear(bag);
+    part('Airframe').add(gear);
+    const buffers = new Set<THREE.BufferGeometry>();
+    let meshes = 0;
+    gear.traverse((node) => {
+      if (node instanceof THREE.Mesh) {
+        meshes++;
+        buffers.add(node.geometry as THREE.BufferGeometry);
+      }
+    });
+    expect(buffers.size).toBeLessThan(meshes);
+    const disposed: THREE.BufferGeometry[] = [];
+    for (const geometry of buffers)
+      geometry.addEventListener('dispose', () => disposed.push(geometry));
+    bag.dispose();
+    expect(gear.parent).toBeNull();
+    expect(disposed).toHaveLength(buffers.size);
+    expect(new Set(disposed)).toEqual(buffers);
   });
 });

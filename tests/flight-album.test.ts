@@ -10,6 +10,7 @@ import {
   revisitPhoto,
 } from '@/capture/flight-album';
 import { exportCollage } from '@/capture/photo-layout';
+import { deviceStorage } from '@/platform/storage/usage';
 
 beforeEach(() => {
   vi.stubGlobal('indexedDB', new IDBFactory());
@@ -76,6 +77,38 @@ describe('Local flight album', () => {
     await removePhoto(first!.id);
     await expect(readOriginal(first!.id)).rejects.toThrow('Photograph no longer available');
     expect((await listPhotos()).map((p) => p.id)).toEqual([second!.id]);
+  });
+  it('round-trips both images when a private window rejects IndexedDB blobs', async () => {
+    const { capture, link, canvas } = camera();
+    const existing = await capture();
+    assert(existing);
+    canvas.toBlob.mockImplementationOnce((send) =>
+      send(new Blob(['thumb'], { type: 'image/png' })),
+    );
+    const write = IDBObjectStore.prototype.add;
+    const add = vi.spyOn(IDBObjectStore.prototype, 'add');
+    add.mockImplementationOnce(write).mockImplementationOnce(() => {
+      throw new DOMException('Error preparing Blob/File data', 'UnknownError');
+    });
+    const photo = await capture();
+    assert(photo);
+    expect(link.click).not.toHaveBeenCalled();
+    expect(add).toHaveBeenCalledTimes(4);
+    expect(add.mock.calls[2]?.[0]).toHaveProperty('bytes', expect.any(ArrayBuffer));
+    const photos = await listPhotos();
+    expect(photos).toHaveLength(2);
+    const thumbnail = photos.find((p) => p.id === photo.id)?.thumbnail;
+    expect(thumbnail?.type).toBe('image/png');
+    expect(await thumbnail?.text()).toBe('thumb');
+    const original = await readOriginal(photo.id);
+    expect(original.type).toBe('image/png');
+    expect(await original.text()).toBe('raw flight');
+    const signal = new AbortController().signal;
+    expect(await deviceStorage.album(signal)).toEqual({ count: 2, bytes: 32 });
+    await removePhoto(photo.id);
+    expect(await deviceStorage.album(signal)).toEqual({ count: 1, bytes: 17 });
+    expect(await readOriginal(existing.id)).toBeInstanceOf(Blob);
+    await expect(readOriginal(photo.id)).rejects.toThrow('Photograph no longer available');
   });
   it('keeps a photograph browsable when its rider is no longer installed', async () => {
     const photo = await camera().capture();
@@ -144,6 +177,8 @@ describe('Local flight album', () => {
       { aircraft: 'constructor' },
       { weather: null },
       { thumbnail: null },
+      { thumbnail: { type: 'text/html', bytes: new ArrayBuffer(3) } },
+      { thumbnail: { type: 'image/png', bytes: 'broken' } },
       { view: false },
       { view: { ...view, pitch: Infinity } },
       { view: { ...view, zoom: 0 } },
@@ -180,16 +215,22 @@ describe('Local flight album', () => {
     }
   });
 
-  it('rolls back an interrupted write and offers a local download when storage is full', async () => {
+  it.each([
+    { name: 'QuotaExceededError', writes: 2 },
+    { name: 'UnknownError', writes: 4 },
+  ])('rolls back and downloads once after a persistent $name', async ({ name, writes }) => {
     vi.useFakeTimers({ toFake: ['setTimeout'] });
     const { capture, link } = camera();
     const revoke = vi.spyOn(URL, 'revokeObjectURL');
     const write = IDBObjectStore.prototype.add;
     const add = vi.spyOn(IDBObjectStore.prototype, 'add');
-    add.mockImplementationOnce(write).mockImplementationOnce(() => {
-      throw new DOMException('Full', 'QuotaExceededError');
-    });
+    for (let i = 0; i < writes; i += 2) {
+      add.mockImplementationOnce(write).mockImplementationOnce(() => {
+        throw new DOMException('Could not save image', name);
+      });
+    }
     await expect(capture()).resolves.toBeNull();
+    expect(add).toHaveBeenCalledTimes(writes);
     expect(link.click).toHaveBeenCalledOnce();
     expect(link.download).toMatch(/^Tailfin .*\.png$/);
     expect(link.href).toMatch(/^blob:/);

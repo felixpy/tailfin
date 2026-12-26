@@ -466,8 +466,6 @@ describe('Applying a shared view', () => {
     await applyFlyby(h, decoded);
     expect(h.setRider).toHaveBeenCalledExactlyOnceWith('a350-1000', 'robot', { persist: false });
     expect(h.setLivery).toHaveBeenCalledExactlyOnceWith('a350-1000', 'bourget');
-    // The shipped A350 has no flight-deck interior, so a cockpit link opens in the chase view.
-    expect(h.setShot).toHaveBeenCalledExactlyOnceWith(1);
     expect(decodeFlightCode(link.replace('aircraft=a350-1000', 'aircraft=sr22t'))).toBeUndefined();
   });
 

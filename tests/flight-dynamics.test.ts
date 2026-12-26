@@ -1,7 +1,6 @@
 import { Group, PerspectiveCamera } from 'three/webgpu';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CAMERA_SHOTS, METERS_TO_FEET } from '@/config/constants';
-import { FLEET } from '@/config/fleet.catalog';
 import type { FlightDynamicsUpdateInput } from '@/contracts';
 import { DEG_TO_RAD, KT_TO_MPS } from '@/simulation/flight-atmosphere';
 import { createFlightModel, type FlightModelFactory } from '@/simulation/flight-model';
@@ -339,17 +338,16 @@ describe('flight dynamics and presentation', () => {
     flight.setCockpitLook(160, -85);
     expect(flight.getView().yaw).toBeCloseTo(78 * DEG_TO_RAD);
     expect(flight.getView().pitch).toBeCloseTo(-34 * DEG_TO_RAD);
-    const transport = new Group();
+    const widebody = new Group();
     const fuselage = new Group();
     fuselage.name = 'Airframe';
-    // The light aircraft deliberately contains the other model's old detection marker.
     const light = new Group();
     light.add(fuselage);
     const pos = flight.aircraftPosition.clone();
-    flight.attachAircraft(transport, 'c-17');
-    expect(transport.position.equals(pos)).toBe(true);
+    flight.attachAircraft(widebody, 'a350-1000');
+    expect(widebody.position.equals(pos)).toBe(true);
     expect(flight.getView().pitch).toBeCloseTo(-13 * DEG_TO_RAD);
-    expect(step(0).tasKt).toBeCloseTo(FLEET['c-17'].motion.cruiseKt);
+    expect(step(0).tasKt).toBeCloseTo(488);
     flight.attachAircraft(light, 'sr22t');
     expect(step(0).tasKt).toBeCloseTo(198);
     expect(flight.aircraftPosition.equals(pos)).toBe(true);

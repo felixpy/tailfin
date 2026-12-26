@@ -3,7 +3,6 @@ import { basename, extname } from 'node:path';
 import { BoxGeometry, Vector3, type BufferGeometry } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { isMesh } from '@/aircraft/mesh';
-import { A350_LIVERY_ART, A350_LIVERY_DIR } from '@/aircraft/models/a350/paint';
 import { AUDIO_CREDITS, RECORDINGS } from '@/config/audio-profiles';
 import { ASSET_BASE, CAMERA_SHOTS, CAMERA_MODE_BY_SHOT } from '@/config/constants';
 import {
@@ -42,13 +41,9 @@ const artwork = new Set([
   ...fleet.filter(({ camera }) => camera.cockpit).map(({ art }) => art + '/cockpit.webp'),
   ...WEATHER_OPTIONS.map(({ id }) => weatherArt(id) + '.webp'),
   ...FEATURED_IDS.map((id) => destinationArt(id) + '.webp'),
-  ...Object.values(A350_LIVERY_ART).flatMap((art) =>
-    Object.values(art).map((name) => A350_LIVERY_DIR + '/' + name),
-  ),
 ]);
 const recordings = new Set(Object.values(RECORDINGS));
 
-// The glTF validator checks document references, but does not decode Draco streams.
 function checkGeometry(geometry: BufferGeometry, label: string) {
   const position = geometry.getAttribute('position');
   if (!position?.count || position.itemSize !== 3) throw new Error(label + ': missing positions');
@@ -67,7 +62,6 @@ function checkGeometry(geometry: BufferGeometry, label: string) {
   }
   const normal = geometry.getAttribute('normal');
   if (normal) {
-    // Signed-byte quantization can shift a unit vector's squared length by ~0.014.
     const v = new Vector3();
     for (let i = 0; i < normal.count; i++) {
       if (normal.itemSize !== 3 || Math.abs(v.fromBufferAttribute(normal, i).lengthSq() - 1) > 0.02)

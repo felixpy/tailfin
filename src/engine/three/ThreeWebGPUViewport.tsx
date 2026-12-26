@@ -4,12 +4,8 @@ import type { TelemetryFrameStats } from '@engine/core/telemetry';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three/webgpu';
 import { disposeObject3D } from './dispose';
+import { WebGPUInitializationError } from './webgpu-error';
 
-/**
- * Compensates Three.js vertical FOV on portrait and narrow viewports (`aspect < 1.15`) so
- * aircraft and landmarks retain comfortable horizontal framing instead of clipping
- * left/right edges. Desktop landscape viewports (`aspect >= 1.15`) keep `baseFov` untouched.
- */
 export function computeResponsiveFov(baseFov: number, aspect: number): number {
   const refAspect = 1.15;
   if (!Number.isFinite(aspect) || aspect <= 0 || aspect >= refAspect) return baseFov;
@@ -19,10 +15,6 @@ export function computeResponsiveFov(baseFov: number, aspect: number): number {
   return Math.min(THREE.MathUtils.radToDeg(compensated), Math.max(baseFov + 22, 46));
 }
 
-/**
- * Allocates an offscreen HDR RenderTarget whose long edge is automatically clamped to
- * `maxLongEdge` (default 1280px) to keep WebGPU post/portal/cloud fillrate bounded.
- */
 export function createCappedHdrRenderTarget(
   width: number,
   height: number,
@@ -60,17 +52,11 @@ export interface ThreeWebGPUContext {
 }
 
 export interface ThreeWebGPUController {
-  /** Unscaled timing of visible live frames. Manual capture steps are excluded. */
   observeFrameTime?(milliseconds: number): void;
-  /** Called once per frame with scaled deltaSeconds and elapsedSeconds. */
   update?: (dt: number, elapsed: number) => void;
-  /** Optional custom render/compute pass. Defaults to renderer.render(scene, camera). */
   render?: (dt: number, elapsed: number) => void;
-  /** Called on viewport resize. */
   resize?: (width: number, height: number, dpr: number) => void;
-  /** Called when the user triggers Reset (R or flight menu). */
   reset?: () => void;
-  /** Custom cleanup before automatic scene/renderer teardown. */
   dispose?: () => void;
 }
 
@@ -92,11 +78,6 @@ export interface ThreeWebGPUViewportProps {
   className?: string;
 }
 
-/**
- * React 19 StrictMode-safe imperative host for Three.js WebGPURenderer + TSL Compute.
- * Safely serializes async `renderer.init()` with unmount cleanup, negotiates WebGPU
- * with device-loss recovery, and integrates live DPR, time-scale, pause, and capture.
- */
 export function ThreeWebGPUViewport({
   setup,
   maxDpr = 2,
@@ -124,7 +105,6 @@ export function ThreeWebGPUViewport({
     let cancelled = false;
     let initialized = false;
     let rafId = 0;
-    let hiddenPaused = false;
     let controller: ThreeWebGPUController | null = null;
     let extraTelemetry: Pick<TelemetryFrameStats, 'entities' | 'entityLabel'> = {};
 
@@ -202,7 +182,7 @@ export function ThreeWebGPUViewport({
         const backendObj = renderer.backend as { isWebGPUBackend?: boolean } | undefined;
         const isWebGPU = Boolean(backendObj?.isWebGPUBackend);
         const backendLabel = isWebGPU ? 'WebGPU (TSL)' : 'WebGL2 (TSL)';
-        if (!isWebGPU) throw new Error('A WebGPU adapter is required');
+        if (!isWebGPU) throw new WebGPUInitializationError('A WebGPU adapter is required');
         renderer.onDeviceLost = (details) => {
           if (!cancelled) {
             cancelAnimationFrame(rafId);
@@ -229,12 +209,6 @@ export function ThreeWebGPUViewport({
             }
           }),
         );
-
-        if (pauseWhenHidden) {
-          disposables.listen(document, 'visibilitychange', () => {
-            hiddenPaused = document.visibilityState !== 'visible';
-          });
-        }
 
         const ctx: ThreeWebGPUContext = {
           container,
@@ -319,7 +293,7 @@ export function ThreeWebGPUViewport({
 
           const rawDeltaMs = now - lastTime;
           lastTime = now;
-          if (hiddenPaused) return;
+          if (pauseWhenHidden && document.hidden) return;
 
           const vp = viewportControls.state;
           if (!vp.paused) controller?.observeFrameTime?.(rawDeltaMs);
@@ -357,7 +331,12 @@ export function ThreeWebGPUViewport({
       })
       .catch((error) => {
         if (!cancelled) {
-          setFailure(error instanceof Error ? error : new Error(String(error)));
+          const cause = error instanceof Error ? error : new Error(String(error));
+          setFailure(
+            initialized
+              ? cause
+              : new WebGPUInitializationError('Could not initialize WebGPU', { cause }),
+          );
         }
       });
 

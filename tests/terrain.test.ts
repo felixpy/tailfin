@@ -204,8 +204,7 @@ describe('Cirrus terrain cascades', () => {
     const cache = {
       peekDemCached: () => undefined,
       peekColorCached: () => undefined,
-      isDemMissing: () => false,
-      isColorMissing: () => false,
+      retryAt: () => 0,
     };
     const first = collectFarTileJobs(geo, 0, 0, 1, 0, cache, layout, true);
     expect(first.length).toBeGreaterThan(0);
@@ -222,14 +221,17 @@ describe('Cirrus terrain cascades', () => {
       const priorities = jobs.map((job) => job.distSq);
       expect(priorities).toEqual(priorities.toSorted((a, b) => a - b));
     }
-    const misses = { ...cache, isColorMissing: () => true };
+    const misses = {
+      ...cache,
+      retryAt: (kind: 'dem' | 'color') => (kind === 'color' ? Infinity : 0),
+    };
     const heights = collectMidTileJobs(geo, 0, 0, 1, 0, misses, layout);
     expect(heights.length).toBeGreaterThan(0);
     expect(heights.every((job) => job.needDem && !job.needColor && job.z === layout.mid)).toBe(
       true,
     );
     expect(
-      collectMidTileJobs(geo, 0, 0, 1, 0, { ...misses, isDemMissing: () => true }, layout),
+      collectMidTileJobs(geo, 0, 0, 1, 0, { ...misses, retryAt: () => Infinity }, layout),
     ).toEqual([]);
     const polar = createGlobalGeoTransform(89, 0);
     expect(collectMidTileJobs(polar, 0, 0, 1, 0, cache, layout)).toEqual([]);
@@ -240,8 +242,7 @@ describe('Cirrus terrain cascades', () => {
     const cache = {
       peekDemCached: () => undefined,
       peekColorCached: () => undefined,
-      isDemMissing: () => false,
-      isColorMissing: () => false,
+      retryAt: () => 0,
     };
     const geo = createGlobalGeoTransform(0, 179.999);
     const profile = detailProfile(4_000);

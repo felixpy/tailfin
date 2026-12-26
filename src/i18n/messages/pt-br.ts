@@ -110,6 +110,10 @@ export const messages = {
     session: 'Não foi possível salvar. A escolha vale até recarregar a página.',
   },
   app: {
+    gpuFailed: 'Não foi possível iniciar o WebGPU',
+    switchBrowser:
+      'Ative a aceleração gráfica e recarregue a página. Para testar outro navegador neste computador, deixe esta janela aberta e cole o link no outro navegador.',
+    copyAddress: 'Copiar link do jogo',
     prepare: 'Preparando o voo',
     unsupported: 'Este voo requer WebGPU',
     requirements:
@@ -157,6 +161,11 @@ export const messages = {
     auto: 'Piloto automático',
     takeOver: 'Mova o manche ou o leme para assumir o controle',
     response: 'Resposta dos comandos',
+    handling: 'Pilotagem',
+    throttle: 'Manete de potência',
+    handlingHelp:
+      'Sem piloto automático, você controla a potência. Puxar o manche com força demais pode causar um estol.',
+    autopilotPreset: 'Altitude pré-selecionada para o piloto automático',
     level: 'Nivelamento automático',
     release: 'Solte os comandos para nivelar o avião',
     hold: 'Solte os comandos para manter a inclinação e a arfagem',
@@ -172,6 +181,10 @@ export const messages = {
     camera: 'Câmera',
     hud: 'HUD de voo',
     hudHelp: 'Proa, altitude, velocidade e orientação',
+  },
+  handling: {
+    assisted: 'Assistida',
+    advanced: 'Avançada',
   },
   response: {
     gentle: 'Suave',

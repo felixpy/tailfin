@@ -23,15 +23,18 @@ body,
 }
 .recovery {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
-  max-width: 34rem;
+  max-width: 38rem;
   padding: clamp(1.5rem, 5vw, 4rem);
   margin: auto;
-  align-content: center;
+  align-content: safe center;
+  overflow: auto;
   height: 100%;
 }
 .recovery h1 {
-  font-size: clamp(1.8rem, 4vw, 3.4rem);
+  font-size: clamp(1.8rem, 4vw, 3rem);
+  text-wrap: balance;
   line-height: 1.08;
   letter-spacing: -0.045em;
   font-weight: 600;
@@ -40,8 +43,22 @@ body,
   color: #c0cedc;
   line-height: 1.6;
 }
-.recovery a {
+.recovery-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+.recovery-actions a,
+.recovery-actions button {
+  padding-block: 0.6rem;
   color: #ffca84;
   text-decoration: underline;
   text-underline-offset: 0.32em;
+  cursor: pointer;
+}
+.recovery input {
+  border-bottom: 1px solid #8498ac;
+  padding-block: 0.6rem;
+  font-variant-numeric: tabular-nums;
 }

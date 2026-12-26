@@ -437,8 +437,8 @@
         <div class="install">
           <h2 id="systems-title">System requirements</h2>
           <p>
-            Use a Mac or Windows PC with Chrome or Edge, a WebGPU-capable graphics processor and
-            hardware acceleration enabled. Maps need an internet connection.
+            Use a Mac or Windows PC with WebGPU and hardware acceleration enabled in your browser.
+            Maps need an internet connection.
           </p>
           <p>
             Windows builds are unsigned. Mac builds aren’t notarized.
@@ -501,8 +501,20 @@
           <details>
             <summary>Why does Tailfin open a browser window?</summary>
             <p>
-              The launcher serves the game on your computer at <code>127.0.0.1:37269</code> and
-              opens a dedicated Chrome or Edge window so the game can use WebGPU.
+              Tailfin runs on your computer at <code>127.0.0.1:37269</code>. Your browser draws the
+              world using WebGPU. Chrome and Edge open a dedicated window. Other browsers open a
+              regular window or tab.
+            </p>
+          </details>
+          <details>
+            <summary>Which browsers can I use?</summary>
+            <p>
+              Starting with v0.1.1, Tailfin tries Chrome, Edge, Safari (Mac only) and Firefox in
+              order. If none opens, it tries your default browser.
+            </p>
+            <p>
+              If WebGPU can’t start, choose <strong>Copy game link</strong>. Keep the page open
+              until the game loads in another browser on the same computer.
             </p>
           </details>
           <details id="quit">

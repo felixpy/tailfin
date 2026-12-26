@@ -1,7 +1,57 @@
+import { isRecord } from '../records';
 import { storageCatalog } from './catalog';
+
 const store = storageCatalog.album;
 
-// Keep using existing originals on the same origin without copying large photo blobs.
+interface BufferedImage {
+  bytes: ArrayBuffer;
+  type: string;
+}
+
+function isBufferedImage(value: unknown): value is BufferedImage {
+  return (
+    isRecord(value) &&
+    value['bytes'] instanceof ArrayBuffer &&
+    (value['type'] === 'image/png' ||
+      value['type'] === 'image/webp' ||
+      value['type'] === 'image/jpeg')
+  );
+}
+
+export function albumImage(value: unknown) {
+  if (value instanceof Blob) return value;
+  if (isBufferedImage(value)) return new Blob([value.bytes], { type: value.type });
+  return undefined;
+}
+
+export function albumImageSize(value: unknown) {
+  if (value instanceof Blob) return value.size;
+  if (isBufferedImage(value)) return value.bytes.byteLength;
+  return undefined;
+}
+
+async function bufferImage(image: Blob): Promise<BufferedImage> {
+  return { type: image.type, bytes: await image.arrayBuffer() };
+}
+
+export async function storePhoto(photo: { id: string; thumbnail: Blob }, data: Blob) {
+  const write = (original: Blob | BufferedImage, thumbnail: Blob | BufferedImage) =>
+    albumTransaction(true, (photos, originals) => {
+      originals.add(original, photo.id);
+      return photos.add({ ...photo, thumbnail });
+    });
+  try {
+    await write(data, photo.thumbnail);
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === 'UnknownError')) throw error;
+    const [original, thumbnail] = await Promise.all([
+      bufferImage(data),
+      bufferImage(photo.thumbnail),
+    ]);
+    await write(original, thumbnail);
+  }
+}
+
 async function openAlbum(): Promise<IDBDatabase> {
   const { legacy, name, version } = store;
   const databases = await indexedDB.databases?.().catch(() => []);

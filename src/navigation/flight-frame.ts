@@ -1,10 +1,5 @@
-import {
-  isLiveryChoice,
-  ridersEnabled,
-  supportsCamera,
-  type RiderId,
-} from '@/config/fleet.catalog';
-import { CAMERA_MODE_BY_SHOT, CAMERA_SHOTS } from '@/config/constants';
+import { isLiveryChoice, ridersEnabled, type RiderId } from '@/config/fleet.catalog';
+import { CAMERA_SHOTS } from '@/config/constants';
 import type {
   FlightView,
   AircraftId,
@@ -90,9 +85,7 @@ export function restoreView(
   photo: FlightFrame,
 ) {
   if (photo.livery !== undefined) handle.setLivery(photo.aircraft, photo.livery);
-  // A link can name a view this airframe does not have, such as a cockpit without an interior.
-  const mode = CAMERA_MODE_BY_SHOT[photo.shotId];
-  handle.setShot(mode && !supportsCamera(photo.aircraft, mode) ? 1 : photo.shotId);
+  handle.setShot(photo.shotId);
   handle.teleportToLocation({
     ...(photo.view && { view: photo.view }),
     label: photo.locationLabel,

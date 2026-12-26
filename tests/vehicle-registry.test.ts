@@ -1,11 +1,11 @@
 import { DisposableBag } from '@engine/core/disposable';
 import { loadCompressedGLB, type LoadedGLB } from '@engine/three/asset-loader';
-import { afterEach, describe, expect, expectTypeOf, it, onTestFinished, vi } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { A350_LIVERY_ART } from '@/aircraft/models/a350/paint';
 import { AIRCRAFT_MODULES, loadAirframe } from '@/aircraft/registry';
 import type { AssemblyContext } from '@/aircraft/runtime';
 import { loadWebPTexture } from '@/aircraft/texture-loader';
+import { createAirbusDisplays } from '@/avionics/widebody-displays';
 import { createG1000Avionics, type FlightDeckAvionics } from '@/avionics/g1000-system';
 import { instrumentCarrier } from '@/avionics/deck-panels';
 import { ASSET_BASE, DEFAULT_FLIGHT_SETTINGS } from '@/config/constants';
@@ -17,6 +17,9 @@ vi.mock('@engine/three/asset-loader', () => ({
 }));
 vi.mock('@/aircraft/texture-loader', () => ({
   loadWebPTexture: vi.fn<typeof loadWebPTexture>(),
+}));
+vi.mock('@/avionics/widebody-displays', () => ({
+  createAirbusDisplays: vi.fn<typeof createAirbusDisplays>(),
 }));
 vi.mock('@/avionics/g1000-system', () => ({
   createG1000Avionics: vi.fn<typeof createG1000Avionics>(),
@@ -94,6 +97,7 @@ describe('aircraft runtime registry', () => {
     await expect(loadAirframe(id, new DisposableBag(), environment())).rejects.toThrow(
       'missing Airframe',
     );
+    expect(createAirbusDisplays).not.toHaveBeenCalled();
   });
 
   it('rejects a flight menu action that the assembled aircraft cannot perform', async () => {
@@ -124,56 +128,39 @@ describe('aircraft runtime registry', () => {
     expect(progress).not.toHaveBeenCalled();
   });
 
-  it('loads the widebody directly, binds its own clips and switches its wet exterior without creating Cirrus resources', async () => {
+  it('loads the widebody directly and switches its cabin and wet exterior without creating Cirrus resources', async () => {
     const id = 'a350-1000';
     const bag = new DisposableBag();
     const env = environment();
     const glb = model(id);
     const body = glb.getNode('Airframe')!;
     const deck = glb.getNode('FlightDeck')!;
-    const painted = (name: string) => {
-      const part = mesh(name);
-      part.material.map = new THREE.Texture({ width: 4, height: 4 } as ImageBitmap);
-      return part;
-    };
-    const skin = painted('Skin');
-    body.add(mesh('Glass'), mesh('Beacon'), skin, painted('Wing'), painted('Gear'));
-    const clips = ['aileron', 'elevator', 'rudder', 'flaps', 'gear', 'fan_spin.1', 'fan_spin.3'];
-    const animations = clips.map((name) => new THREE.AnimationClip(name, 1, []));
+    const skin = mesh('Skin');
+    body.add(mesh('Glass'), mesh('Beacon'), skin, mesh('Wing'));
+    deck.add(mesh('Panes'), mesh('Readout'), mesh('Lamps'), mesh('Plate'));
     const progress = vi.fn<(ratio: number) => void>();
     vi.mocked(loadCompressedGLB).mockImplementationOnce(async (_url, _resources, report) => {
       report?.(0.65);
-      return { ...glb, animations };
+      return glb;
     });
+    const displays = {
+      update: vi.fn<ReturnType<typeof createAirbusDisplays>['update']>(),
+      screen: new THREE.CanvasTexture({} as HTMLCanvasElement),
+      readout: new THREE.CanvasTexture({} as HTMLCanvasElement),
+    };
+    vi.mocked(createAirbusDisplays).mockReturnValue(displays);
     const cirrus = vi.spyOn(AIRCRAFT_MODULES.sr22t, 'load');
-    const art = vi.fn<typeof fetch>(async () => new Response(new Blob([new Uint8Array(4)])));
-    vi.stubGlobal('fetch', art);
-    vi.stubGlobal(
-      'createImageBitmap',
-      vi.fn(async () => ({ width: 4, height: 4 }) as ImageBitmap),
-    );
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-    });
     const { frame } = await loadAirframe(id, bag, env, progress);
     expect(progress).toHaveBeenCalledExactlyOnceWith(0.65);
     expect(vi.mocked(loadCompressedGLB).mock.calls[0]?.[0]).toBe(
       ASSET_BASE + '/' + FLEET[id].assets.model,
     );
-    // Every image livery's atlases are fetched up front; the house livery is baked into the model.
-    const files = Object.values(A350_LIVERY_ART).flatMap((set) => Object.values(set));
-    expect(art).toHaveBeenCalledTimes(files.length);
-    for (const name of files)
-      expect(
-        art.mock.calls.some(([url]) => typeof url === 'string' && url.endsWith('/' + name)),
-      ).toBe(true);
     expect(cirrus).not.toHaveBeenCalled();
     expect(loadWebPTexture).not.toHaveBeenCalled();
     expect(createG1000Avionics).not.toHaveBeenCalled();
+    expect(instrumentCarrier).toHaveBeenCalledExactlyOnceWith(bag, FLEET[id].model, FLEET[id].tag);
     expect(frame.root.parent).toBeNull();
     expect(frame.exterior).toBe(body);
-    expect(frame.root.animations.map((clip) => clip.name)).toEqual(clips);
-    expect([...(frame.rig?.surfaces.keys() ?? [])]).toEqual(['Skin', 'Wing', 'Gear']);
     const telemetry = {} as FlightTelemetry;
     frame.update?.(telemetry, 0, 1, 0, 0);
     const dryRoughness = skin.material.roughness;
@@ -182,11 +169,12 @@ describe('aircraft runtime registry', () => {
     expect(deck.visible).toBe(false);
     expect(skin.material.roughness).toBeLessThan(dryRoughness);
     expect(skin.material.roughness).toBeGreaterThan(0.02);
-    // The model has no flight-deck interior, so the cockpit view keeps the airframe.
+    expect(displays.update).not.toHaveBeenCalled();
     env.params.cameraMode = 'cockpit';
     frame.update?.(telemetry, 0, 2, 0, 0);
-    expect(body.visible).toBe(true);
+    expect(body.visible).toBe(false);
     expect(deck.visible).toBe(true);
+    expect(displays.update).toHaveBeenCalledExactlyOnceWith(telemetry, 2, env.params.autopilot);
     bag.dispose();
   });
 
@@ -221,6 +209,7 @@ describe('aircraft runtime registry', () => {
         .map((name) => ASSET_BASE + '/' + name)
         .toSorted(),
     );
+    expect(createAirbusDisplays).not.toHaveBeenCalled();
     expect(avionics.pfdTexture.flipY).toBe(false);
     expect(avionics.mfdTexture.flipY).toBe(false);
     expect(getSatelliteMapSource).not.toHaveBeenCalled();

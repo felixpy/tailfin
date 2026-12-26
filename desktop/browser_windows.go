@@ -1,18 +1,42 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"syscall"
 	"unsafe"
 )
 
-func browserPaths() []string {
+func browserOptions() []browser {
 	roots := []string{os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"), os.Getenv("LOCALAPPDATA")}
-	return installations(roots, []string{
-		`Google\Chrome\Application\chrome.exe`,
-		`Microsoft\Edge\Application\msedge.exe`,
-	})
+	return []browser{
+		installedBrowser("chrome", roots, `Google\Chrome\Application\chrome.exe`),
+		installedBrowser("edge", roots, `Microsoft\Edge\Application\msedge.exe`),
+		installedBrowser("firefox", roots, `Mozilla Firefox\firefox.exe`, `Programs\Mozilla Firefox\firefox.exe`),
+		{"default", openDefault},
+	}
+}
+
+func openDefault(url string) error {
+	root := os.Getenv("SystemRoot")
+	if !localRoot(root) {
+		return fmt.Errorf("Invalid Windows system directory")
+	}
+	target, err := syscall.UTF16PtrFromString(url)
+	if err != nil {
+		return err
+	}
+	open := syscall.NewLazyDLL(filepath.Join(root, "System32", "shell32.dll")).NewProc("ShellExecuteW")
+	if err := open.Find(); err != nil {
+		return err
+	}
+	const swShowNormal = 1
+	result, _, _ := open.Call(0, 0, uintptr(unsafe.Pointer(target)), 0, 0, swShowNormal)
+	if result <= 32 {
+		return fmt.Errorf("ShellExecuteW failed with code %d", result)
+	}
+	return nil
 }
 
 func showError(msg string) {

@@ -107,6 +107,10 @@ export const messages = {
     session: '설정을 저장할 수 없습니다. 새로고침 전까지만 적용됩니다.',
   },
   app: {
+    gpuFailed: 'WebGPU를 시작할 수 없습니다',
+    switchBrowser:
+      '그래픽 가속을 켜고 새로고침하세요. 이 컴퓨터에서 다른 브라우저를 사용하려면 이 창을 열어 둔 채 다른 브라우저에 링크를 붙여넣으세요.',
+    copyAddress: '게임 링크 복사',
     prepare: '비행 준비 중',
     unsupported: '비행에 WebGPU가 필요합니다',
     requirements:
@@ -154,6 +158,11 @@ export const messages = {
     auto: '자동 조종',
     takeOver: '피치, 롤, 요 중 하나를 조작하면 수동 조종으로 전환됩니다',
     response: '조종 반응',
+    handling: '조종 방식',
+    throttle: '스로틀',
+    handlingHelp:
+      '수동 비행에서는 스로틀을 직접 조절하세요. 조종간을 너무 세게 당기면 실속할 수 있습니다.',
+    autopilotPreset: '자동 조종 설정 고도',
     level: '자동 수평 복귀',
     release: '손을 놓으면 수평 비행으로 돌아옵니다',
     hold: '손을 놓으면 현재 경사각과 피치각을 유지합니다',
@@ -169,6 +178,10 @@ export const messages = {
     camera: '카메라',
     hud: '비행 HUD',
     hudHelp: '방위, 고도, 속도 및 비행 안내',
+  },
+  handling: {
+    assisted: '보조',
+    advanced: '고급',
   },
   response: {
     gentle: '부드럽게',

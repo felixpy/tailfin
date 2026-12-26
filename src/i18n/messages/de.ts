@@ -110,6 +110,10 @@ export const messages = {
     session: 'Speichern nicht möglich. Die Auswahl gilt bis zum Neuladen.',
   },
   app: {
+    gpuFailed: 'WebGPU konnte nicht gestartet werden',
+    switchBrowser:
+      'Aktiviere die Grafikbeschleunigung und lade die Seite neu. Um einen anderen Browser auf diesem Computer zu nutzen, lass dieses Fenster offen und füge dort den Link ein.',
+    copyAddress: 'Spiellink kopieren',
     prepare: 'Flug wird vorbereitet',
     unsupported: 'Dieser Flug erfordert WebGPU',
     requirements:
@@ -157,6 +161,11 @@ export const messages = {
     auto: 'Autopilot',
     takeOver: 'Mit Steuerknüppel oder Seitenruder übernehmen',
     response: 'Steuerreaktion',
+    handling: 'Flugverhalten',
+    throttle: 'Schubhebel',
+    handlingHelp:
+      'Ohne Autopilot regelst du den Schub selbst. Zu starkes Ziehen kann zum Strömungsabriss führen.',
+    autopilotPreset: 'Höhenvorwahl für den Autopiloten',
     level: 'Automatisch ausrichten',
     release: 'Loslassen, um in den Horizontalflug zurückzukehren',
     hold: 'Loslassen, um Quer- und Nicklage zu halten',
@@ -172,6 +181,10 @@ export const messages = {
     camera: 'Kamera',
     hud: 'Flug-HUD',
     hudHelp: 'Kurs, Höhe, Geschwindigkeit und Führung',
+  },
+  handling: {
+    assisted: 'Unterstützt',
+    advanced: 'Fortgeschritten',
   },
   response: {
     gentle: 'Sanft',

@@ -50,7 +50,6 @@ export function bindJetControls(
     for (const rotor of rotors) rotor.rotation.z = propAngleRad;
     if (lastGear !== gearActual) {
       lastGear = gearActual;
-      // A single reversible stroke keeps the doors clear even when commanded mid-cycle.
       const opening = THREE.MathUtils.smoothstep(gearActual, 0, 0.2);
       const extended = THREE.MathUtils.smoothstep(gearActual, 0.2, 0.8);
       const closing = THREE.MathUtils.smoothstep(gearActual, 0.8, 1);
@@ -71,7 +70,7 @@ export function bindJetControls(
           ? -aileronDeflection * 0.26
           : part.name.startsWith('JetPitch')
             ? -direction * elevatorDeflection * 0.27
-            : -rudderDeflection * 0.29;
+            : rudderDeflection * 0.29;
       part.quaternion.setFromAxisAngle(axis, angle);
     }
   };

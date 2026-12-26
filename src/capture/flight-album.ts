@@ -1,4 +1,4 @@
-import { albumTransaction } from '@/platform/storage/album';
+import { albumImage, albumTransaction, storePhoto } from '@/platform/storage/album';
 import { describeFrame, restoreFrame, type FlightFrame } from '@/navigation/flight-frame';
 import { CHASE_PAN_LIMIT } from '@/config/camera-profiles';
 import { CAMERA_MODE_BY_SHOT, CAMERA_SHOTS } from '@/config/constants';
@@ -93,12 +93,11 @@ function isPhoto(value: unknown): value is Photo {
   );
 }
 
-// Missing presets and riders affect replay only. Reinstalling a pack restores the original pairing.
 function withAvailableOptions(row: unknown) {
   if (!isRecord(row)) return row;
   const { aircraft, rider, livery } = row;
   if (!isAircraft(aircraft)) return row;
-  const result = { ...row };
+  const result: Record<string, unknown> = { ...row, thumbnail: albumImage(row['thumbnail']) };
   if (isPluginIdentifier(rider) && ridersEnabled(aircraft))
     result['rider'] = resolveRider(aircraft, rider);
   if (isPluginIdentifier(livery) && !isLiveryChoice(aircraft, livery)) delete result['livery'];
@@ -113,8 +112,9 @@ export async function listPhotos(): Promise<Photo[]> {
     .toSorted((a, b) => b.captured - a.captured);
 }
 export async function readOriginal(id: string) {
-  const blob = await albumTransaction<unknown>(false, (_, originals) => originals.get(id));
-  if (!(blob instanceof Blob)) throw new Error('Photograph no longer available');
+  const image = await albumTransaction<unknown>(false, (_, originals) => originals.get(id));
+  const blob = albumImage(image);
+  if (!blob) throw new Error('Photograph no longer available');
   return blob;
 }
 export async function removePhoto(id: string) {
@@ -181,10 +181,7 @@ export async function photograph(
     const random = crypto.getRandomValues(new Uint32Array(2));
     const id = meta.captured + '-' + random.join('-');
     const photo: Photo = { ...meta, ...preview, id };
-    await albumTransaction(true, (photos, originals) => {
-      originals.add(data, id);
-      return photos.add(photo);
-    });
+    await storePhoto(photo, data);
     return photo;
   } catch {
     downloadPhoto(data, meta.captured);

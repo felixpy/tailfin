@@ -10,10 +10,7 @@ import type { RealEarthTileLoader } from './tile-streamer';
 import type { TileLayout } from './tile-layout';
 import { FAR_PRIORITY_RADIUS_M, FAR_WINDOW_METERS, MID_WINDOW_METERS } from '../world-constants';
 
-type TileCache = Pick<
-  RealEarthTileLoader,
-  'peekDemCached' | 'peekColorCached' | 'isDemMissing' | 'isColorMissing'
->;
+type TileCache = Pick<RealEarthTileLoader, 'peekDemCached' | 'peekColorCached' | 'retryAt'>;
 
 export interface GlobalTileJob {
   readonly geo: GeoTransform;
@@ -22,6 +19,7 @@ export interface GlobalTileJob {
   readonly y: number;
   readonly needDem: boolean;
   readonly needColor: boolean;
+  readonly retryAt: number;
   readonly distSq: number;
   readonly cascade: 'far' | 'mid' | 'detail';
 }
@@ -40,7 +38,6 @@ function viewWeightedDistSq(
   const dist = Math.sqrt(dSq);
   if (dist < 1e-3) return 0;
   const cosAngle = (dx * viewDirX + dz * viewDirZ) / dist;
-  // Prioritize the viewer's active 360° camera look frustum (~0.32x ahead -> 1.45x behind).
   const weight = 0.885 - 0.565 * cosAngle;
   return dSq * weight;
 }
@@ -102,16 +99,19 @@ function pushRectZoomJobs(params: {
     out,
   } = params;
 
+  const now = performance.now();
   visitTileRect(geo, z, centerX, centerZ, halfMeters, (tx, ty, wrappedX) => {
     const key = `${z}/${wrappedX}/${ty}`;
     if (seen.has(key)) return;
 
-    const needDem =
-      wantDem && !loader.peekDemCached(z, wrappedX, ty) && !loader.isDemMissing(z, wrappedX, ty);
-    const needColor =
-      wantColor &&
-      !loader.peekColorCached(z, wrappedX, ty) &&
-      !loader.isColorMissing(z, wrappedX, ty);
+    const demAt =
+      wantDem && !loader.peekDemCached(z, wrappedX, ty) ? loader.retryAt('dem', key) : Infinity;
+    const colorAt =
+      wantColor && !loader.peekColorCached(z, wrappedX, ty)
+        ? loader.retryAt('color', key)
+        : Infinity;
+    const needDem = demAt <= now;
+    const needColor = colorAt <= now;
     if (!needDem && !needColor) return;
 
     seen.add(key);
@@ -127,6 +127,7 @@ function pushRectZoomJobs(params: {
       y: ty,
       needDem,
       needColor,
+      retryAt: Math.min(demAt, colorAt),
       distSq,
       cascade,
     });
@@ -207,6 +208,16 @@ export function collectFarTileJobs(
   return out.slice(0, 32);
 }
 
+function nextBatch(jobs: GlobalTileJob[], limit: number): GlobalTileJob[] {
+  jobs.sort((a, b) => a.distSq - b.distSq);
+  if (jobs.length <= limit || !jobs.some((job) => job.retryAt > 0)) return jobs.slice(0, limit);
+
+  const retries = jobs.filter((job) => job.retryAt > 0).toSorted((a, b) => a.retryAt - b.retryAt);
+  const reserved = Math.min(retries.length, Math.ceil(limit / 4));
+  const fresh = jobs.filter((job) => job.retryAt === 0).slice(0, limit - reserved);
+  return fresh.concat(retries.slice(0, limit - fresh.length));
+}
+
 export function collectMidTileJobs(
   geo: GeoTransform,
   centerX: number,
@@ -255,8 +266,7 @@ export function collectMidTileJobs(
     out,
   });
 
-  out.sort((a, b) => a.distSq - b.distSq);
-  return out.slice(0, 40);
+  return nextBatch(out, 40);
 }
 
 export function collectDetailTileJobs(
@@ -274,8 +284,6 @@ export function collectDetailTileJobs(
   const seen = new Set<string>();
   const halfM = windowMeters * 0.5;
 
-  // Interleave the first native-resolution tiles with their coarser parents.
-  // The innermost visible terrain should not wait for the entire outer square.
   for (let z = layout.detail; z <= layout.detailColor; z++) {
     pushRectZoomJobs({
       geo,
@@ -295,6 +303,5 @@ export function collectDetailTileJobs(
     });
   }
 
-  out.sort((a, b) => a.distSq - b.distSq);
-  return out.slice(0, 44);
+  return nextBatch(out, 44);
 }

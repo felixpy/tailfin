@@ -109,6 +109,10 @@ export const messages = {
     session: 'Nie można zapisać ustawienia. Wybór obowiązuje do odświeżenia strony.',
   },
   app: {
+    gpuFailed: 'Nie udało się uruchomić WebGPU',
+    switchBrowser:
+      'Włącz przyspieszenie graficzne i odśwież stronę. Aby wypróbować inną przeglądarkę na tym komputerze, pozostaw to okno otwarte i wklej link w tamtej przeglądarce.',
+    copyAddress: 'Kopiuj link do gry',
     prepare: 'Przygotowanie lotu',
     unsupported: 'Ten lot wymaga WebGPU',
     requirements:
@@ -157,6 +161,11 @@ export const messages = {
     auto: 'Autopilot',
     takeOver: 'Przejmij sterowanie drążkiem lub sterem kierunku',
     response: 'Reakcja na stery',
+    handling: 'Pilotaż',
+    throttle: 'Przepustnica',
+    handlingHelp:
+      'Bez autopilota samodzielnie sterujesz przepustnicą. Zbyt mocne ściągnięcie drążka grozi przeciągnięciem.',
+    autopilotPreset: 'Wysokość zadana autopilota',
     level: 'Automatyczne poziomowanie',
     release: 'Zwolnij stery, aby wrócić do lotu poziomego',
     hold: 'Zwolnij stery, aby utrzymać przechył i pochylenie',
@@ -172,6 +181,10 @@ export const messages = {
     camera: 'Kamera',
     hud: 'HUD lotu',
     hudHelp: 'Kurs, wysokość, prędkość i prowadzenie',
+  },
+  handling: {
+    assisted: 'Wspomagany',
+    advanced: 'Zaawansowany',
   },
   response: {
     gentle: 'Łagodna',
