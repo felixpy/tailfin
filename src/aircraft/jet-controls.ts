@@ -70,7 +70,7 @@ export function bindJetControls(
           ? -aileronDeflection * 0.26
           : part.name.startsWith('JetPitch')
             ? -direction * elevatorDeflection * 0.27
-            : -rudderDeflection * 0.29;
+            : rudderDeflection * 0.29;
       part.quaternion.setFromAxisAngle(axis, angle);
     }
   };
