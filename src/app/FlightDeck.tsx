@@ -25,6 +25,7 @@ import type {
 import type { FlightNotice } from '@/ui/FlightToast';
 import { FlightHub, LoadingFlight } from '@/ui/FlightHub';
 import { preferences } from '@/platform/storage/preferences';
+import { isTouchDevice } from '@/platform/touch-input';
 
 function flyOver(handle: FlightRuntime, site: ReturnType<typeof findLandmarkById>, lens?: 6 | 7) {
   if (!site) return;
@@ -134,7 +135,10 @@ export default function FlightDeck() {
         onTelemetry: setTelemetry,
         onCockpitToast: notify,
         onNavigationState: setNav,
-        initialQuality: preferences.quality.read(),
+        initialQuality:
+          isTouchDevice() && preferences.quality.read() === 'auto'
+            ? 'performance'
+            : preferences.quality.read(),
         ...(shared?.kind === 'view' &&
           shared.frame.rider !== undefined && { initialRider: shared.frame.rider }),
         onQuality: setQuality,
@@ -168,6 +172,7 @@ export default function FlightDeck() {
     <>
       <ThreeWebGPUViewport
         setup={setup}
+        antialias={!isTouchDevice()}
         cameraFov={48}
         cameraNear={0.15}
         cameraFar={360000}

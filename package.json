@@ -19,7 +19,7 @@
     "prepare": "husky",
     "hooks:install": "pnpm run prepare",
     "dev": "vite",
-    "build": "pnpm run typecheck && vite build",
+    "build": "pnpm run typecheck && vite build && node scripts/build-pwa.mjs",
     "build:desktop": "pnpm run build && node scripts/build-desktop.mjs",
     "website:build": "node scripts/build-website.mjs",
     "preview": "vite preview",

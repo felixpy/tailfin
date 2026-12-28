@@ -56,6 +56,7 @@ const { settings } = storageCatalog;
 export const preferences = {
   language: jsonSlot(settings.language, (value) => (typeof value === 'string' ? value : 'auto')),
   quality: jsonSlot<QualityMode>(settings.quality, (mode) => (isQualityMode(mode) ? mode : 'auto')),
+  renderScale: jsonSlot<'1' | '2'>(settings.renderScale, (value) => (value === '2' ? '2' : '1')),
   reduceFlashes: jsonSlot(settings.reduceFlashes, (value) =>
     typeof value === 'boolean'
       ? value

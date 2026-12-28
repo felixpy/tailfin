@@ -5,6 +5,7 @@ import type { CameraMode } from '@/contracts';
 import { clamp } from './flight-atmosphere';
 import { type GamepadFlightAxes, type GamepadState, readGamepadState } from './gamepad-input';
 import type { MotionControls } from './flight-model';
+import { touchFlightInput } from '@/platform/touch-input';
 
 const NO_GAMEPAD_STATE: GamepadState = {
   index: -1,
@@ -43,6 +44,7 @@ function held(down: ReadonlySet<string>, codes: readonly string[]) {
 export function readManualFlightAxes(
   keysDown: ReadonlySet<string>,
   gamepad?: GamepadFlightAxes | null,
+  touch = touchFlightInput.sample(),
 ): MotionControls {
   const pitch = held(keysDown, keys.up) - held(keysDown, keys.down);
   const rapidPitch =
@@ -53,15 +55,19 @@ export function readManualFlightAxes(
     ...(rapidPitch && { rapidPitch: true }),
     level: keysDown.has(keys.level),
     rollAxis: clamp(
-      held(keysDown, keys.right) - held(keysDown, keys.left) + (gamepad?.rollAxis ?? 0),
+      held(keysDown, keys.right) -
+        held(keysDown, keys.left) +
+        (gamepad?.rollAxis ?? 0) +
+        touch.roll,
       -1,
       1,
     ),
-    pitchAxis: clamp(pitch + (gamepad?.pitchAxis ?? 0), -1, 1),
+    pitchAxis: clamp(pitch + (gamepad?.pitchAxis ?? 0) + touch.pitch, -1, 1),
     throttleAxis: clamp(
       Number(keysDown.has(keys.increase)) -
         Number(keysDown.has(keys.decrease)) +
-        (gamepad?.throttleAxis ?? 0),
+        (gamepad?.throttleAxis ?? 0) +
+        touch.throttle,
       -1,
       1,
     ),
@@ -214,6 +220,7 @@ export function bindFlightInputListeners(params: {
     keysDown.clear();
     pending.clear();
     previous = null;
+    touchFlightInput.reset();
     endDrag();
   };
 

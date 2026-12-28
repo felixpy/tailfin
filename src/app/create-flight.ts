@@ -10,6 +10,7 @@ import { resolveCamera } from '@/config/camera-profiles';
 import { FLEET, flightDefaults, supportsActionCamera } from '@/config/fleet.catalog';
 import { createFlightCapture, createFlightShutter } from '@/capture/flight-shutter';
 import { createFlightQuality } from '@engine/core/flight-quality';
+import { isTouchDevice } from '@/platform/touch-input';
 import { createFleet } from '@/aircraft/fleet';
 import { flightTimeStep, MPS_TO_KT } from '@/simulation/flight-atmosphere';
 import { createTimedCourse } from '@/gameplay/timed-course';
@@ -44,7 +45,7 @@ export async function createFlight(
   const { renderer, scene, camera, canvas, disposables } = ctx;
 
   viewportControls.setLoadingProgress(0.05);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !isTouchDevice();
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -188,7 +189,7 @@ export async function createFlight(
     locationLabel: initialLoc.locationLabel,
     locationTag: initialLoc.locationTag,
     isNavigating: false,
-    cloudsVisible: true,
+    cloudsVisible: !isTouchDevice(),
     weatherFxVisible: true,
     lastElapsed: 0,
     emaFps: 60,

@@ -6,6 +6,8 @@ import { WebGPUInitializationError } from '@engine/three/webgpu-error';
 import { Button } from '@ui-sdk/react/button';
 import { Input } from '@ui-sdk/react/input';
 import { useUi } from '@/i18n/LanguageProvider';
+import { isTouchDevice } from '@/platform/touch-input';
+import { preferences } from '@/platform/storage/preferences';
 import { useStageBridge } from './use-stage-bridge';
 
 type Failure = 'unsupported' | 'gpuFailed' | 'interrupted';
@@ -72,7 +74,11 @@ const query = new URLSearchParams(location.search);
 const cleanCaptureMode = query.get('clean') === '1' || query.get('hud') === '0';
 
 export function App({ children }: { children: ReactNode }) {
-  const [viewportControls] = useState(() => new ViewportControlStore());
+  const [viewportControls] = useState(() => {
+    const store = new ViewportControlStore();
+    store.setDprMode(isTouchDevice() ? preferences.renderScale.read() : 'auto');
+    return store;
+  });
   const [telemetry] = useState(() => new TelemetryStore());
   const [hudVisible, setHudVisible] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(false);

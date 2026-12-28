@@ -7,6 +7,7 @@ import { Button } from '@ui-sdk/react/button';
 import { Radio, RadioGroup } from '@ui-sdk/react/radio';
 import { useState } from 'react';
 import { FlightShortcuts } from './FlightShortcuts';
+import { MobileRenderScale } from './MobileRenderScale';
 import { ArrowUpRight, Check, Keyboard, RotateCcw } from 'lucide-react';
 import { cameraLabel } from '@/config/camera-profiles';
 import {
@@ -32,6 +33,7 @@ import { FLIGHT_BUDGETS, QUALITY_LEVELS, type QualityStatus } from '@engine/core
 import type { FlightSettings, FlightRuntime, FlightTelemetry } from '@/contracts';
 import { Options, Range, SectionTitle, Toggle, artwork } from '../Controls';
 import { preferences } from '@/platform/storage/preferences';
+import { isTouchDevice } from '@/platform/touch-input';
 
 export interface OptionProps {
   handle: FlightRuntime;
@@ -473,6 +475,16 @@ export function Graphics({ handle, quality }: { handle: FlightRuntime; quality: 
             </dd>
           </div>
         </dl>
+        {isTouchDevice() && (
+          <MobileRenderScale
+            value={vp.dprMode === '2' ? '2' : '1'}
+            onValue={(mode) => {
+              const renderScale = mode === '2' ? '2' : '1';
+              viewportControls.setDprMode(renderScale);
+              preferences.renderScale.write(renderScale);
+            }}
+          />
+        )}
         <div className="tf-separator" />
         <SectionTitle title={t('graphics.layers')} />
         {vp.layerToggles.map((layer) => (

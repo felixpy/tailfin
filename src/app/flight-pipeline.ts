@@ -1,6 +1,7 @@
 import type { ThreeWebGPUContext } from '@engine/three/ThreeWebGPUViewport';
 import { defocus, farField } from '@/camera/depth-of-field';
 import type { AtmosphereCloudsHandle } from '@/contracts';
+import { isTouchDevice } from '@/platform/touch-input';
 import * as THREE from 'three/webgpu';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
@@ -20,6 +21,12 @@ import {
 
 export function createFlightPipeline(ctx: ThreeWebGPUContext, atmosphere: AtmosphereCloudsHandle) {
   const { renderer, scene, camera, disposables } = ctx;
+
+  if (isTouchDevice()) {
+    const render = () => renderer.render(scene, camera);
+    return { drawOffscreen: render, render, setAperture: (_fStop?: number) => undefined };
+  }
+
   const renderPipeline = new THREE.RenderPipeline(renderer);
   const scenePass = pass(scene, camera);
   const sceneColor = scenePass.getTextureNode('output');

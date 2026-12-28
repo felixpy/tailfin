@@ -8,6 +8,7 @@ export const storageCatalog = {
   settings: {
     language: setting('language'),
     quality: setting('quality'),
+    renderScale: setting('render-scale'),
     reduceFlashes: setting('reduce-flashes'),
     turnResponse: setting('turn-response'),
     autoLevel: setting('auto-level'),

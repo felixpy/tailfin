@@ -28,6 +28,8 @@ import type { NavigationStatusEvent, RadioStatus } from '@/contracts';
 import { Brand } from './Controls';
 import { photograph } from '@/capture/flight-album';
 import { FlightMenu, type Page } from './menu/FlightMenu';
+import { MobileControls } from './MobileControls';
+import { isTouchDevice } from '@/platform/touch-input';
 import type { OptionProps } from './menu/FlightOptions';
 import './hub.css';
 import './menu/menu.css';
@@ -270,6 +272,9 @@ export function FlightHub(props: HubProps) {
             <ChevronDown className="tf-touch-hint" size={14} />
           </nav>
           {chrome.hudVisible && <Instruments {...props} />}
+          {isTouchDevice() && (
+            <MobileControls handle={handle} params={params} snap={() => void snap()} />
+          )}
           {vp.paused && (
             <Button className="tf-paused" onClick={() => viewportControls.setPaused(false)}>
               <Pause size={13} />
