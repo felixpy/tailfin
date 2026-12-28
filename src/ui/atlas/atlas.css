@@ -82,15 +82,15 @@
   gap: 15px;
   color: #daeaf280;
 }
+.tf-destination-hero .tf-fix:has(> span) {
+  inset: max(58px, 19cqh) 14px auto;
+  color: var(--tf-ink);
+  font-size: clamp(12px, 2.5cqh, 16px);
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
 @container (max-height: 420px) {
-  .tf-destination-hero .tf-fix:has(> span) {
-    inset: max(58px, 19cqh) 14px auto;
-    color: var(--tf-ink);
-    font-size: 12px;
-    line-height: 1.25;
-    text-align: center;
-    overflow-wrap: anywhere;
-  }
   .tf-destination-hero .tf-fix:has(> span) > svg {
     display: none;
   }
