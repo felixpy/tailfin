@@ -1,3 +1,4 @@
+import { setImmediate as settleWrites } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { factoryFinish } from '@/aircraft/finish';
@@ -8,6 +9,7 @@ import { TileDiskCache } from '@/platform/storage/tiles';
 import { albumTransaction } from '@/platform/storage/album';
 import { readOriginal } from '@/capture/flight-album';
 import { coordinatePlace, parseCoordinates } from '@/navigation/global-geocoder';
+import { deferred } from './deferred';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -152,18 +154,54 @@ describe('Tile cache ownership', () => {
     const tiles = new TileDiskCache();
     for (let i = 0; i < 20; i++) records.set(String(i), new Response());
     const error = new DOMException('Full', 'QuotaExceededError');
-    let rejectLate!: (error: Error) => void;
-    const late = new Promise<void>((_, reject) => {
-      rejectLate = reject;
-    });
-    cache.put.mockRejectedValueOnce(error).mockReturnValueOnce(late);
+    const late = deferred<void>();
+    cache.put.mockRejectedValueOnce(error).mockReturnValueOnce(late.promise);
     tiles.putBlob('sat', 13, 1, 0, new Blob(['a']));
     tiles.putBlob('dem', 13, 2, 0, new Blob(['b']));
-    await vi.waitFor(() => expect(cache.delete).toHaveBeenCalled());
-    rejectLate(error);
-    await late.catch(() => {});
+    await settleWrites();
+    expect(cache.delete).toHaveBeenCalled();
+    late.reject(error);
+    await settleWrites();
     expect(cache.keys).toHaveBeenCalledOnce();
     expect(records.size).toBe(Math.floor(20 * storageCatalog.tiles.retainFraction));
+  });
+  it('uses a pending entry count to make room when a write hits the quota', async () => {
+    const { records, cache } = cacheDevice();
+    const { pruneInterval, retainFraction } = storageCatalog.tiles;
+    const tiles = new TileDiskCache();
+    const pending = deferred<string[]>();
+    cache.keys.mockReturnValueOnce(pending.promise);
+    const blob = new Blob(['map']);
+    for (let i = 0; i < pruneInterval; i++) tiles.putBlob('sat', 13, i, 0, blob);
+    await settleWrites();
+    expect(cache.keys).toHaveBeenCalledOnce();
+
+    cache.put.mockRejectedValueOnce(new DOMException('Full', 'QuotaExceededError'));
+    tiles.putBlob('dem', 13, 0, 0, blob);
+    await settleWrites();
+    pending.resolve([...records.keys()]);
+    await settleWrites();
+    expect(cache.keys).toHaveBeenCalledOnce();
+    expect(records.size).toBe(Math.floor(pruneInterval * retainFraction));
+  });
+  it('ignores a late quota error after the entry limit already triggered eviction', async () => {
+    const { records, cache } = cacheDevice();
+    const { maxEntries, pruneInterval, retainFraction } = storageCatalog.tiles;
+    const tiles = new TileDiskCache();
+    const response = new Response();
+    for (let i = 0; i < maxEntries; i++) records.set(String(i), response);
+    const late = deferred<void>();
+    cache.put.mockReturnValueOnce(late.promise);
+    const blob = new Blob(['map']);
+    tiles.putBlob('dem', 13, 0, 0, blob);
+    for (let i = 0; i < pruneInterval; i++) tiles.putBlob('sat', 13, i, 0, blob);
+    await settleWrites();
+    expect(records.size).toBe(Math.floor(maxEntries * retainFraction));
+
+    late.reject(new DOMException('Full', 'QuotaExceededError'));
+    await settleWrites();
+    expect(cache.keys).toHaveBeenCalledOnce();
+    expect(records.size).toBe(Math.floor(maxEntries * retainFraction));
   });
   it('keeps cached tiles on unrelated write failures', async () => {
     const { records, cache } = cacheDevice();
