@@ -167,3 +167,11 @@ document.querySelector('#copy').addEventListener('click', async () => {
     fallback.select();
   }
 });
+
+if (location.origin === 'https://tailfin.felixpy.com') {
+  const beacon = document.createElement('script');
+  beacon.type = 'module';
+  beacon.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+  beacon.dataset.cfBeacon = JSON.stringify({ token: '17375b2404f942d99533de22a3bd859a' });
+  document.body.append(beacon);
+}

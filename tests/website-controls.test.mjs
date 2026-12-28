@@ -6,6 +6,7 @@ const html = readFileSync('website/index.html', 'utf8');
 const script = readFileSync('website/site.js', 'utf8');
 
 function openSite({
+  url = 'https://tailfin.felixpy.com/',
   platform,
   architecture,
   bitness = '64',
@@ -18,7 +19,7 @@ function openSite({
   reducedMotion = false,
 } = {}) {
   const { window } = new JSDOM(html, {
-    url: 'https://tailfin.felixpy.com/',
+    url,
     runScripts: 'outside-only',
     pretendToBeVisual: true,
   });
@@ -59,6 +60,25 @@ function openSite({
   window.eval(script);
   return { window, document, chooser, video, visible, primary: document.querySelector('.primary') };
 }
+
+it('loads Cloudflare Web Analytics once on the official download site', () => {
+  const { document } = openSite();
+  const scripts = document.querySelectorAll('script[data-cf-beacon]');
+  expect(scripts).toHaveLength(1);
+  expect(scripts[0].src).toBe('https://static.cloudflareinsights.com/beacon.min.js');
+  expect(JSON.parse(scripts[0].dataset.cfBeacon).token).toMatch(/^[a-f0-9]{32}$/);
+});
+
+it.each([
+  'file:///website/index.html',
+  'http://localhost:4173/',
+  'https://example.github.io/tailfin/',
+])('skips analytics when the site is served from %s', (url) => {
+  const { document } = openSite({ url });
+  expect(
+    document.querySelector('script[data-cf-beacon], script[src*="cloudflareinsights.com"]'),
+  ).toBeNull();
+});
 
 it.each([
   ['macOS', 'arm', 'Macintosh; Intel Mac OS X', 'Tailfin-macOS-arm64.dmg'],
