@@ -27,6 +27,9 @@ export const ESRI_IMAGERY_URL = (z: number, x: number, y: number): string =>
 export const EOX_FALLBACK_IMAGERY_URL = (z: number, x: number, y: number): string =>
   `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2021_3857/default/GoogleMapsCompatible/${z}/${y}/${x}.jpg`;
 
+export const VIIRS_NIGHT_LIGHTS_URL = (z: number, x: number, y: number): string =>
+  `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Night_Lights/default/2016-01-01/GoogleMapsCompatible_Level8/${z}/${y}/${x}.png`;
+
 export const BASE_DEM_SIZE = 1024;
 export const BASE_COLOR_SIZE = 2048;
 export const FAR_WINDOW_METERS = 220_000;
@@ -61,7 +64,7 @@ export const DETAIL_COLOR_ZOOM_LOW = 15;
 export const DETAIL_COLOR_ZOOM_CLOSE = 16;
 export const DETAIL_FORWARD_BIAS_HIGH_M = 11_000;
 export const DETAIL_FORWARD_BIAS_LOW_M = 6_000;
-export const DETAIL_FORWARD_BIAS_CLOSE_M = 4_200;
+export const DETAIL_FORWARD_BIAS_CLOSE_M = 1_800;
 export const DETAIL_RECENTER_HIGH_M = 3_500;
 export const DETAIL_RECENTER_LOW_M = 1_900;
 export const DETAIL_RECENTER_CLOSE_M = 1_300;
@@ -76,6 +79,7 @@ export const DEM_CACHE_MAX_ENTRIES = 896;
 export const COLOR_CACHE_MAX_ENTRIES = 1_600;
 export const BASE_FETCH_TIMEOUT_MS = 6_000;
 export const DETAIL_FETCH_TIMEOUT_MS = 6_500;
+export const ORBIT_FETCH_TIMEOUT_MS = 4_400;
 export const READY_RACE_TIMEOUT_MS = 2_400;
 
 export const CLIPMAP_NUM_RINGS = 8;

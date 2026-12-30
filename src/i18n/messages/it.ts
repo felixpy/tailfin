@@ -1,7 +1,10 @@
 import type { Messages } from './en';
+import { park } from '../park/it';
+import { records } from '../records/it';
 export { places } from '../places/it';
 
 export const messages = {
+  records,
   space: {
     title: 'Archivio locale',
     total: 'Dimensione stimata',
@@ -83,7 +86,10 @@ export const messages = {
     brand: 'Simulatore di volo globale',
     photograph: 'Scatta foto',
   },
+  park,
   tabs: {
+    park: 'Attività',
+    wardrobe: 'Personaggio',
     atlas: 'Atlante mondiale',
     hangar: 'Velivoli',
     flight: 'Volo',
@@ -93,6 +99,8 @@ export const messages = {
     album: 'Album',
   },
   compact: {
+    park: 'Attività',
+    wardrobe: 'Personaggio',
     atlas: 'Mappa',
     hangar: 'Flotta',
     flight: 'Volo',
@@ -131,6 +139,7 @@ export const messages = {
     open: 'Apri menu di volo',
     album: 'Apri album',
     toggle: 'Mostra o nascondi HUD',
+    interface: 'Mostra o nascondi interfaccia',
     fullscreen: 'Attiva o disattiva schermo intero',
     shutter: 'Scatto sui fulmini',
     cancelFlash: 'Annulla scatto sui fulmini',
@@ -149,6 +158,13 @@ export const messages = {
     waiting: 'In attesa di un fulmine',
     cancel: 'Maiusc + {{key}} per annullare',
     floor: 'Quota minima di sicurezza {{height}}',
+  },
+  traffic: {
+    title: 'Traffico aereo',
+    off: 'No',
+    low: 'Scarso',
+    normal: 'Normale',
+    high: 'Intenso',
   },
   flight: {
     controls: 'Comandi di volo',
@@ -170,6 +186,9 @@ export const messages = {
     release: 'Rilascia i comandi per tornare in volo livellato',
     hold: 'Rilascia i comandi per mantenere rollio e beccheggio',
     selected: 'Quota selezionata',
+    minimum: 'Minima',
+    cruise: 'Crociera',
+    maximum: 'Massima',
     clearance: 'Distanza dal terreno a {{height}}',
     flaps: 'Flap',
     gearUp: 'Retratto',
@@ -182,15 +201,8 @@ export const messages = {
     hud: 'HUD di volo',
     hudHelp: 'Prua, quota, velocità e guida',
   },
-  handling: {
-    assisted: 'Assistito',
-    advanced: 'Avanzato',
-  },
-  response: {
-    gentle: 'Dolce',
-    standard: 'Normale',
-    quick: 'Pronta',
-  },
+  handling: { assisted: 'Assistito', advanced: 'Avanzato' },
+  response: { gentle: 'Dolce', standard: 'Normale', quick: 'Pronta' },
   flaps: {
     up: 'Retratti',
     half: 'Metà',
@@ -201,6 +213,7 @@ export const messages = {
     portrait: 'Ritratto',
     chase: 'Inseguimento',
     cockpit: 'Cabina',
+    controlRoom: 'Sala di controllo',
     wing: 'Estremità alare',
     window: 'Finestrino',
     airToAir: 'In formazione',
@@ -224,7 +237,12 @@ export const messages = {
     gamepad: 'Gamepad',
     connected: 'Connesso',
     disconnected: 'Non connesso',
+    activityPhoto: 'Ferma la scena, poi premi di nuovo per scattare',
     sticks: 'LS = levetta sinistra · RS = levetta destra',
+    doubleClick: 'Doppio clic',
+    inspectHull: 'Ingrandisci lo scafo in vista 1',
+    rightDrag: 'Trascina con il tasto destro',
+    panHull: 'Sposta la vista 1',
     drag: 'Trascina',
     look: 'Guardati intorno',
     scroll: 'Rotella',
@@ -232,11 +250,12 @@ export const messages = {
     bank: 'Rollio sx / dx',
     pitch: 'Cabra / picchia',
     rapidPitch: 'Cabrata rapida / picchiata',
-    level: 'Livella l’aereo',
+    level: 'Livella il volo',
     rudder: 'Imbardata sx / dx',
     throttle: 'Aumenta / riduci potenza',
     gear: 'Carrello di atterraggio',
     views: 'Viste',
+    monitorFeed: 'Cambia sorgente del monitor',
     radio: 'Radio',
     hud: 'Mostra HUD',
     pause: 'Pausa',
@@ -315,7 +334,8 @@ export const messages = {
     mix: 'Mixer audio',
     unmute: 'Riattiva audio',
     mute: 'Silenzia tutto',
-    effects: 'Velivolo e meteo',
+    effects: 'Effetti sonori',
+    reactions: 'Voce del personaggio',
     music: 'Radio musicale',
     localFallback: 'Riproduci First Light in locale',
     retry: 'Riprova',
@@ -351,6 +371,8 @@ export const messages = {
     error: 'Non disponibile. Riprova.',
   },
   aircraftTypes: {
+    space: 'Veicoli spaziali',
+    skypark: 'Parchi aerei',
     mount: 'Cavalcature',
     general: 'Aviazione generale',
     airliner: 'Di linea',

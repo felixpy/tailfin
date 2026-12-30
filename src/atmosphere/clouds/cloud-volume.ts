@@ -314,7 +314,7 @@ export function createCloudVolume(u: AtmosphereUniforms) {
     return clamp(surface, float(0), float(1));
   });
 
-  const reflect = (bothHemispheres: boolean) =>
+  const reflect = (bothHemispheres: boolean, ground?: THREE.Node<'vec4'>) =>
     Fn(([origin, rd, clear]: [Position, Position, Position]) => {
       const downward = rd.y.lessThan(0);
       const sign = bothHemispheres ? select(downward, float(-1), float(1)) : float(1);
@@ -327,6 +327,7 @@ export function createCloudVolume(u: AtmosphereUniforms) {
             )
           : clear
       ).toVar();
+      if (ground) sky.assign(mix(sky, ground.rgb, ground.a));
       const visible = bothHemispheres ? abs(rd.y) : rd.y;
       If(u.uCloudsEnabled.greaterThan(0.5).and(visible.greaterThan(0.01)), () => {
         const start = toWeather(origin).toConst();
@@ -386,6 +387,7 @@ export function createCloudVolume(u: AtmosphereUniforms) {
       return sky;
     });
 
+  const environment = reflect(true);
   return {
     update,
     dispose() {
@@ -393,7 +395,8 @@ export function createCloudVolume(u: AtmosphereUniforms) {
       far.dispose();
     },
     reflection: reflect(false),
-    environment: reflect(true),
+    environment: (at: Position, ray: Position, clear: Position, ground?: THREE.Node<'vec4'>) =>
+      (ground ? reflect(true, ground) : environment)(at, ray, clear),
     toWeather,
     advect,
     sampleField,

@@ -4,6 +4,12 @@
 
 Pair a [livery](../src/config/liveries.catalog.ts) with compatible [aircraft](../src/config/fleet.catalog.ts). Bind each airframe to its [assembly and controls](../src/aircraft/registry.ts). Inspect the silhouette and hinge motion under low sun. Check lettering on both sides in the simulator, where [paint](../src/aircraft/flight-livery.ts) follows the model’s UVs. The Cirrus registration is [baked into its texture](../studio/sr22t/textures_livery.py).
 
+## Sky park exteriors
+
+Cloudspan uses shared suite interiors behind the glass. The furniture seen through those windows uses parallax shading. The door frames, awnings, rails, garden beds and benches use geometry. A shared instance buffer supplies nearby details to each camera. The chase camera and the bridge monitor can use different levels of detail in the same frame. Farther out, thin mouldings fold into the façade and the window patterns are filtered. No additional room file is fetched on a double-click.
+
+Check both sides of the bow, the oblique pressure glazing and the lower winter garden in daylight and at dusk. On Suncrown, watch the solar cells as you pull back. On Deepneedle, look across the ribs and the upper windows while moving sideways. After changing static hull geometry, regenerate the matching visibility data with `node studio/skypark/bake-hull.mjs` followed by the ship ID.
+
 ## Rebuild
 
 These commands replace the corresponding files in `public/assets/aircraft/`. The Python scripts locate Blender automatically or use `BLENDER_BIN`. Run a script with `--help` for render and texture options.
@@ -53,6 +59,12 @@ The [high-lift design](https://www.icas.org/icas_archive/ICAS2014/data/papers/20
 
 - **Custom** · Midnight Gold, Glacier, Meridian and Le Bourget 1989 use your airline name and social handles.
 - **Branded** · Six unofficial designs retain the names and emblems of Airbus House, Cathay Pacific, Delta Air Lines, Lufthansa, Qatar Airways and Turkish Airlines. You can display GitHub and X handles above the windows on both sides. Every scheme keeps the Tailfin registration.
+
+## Swimmers
+
+[Characters](../src/gameplay/characters.ts) carry stable IDs, a pool model, goggle fit and a default voice. Use a rig with the same joint names and bind axes as `pool/ronan.glb`. The profile stores the ID and an optional voice override. Unsupported IDs resolve to Ronan Vale. Character previews use the fitted model. Ronan uses the athlete voice. Covered flight gear and the freediving suit remain shared.
+
+[Water crew](../src/plugins/sdk/pool/water-crew.ts) loads the selected swimmer for the pool and platform. The separate goggle model attaches to the head for platform diving. Check the seal, strap and eye line on each new head. Run `pnpm exec vitest run tests/character-motion.test.ts tests/board-gait.test.ts tests/platform-dive.test.ts tests/swim-avatar.test.ts` and compare the [walking measurements](riders.md#walking-measurements). Confirm that swapping a character mid-load does not restore the old swimmer.
 
 ## An-225 and Buran visual references
 

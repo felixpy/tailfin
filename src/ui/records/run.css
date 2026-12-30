@@ -1,0 +1,62 @@
+.tf-run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: var(--pad);
+  gap: 8px;
+}
+.tf-debrief .tf-run-actions .tf-return {
+  margin-top: 0;
+}
+.tf-run-goal {
+  display: grid;
+  gap: 4px;
+  padding-top: var(--pad);
+  font-size: clamp(14px, 1.08vw, 18px);
+}
+.tf-run-goal strong {
+  color: var(--secondary);
+  font-size: var(--label);
+}
+.tf-run-goal[data-cleared] strong {
+  color: var(--tf-accent);
+}
+.tf-run-notice {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  position: absolute;
+  pointer-events: none;
+  inset-inline-end: max(4vw, env(safe-area-inset-right));
+  top: 20%;
+  text-shadow:
+    0 1px 4px #031223,
+    0 1px 18px #021020;
+  color: var(--tf-ink);
+  font: 600 clamp(14px, 1.04vw, 20px)/1.25 var(--font-sans);
+}
+.tf-run-notice strong {
+  font-size: 1.85em;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.tf-run-notice span {
+  color: #ffe0a7;
+}
+.tf-debrief .tf-score-details {
+  margin-top: var(--pad);
+  font-size: clamp(14px, 1.06vw, 18px);
+}
+.tf-score-details summary {
+  cursor: pointer;
+  color: var(--tf-accent);
+  padding: 5px 0;
+}
+.tf-log-section details summary {
+  color: var(--tf-muted);
+  cursor: pointer;
+  padding-block: 3px;
+}
+.tf-log-section details[open] summary {
+  margin-bottom: 0.4em;
+  color: var(--tf-ink);
+}

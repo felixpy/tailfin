@@ -1,12 +1,13 @@
 import { clamp, damp, wrapAngleRad } from '@engine/core/math';
 import * as THREE from 'three/webgpu';
 import { resolveCamera, type CameraProfile } from '@/config/camera-profiles';
+import { createSurfaceOrbit } from './surface-orbit';
 import { createChaseOrbit } from './chase-orbit';
 import { createLandmarkChase } from './landmark-chase';
 import type { CameraMode, FlightView, SurveyTarget } from '@/contracts';
 
 const DEG_TO_RAD = Math.PI / 180;
-const COCKPIT_CAMERA_NEAR_CLIP = 0.08;
+const CLOSE_CAMERA_NEAR_CLIP = 0.08;
 const EXTERNAL_CAMERA_NEAR_CLIP = 3.2;
 const CAMERA_FAR_CLIP = 360000;
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
@@ -22,6 +23,7 @@ export interface CameraRigUpdateInput {
   aircraftPosition: THREE.Vector3;
   aircraftQuaternion: THREE.Quaternion;
   pilotEyeLocal: THREE.Vector3;
+  exterior?: THREE.Object3D | undefined;
   soloPortrait?: { readonly target: THREE.Vector3; readonly distanceM: number } | undefined;
   yawRad: number;
   pitchRad: number;
@@ -37,6 +39,7 @@ export interface CameraRigHandle {
   resetForRegion(yawRad: number, framed?: boolean, target?: SurveyTarget, view?: FlightView): void;
   shift(x: number, z: number): void;
   getView(mode: CameraMode, aircraft: THREE.Vector3): FlightView;
+  inspect(x: number, y: number): void;
   centerChase(): void;
   panChase(dx: number, dy: number): void;
   onCameraModeChanged(mode: CameraMode, profile: CameraProfile): void;
@@ -58,6 +61,8 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
   let cockpitTargetPitchRad = cockpitPitchRad;
 
   const chase = createChaseOrbit(initialProfile);
+  const detail = createSurfaceOrbit();
+  let activeProfile = initialProfile;
   let cameraInitialized = false;
 
   const smoothCamOffset = new THREE.Vector3();
@@ -84,6 +89,7 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
     view?: FlightView,
   ) {
     subject = view?.target ?? target;
+    detail.restore(activeProfile, view);
     releaseAzimuth = 0;
     surveyHeight = subject?.elevation ?? 0;
     orbitYawOffset = view?.yaw ?? (framed ? 0.315 : 0);
@@ -104,6 +110,8 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
     orbitYawOffset = 0;
     orbitPitchOffset = 0;
     orbitZoomScale = 1.0;
+    activeProfile = profile;
+    detail.reset();
     chase.reset(profile);
     if (mode === 'cockpit' && profile.cockpit) setCockpitLook(0, profile.cockpit.pitchDeg);
     cameraInitialized = false;
@@ -117,7 +125,7 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
   }
 
   function applyPointerDrag(mode: CameraMode, dx: number, dy: number): void {
-    if (mode === 'chase') return chase.orbit(dx, dy);
+    if (mode === 'chase') return (detail.active ? detail : chase).orbit(dx, dy);
     if (mode === 'cockpit') {
       cockpitTargetYawRad = clamp(
         cockpitTargetYawRad + dx * 0.0042,
@@ -145,7 +153,7 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
   function applyWheelZoom(mode: CameraMode, deltaY: number): void {
     if (mode === 'cockpit') return;
     const factor = Math.exp(deltaY * 0.0011);
-    if (mode === 'chase') return chase.dolly(factor);
+    if (mode === 'chase') return (detail.active ? detail : chase).dolly(factor);
     if (mode === 'survey' || mode === 'formation') {
       const fov = subject?.fov ?? 26;
       orbitZoomScale = clamp(orbitZoomScale * factor, 3.5 / fov, 57 / fov);
@@ -219,11 +227,11 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
       const cockpitFov = cockpit.fov;
       if (
         Math.abs(camera.fov - cockpitFov) > 0.05 ||
-        Math.abs(camera.near - COCKPIT_CAMERA_NEAR_CLIP) > 0.005 ||
+        Math.abs(camera.near - CLOSE_CAMERA_NEAR_CLIP) > 0.005 ||
         Math.abs(camera.far - CAMERA_FAR_CLIP) > 100
       ) {
         camera.fov = cockpitFov;
-        camera.near = COCKPIT_CAMERA_NEAR_CLIP;
+        camera.near = CLOSE_CAMERA_NEAR_CLIP;
         camera.far = CAMERA_FAR_CLIP;
         camera.updateProjectionMatrix();
       }
@@ -298,7 +306,9 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
         camera.rotateY(orbitYawOffset);
         camera.rotateX(-orbitPitchOffset);
       }
-      const near = formation ? EXTERNAL_CAMERA_NEAR_CLIP : 55;
+      const near = formation
+        ? Math.max(EXTERNAL_CAMERA_NEAR_CLIP, Math.min(250, profile.formationSpanM * 0.02))
+        : 55;
       if (camera.fov !== fov || camera.near !== near) {
         camera.fov = fov;
         camera.near = near;
@@ -313,9 +323,12 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
     let near = EXTERNAL_CAMERA_NEAR_CLIP;
     const desiredOffset = tmpVecA;
     const desiredTargetOffset = tmpVecB;
+    const fixedMount = cameraMode === 'wing' && wing?.kind === 'wing' && wing.opticalZoom;
 
     if (cameraMode === 'chase') {
-      targetFov = chase.update(input, snap, smoothCamOffset, smoothTargetOffset);
+      targetFov =
+        detail.update(input, snap, smoothCamOffset, smoothTargetOffset) ??
+        chase.update(input, snap, smoothCamOffset, smoothTargetOffset);
     } else if (cameraMode === 'wing' && wing) {
       const [x, y, z] = wing.eyeM;
       if (wing.kind === 'window') {
@@ -348,6 +361,11 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
         desiredOffset
           .setFromSphericalCoords(radius, Math.PI / 2 - tilt, Math.PI - yaw)
           .add(desiredTargetOffset);
+      } else if (fixedMount) {
+        const halfAngle = wing.fov * DEG_TO_RAD * 0.5;
+        targetFov = (2 * Math.atan(Math.tan(halfAngle) * orbitZoomScale)) / DEG_TO_RAD;
+        desiredOffset.set(x, y, z);
+        desiredTargetOffset.fromArray(wing.targetM);
       } else {
         targetFov = wing.fov;
         desiredOffset.set(x * orbitZoomScale, y + orbitPitchOffset * 2.2, z + orbitYawOffset * 2.6);
@@ -398,7 +416,7 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
     }
     if (cameraMode !== 'chase') {
       const offsetLambda = cameraMode === 'wing' || cameraMode === 'airToAir' ? 24 : dampRate * 1.4;
-      const alpha = snap ? 1 : 1 - Math.exp(-offsetLambda * dt);
+      const alpha = snap || fixedMount ? 1 : 1 - Math.exp(-offsetLambda * dt);
       smoothCamOffset.lerp(desiredOffset, alpha);
       smoothTargetOffset.lerp(desiredTargetOffset, alpha);
     }
@@ -410,22 +428,36 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
     }
 
     camera.position.copy(tmpVecC);
-    if (cameraMode === 'wing') {
+    if (cameraMode === 'chase' && detail.active) camera.up.copy(tmpUp);
+    else if (cameraMode === 'wing') {
       camera.up.copy(WORLD_UP).lerp(tmpUp, 0.65).normalize();
     } else {
       camera.up.copy(WORLD_UP);
     }
     tmpVecC.copy(aircraftPosition).add(smoothTargetOffset);
     camera.lookAt(tmpVecC);
+    if (fixedMount) {
+      camera.rotateY(orbitYawOffset);
+      camera.rotateX(-orbitPitchOffset);
+    }
     if (cameraMode === 'chase') {
       const forward = tmpVecA.subVectors(tmpVecC, camera.position).normalize();
       const depth = tmpVecB.subVectors(aircraftPosition, camera.position).dot(forward);
       near = clamp(depth - profile.formationSpanM * 0.58, 0.1, EXTERNAL_CAMERA_NEAR_CLIP);
     }
-    if (cameraMode === 'wing') camera.focus = camera.position.distanceTo(tmpVecC);
+    if (cameraMode === 'wing' || (cameraMode === 'chase' && profile.inspectExterior))
+      camera.focus = camera.position.distanceTo(tmpVecC);
+    if (profile.formationSpanM > 300 && cameraMode !== 'wing') {
+      if (camera.reversedDepth) near = CLOSE_CAMERA_NEAR_CLIP;
+      else {
+        const clearance =
+          camera.position.distanceTo(aircraftPosition) - profile.formationSpanM * 0.62;
+        near = Math.max(near, Math.min(250, Math.floor(clearance / 400) * 10));
+      }
+    }
 
     if (
-      Math.abs(camera.fov - targetFov) > 0.05 ||
+      Math.abs(camera.fov - targetFov) > (detail.active ? 0.001 : 0.05) ||
       Math.abs(camera.near - near) > 0.005 ||
       Math.abs(camera.far - CAMERA_FAR_CLIP) > 100
     ) {
@@ -444,6 +476,7 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
     },
     getView(mode, aircraft) {
       const inside = mode === 'cockpit';
+      if (mode === 'chase' && detail.active) return detail.view();
       const view =
         mode === 'chase'
           ? chase.view()
@@ -459,8 +492,15 @@ export function createCameraRig(initialProfile: CameraProfile): CameraRigHandle 
         }),
       };
     },
-    centerChase: chase.center,
-    panChase: chase.pan,
+    inspect: detail.inspect,
+    centerChase() {
+      if (detail.active) cameraInitialized = false;
+      detail.reset();
+      chase.center();
+    },
+    panChase(x, y) {
+      (detail.active ? detail : chase).pan(x, y);
+    },
     onCameraModeChanged,
     setCockpitLook,
     applyPointerDrag,

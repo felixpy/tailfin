@@ -70,7 +70,7 @@ export function buildCloudCompositeNode(params: {
       });
       const finalT = mix(float(1.0), clamp(upsampled.a, float(0.0), float(1.0)), cloudMask);
       const cloudy = outRgb.mul(finalT).add(crispCloudRgb.mul(cloudMask));
-      outRgb.assign(mix(outRgb, cloudy, sceneCol.a));
+      outRgb.assign(mix(outRgb, cloudy, sceneCol.a.max(0)));
 
       If(
         u.uLocalInCloud

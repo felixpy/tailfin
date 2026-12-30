@@ -1,7 +1,10 @@
 import type { Messages } from './en';
+import { park } from '../park/ko';
+import { records } from '../records/ko';
 export { places } from '../places/ko';
 
 export const messages = {
+  records,
   space: {
     title: '로컬 저장 공간',
     total: '예상 사용량',
@@ -80,7 +83,10 @@ export const messages = {
     brand: '세계 비행 시뮬레이터',
     photograph: '사진 촬영',
   },
+  park,
   tabs: {
+    park: '체험 활동',
+    wardrobe: '캐릭터',
     atlas: '세계 지도',
     hangar: '항공기',
     flight: '비행',
@@ -90,6 +96,8 @@ export const messages = {
     album: '앨범',
   },
   compact: {
+    park: '체험',
+    wardrobe: '캐릭터',
     atlas: '지도',
     hangar: '기체',
     flight: '비행',
@@ -128,6 +136,7 @@ export const messages = {
     open: '비행 메뉴 열기',
     album: '앨범 열기',
     toggle: 'HUD 표시 전환',
+    interface: '인터페이스 표시 전환',
     fullscreen: '전체 화면 전환',
     shutter: '번개 자동 촬영',
     cancelFlash: '번개 촬영 취소',
@@ -147,6 +156,7 @@ export const messages = {
     cancel: 'Shift + {{key}}로 취소',
     floor: '최저 안전 고도 {{height}}',
   },
+  traffic: { title: '공중 조우', off: '끄기', low: '드물게', normal: '보통', high: '자주' },
   flight: {
     controls: '비행 조작',
     manual: '수동',
@@ -167,6 +177,9 @@ export const messages = {
     release: '손을 놓으면 수평 비행으로 돌아옵니다',
     hold: '손을 놓으면 현재 경사각과 피치각을 유지합니다',
     selected: '설정 고도',
+    minimum: '최저',
+    cruise: '순항',
+    maximum: '최고',
     clearance: '지형 회피로 {{height}} 유지',
     flaps: '플랩',
     gearUp: '접힘',
@@ -179,15 +192,8 @@ export const messages = {
     hud: '비행 HUD',
     hudHelp: '방위, 고도, 속도 및 비행 안내',
   },
-  handling: {
-    assisted: '보조',
-    advanced: '고급',
-  },
-  response: {
-    gentle: '부드럽게',
-    standard: '표준',
-    quick: '민감하게',
-  },
+  handling: { assisted: '보조', advanced: '고급' },
+  response: { gentle: '부드럽게', standard: '표준', quick: '민감하게' },
   flaps: {
     up: '접기',
     half: '절반',
@@ -198,6 +204,7 @@ export const messages = {
     portrait: '클로즈업',
     chase: '후방 추적',
     cockpit: '조종석',
+    controlRoom: '제어실',
     wing: '날개 끝',
     window: '창가 좌석',
     airToAir: '편대 비행',
@@ -221,7 +228,12 @@ export const messages = {
     gamepad: '게임패드',
     connected: '연결됨',
     disconnected: '연결 안 됨',
+    activityPhoto: '화면 정지 후 다시 누르면 촬영',
     sticks: 'LS = 왼쪽 스틱 · RS = 오른쪽 스틱',
+    doubleClick: '더블 클릭',
+    inspectHull: '시점 1에서 선체 확대',
+    rightDrag: '우클릭 드래그',
+    panHull: '시점 1에서 화면 이동',
     drag: '드래그',
     look: '둘러보기',
     scroll: '휠',
@@ -234,6 +246,7 @@ export const messages = {
     throttle: '스로틀 증가 / 감소',
     gear: '착륙 장치',
     views: '시점 전환',
+    monitorFeed: '모니터 화면 전환',
     radio: '라디오',
     hud: 'HUD 표시',
     pause: '일시 정지',
@@ -311,7 +324,8 @@ export const messages = {
     mix: '사운드 믹스',
     unmute: '음소거 해제',
     mute: '모두 음소거',
-    effects: '항공기 및 날씨',
+    effects: '효과음',
+    reactions: '캐릭터 음성',
     music: '음악 라디오',
     localFallback: '기기에서 First Light 재생',
     retry: '다시 시도',
@@ -347,6 +361,8 @@ export const messages = {
     error: '불러올 수 없습니다. 다시 시도하세요.',
   },
   aircraftTypes: {
+    space: '우주선',
+    skypark: '스카이 파크',
     mount: '탈것',
     general: '일반 항공',
     airliner: '여객기',

@@ -14,7 +14,12 @@ import {
   sampleGlobalDemFromCache,
   smoothUnderwaterCoastalShelf,
 } from './dem-stitcher';
-import type { AtlasRect, GeoTransform } from '../geo-math';
+import {
+  createWorldReprojection,
+  isPolarLatitude,
+  type AtlasRect,
+  type GeoTransform,
+} from '../geo-math';
 import type { RealEarthTileLoader } from './tile-streamer';
 import type { TileLayout } from './tile-layout';
 
@@ -115,20 +120,42 @@ export function resetCascadeSlot(
   centerX: number,
   centerZ: number,
   windowMeters: number,
+  relocation?: { from: GeoTransform; to: GeoTransform },
 ): void {
+  let span = windowMeters,
+    activeX = centerX,
+    activeZ = centerZ,
+    keep = false;
+  if (
+    relocation &&
+    slot.ready &&
+    !isPolarLatitude(relocation.from.latDeg) &&
+    !isPolarLatitude(relocation.to.latDeg)
+  ) {
+    const { from, to } = relocation;
+    const old = createWorldReprojection(from, to)(slot.activeCenterX, slot.activeCenterZ);
+    const width =
+      ((slot.activeRect.maxX - slot.activeRect.minX) * from.normPerMeter) / to.normPerMeter;
+    if (Math.max(Math.abs(old.x), Math.abs(old.z)) < width * 0.45) {
+      activeX = old.x;
+      activeZ = old.z;
+      span = width;
+      keep = true;
+    }
+  }
   slot.windowMeters = windowMeters;
   slot.targetCenterX = centerX;
   slot.targetCenterZ = centerZ;
-  slot.activeCenterX = centerX;
-  slot.activeCenterZ = centerZ;
-  slot.activeRect = createRectFromCenter(centerX, centerZ, windowMeters);
-  slot.ready = false;
+  slot.activeCenterX = activeX;
+  slot.activeCenterZ = activeZ;
+  slot.activeRect = createRectFromCenter(activeX, activeZ, span);
+  slot.ready = keep;
   slot.dirty = false;
   slot.colorDirty = false;
   slot.stagingRequested = false;
   slot.generation += 1;
   slot.lastUploadMs = 0;
-  slot.uBounds.value.set(slot.activeRect.minX, slot.activeRect.minZ, 1.0 / windowMeters, 0.0);
+  slot.uBounds.value.set(slot.activeRect.minX, slot.activeRect.minZ, 1.0 / span, Number(keep));
 }
 
 export function shiftCascadeOrigin(slot: CascadeSlot, shiftX: number, shiftZ: number): void {
@@ -153,9 +180,10 @@ export function rebuildCascadeSynchronously(
   loader: RealEarthTileLoader,
   demZooms: readonly number[],
   colorZooms: readonly number[],
+  span = slot.windowMeters,
 ): void {
   const size = slot.demSize;
-  const rect = createRectFromCenter(slot.targetCenterX, slot.targetCenterZ, slot.windowMeters);
+  const rect = createRectFromCenter(slot.targetCenterX, slot.targetCenterZ, span);
   const n = size * size;
   const heights = buffers.stagingDemHeights.subarray(0, n);
   const scratch = buffers.stagingShelfScratch.subarray(0, n);
@@ -163,8 +191,8 @@ export function rebuildCascadeSynchronously(
 
   const sampleRows = createDemGridSampler(loader, geo, rect, size, demZooms);
   sampleRows(heights, 0, size);
-  smoothUnderwaterCoastalShelf(heights, scratch, size, slot.windowMeters);
-  packDemGridToHalfFloat(heights, halfOut, size, slot.windowMeters);
+  smoothUnderwaterCoastalShelf(heights, scratch, size, span);
+  packDemGridToHalfFloat(heights, halfOut, size, span);
   compositeGlobalColorAtlas(slot.colorCanvas, buffers.polarScratch, rect, geo, loader, colorZooms);
 
   slot.demHeights.set(heights);
@@ -175,10 +203,10 @@ export function rebuildCascadeSynchronously(
   slot.ready = true;
   slot.dirty = false;
   slot.colorDirty = false;
-  slot.stagingRequested = false;
+  slot.stagingRequested = span !== slot.windowMeters;
   slot.demTex.needsUpdate = true;
   slot.colorTex.needsUpdate = true;
-  slot.uBounds.value.set(rect.minX, rect.minZ, 1.0 / slot.windowMeters, 1.0);
+  slot.uBounds.value.set(rect.minX, rect.minZ, 1.0 / span, 1.0);
   slot.lastUploadMs = performance.now();
 }
 

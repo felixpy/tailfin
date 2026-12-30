@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { racingColors } from '../../paint-patterns';
 import { lettering, sponsor } from '../../markings';
 import { isMesh } from '../../mesh';
+import { latchWear } from '../latch-wear';
 import { LIVERIES, type AircraftFinish } from '@/config/liveries.catalog';
 import type { PaintRig, Surface } from '../../flight-livery';
 
@@ -19,6 +20,8 @@ function paintCirrus(c: Ctx, original: CanvasImageSource, finish: AircraftFinish
     const v = port ? 0.985 : 0.65;
     const left = (s: number) => (port ? s : 1 - s);
     const y = (h: number) => 1 - v + 0.31 * (1 - (h + 0.54) / 2.15);
+    const handle = (2.86 - 0.02) / 7.72;
+    latchWear(c, left(handle - 0.004), y(0.187) + 0.005, port ? 0.016 : -0.013, 0.013);
     racingColors(c, port, v, finish);
     sponsor(
       c,
@@ -43,16 +46,37 @@ function paintCirrus(c: Ctx, original: CanvasImageSource, finish: AircraftFinish
       LIVERIES[finish.livery].trim,
     );
     lettering(c, model, left(0.088), y(-0.149), 0.094, 0.0086, ICE);
-    for (const u of [0.234, 0.407]) {
-      c.fillStyle = '#bbc0c3';
-      c.beginPath();
-      c.roundRect(left(u) - 0.007, y(0.167), 0.014, 0.003, 0.0014);
-      c.fill();
-      c.fillStyle = '#384050';
-      c.fillRect(left(u) - 0.006, y(0.167) + 0.002, 0.012, 0.0011);
-    }
+    c.fillStyle = '#283540';
+    c.beginPath();
+    c.roundRect(left(handle) - 0.0088, y(0.187), 0.0176, 0.0063, 0.0026);
+    c.fill();
+    c.strokeStyle = '#bdc3c5';
+    c.lineWidth = 0.00041;
+    c.stroke();
   }
   c.restore();
+}
+
+function seatDischargers(mesh: THREE.Mesh, bag: DisposableBag) {
+  const shifts = [
+    [5.68, -0.0042, 0.026],
+    [5.75, -0.0073, -0.158],
+    [5.81, -0.0055, -0.38],
+  ] as const;
+  const shape = bag.track(mesh.geometry.clone());
+  const p = shape.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const x = Math.abs(p.getX(i));
+    if (x < 5.66 || p.getZ(i) < 0) continue;
+    for (const [span, dy, dz] of shifts) {
+      if (Math.abs(x - span) > 0.004) continue;
+      p.setY(i, p.getY(i) + dy);
+      p.setZ(i, p.getZ(i) + dz);
+    }
+  }
+  shape.computeBoundingBox();
+  shape.computeBoundingSphere();
+  mesh.geometry = shape;
 }
 
 export function prepareCirrusWings(root: THREE.Object3D, bag: DisposableBag) {
@@ -61,14 +85,15 @@ export function prepareCirrusWings(root: THREE.Object3D, bag: DisposableBag) {
   root.updateMatrixWorld(true);
   const wings: THREE.Mesh[] = [];
   hull.traverse((mesh) => {
-    if (!isMesh(mesh)) return;
-    if (!Array.isArray(mesh.material) && mesh.material.name === 'Mat_FuselagePaint')
-      wings.push(mesh);
+    if (!isMesh(mesh) || Array.isArray(mesh.material)) return;
+    if (mesh.material.name === 'Mat_FuselagePaint') wings.push(mesh);
+    if (mesh.material.name === 'Mat_FuselageCarbon') seatDischargers(mesh, bag);
   });
   for (const mesh of wings) {
-    const position = mesh.geometry.getAttribute('position'),
-      atlas = mesh.geometry.getAttribute('uv');
+    const position = mesh.geometry.getAttribute('position');
+    let atlas = mesh.geometry.getAttribute('uv');
     if (!atlas) continue;
+    let edited = false;
     const p = new THREE.Vector3();
     for (let i = 0; i < atlas.count; i++) {
       if (
@@ -79,9 +104,15 @@ export function prepareCirrusWings(root: THREE.Object3D, bag: DisposableBag) {
       )
         continue;
       p.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
-      if (p.y < -0.7) atlas.setX(i, 0.163 + (atlas.getX(i) - 0.36) * 0.109);
+      if (p.y >= -0.7) continue;
+      if (!edited) {
+        mesh.geometry = bag.track(mesh.geometry.clone());
+        atlas = mesh.geometry.getAttribute('uv');
+        edited = true;
+      }
+      atlas.setX(i, 0.163 + (atlas.getX(i) - 0.36) * 0.109);
     }
-    atlas.needsUpdate = true;
+    if (edited) atlas.needsUpdate = true;
   }
   for (const side of [-1, 1]) {
     const name = side < 0 ? 'GitHub_livery' : 'X_livery';
@@ -103,9 +134,9 @@ export function prepareCirrusWings(root: THREE.Object3D, bag: DisposableBag) {
     for (const mesh of wings) {
       const geometry = new DecalGeometry(
         mesh,
-        new THREE.Vector3(side * 3.26, 0.16, 0),
+        new THREE.Vector3(side * 3.4, 0.16, -0.237),
         new THREE.Euler(-Math.PI / 2, 0, 0),
-        new THREE.Vector3(2.39, 0.37, 0.92),
+        new THREE.Vector3(2.39, 0.303, 0.92),
       );
       const normal = geometry.getAttribute('normal');
       const top: number[] = [];

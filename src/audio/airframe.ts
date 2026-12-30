@@ -82,10 +82,15 @@ export function airframeLayers(
       recordings.update(now, mix, selectedFlaps);
       turbofans(now, mix);
       const buffet = Math.min(1, Math.abs(t.rollDeg) / 52) * 0.08 + t.inCloud * 0.12;
-      const flow = mix.profile
-        ? mix.proximity * (mix.cabin ? 0.44 : 0.76) * (0.46 + mix.speed * 0.53 + buffet)
-        : 0;
-      gustLevel.gain.setTargetAtTime(mix.profile ? 0.31 * mix.proximity : 0, now, 0.19);
+      const flow =
+        mix.profile && mix.atmosphere
+          ? mix.proximity * (mix.cabin ? 0.44 : 0.76) * (0.46 + mix.speed * 0.53 + buffet)
+          : 0;
+      gustLevel.gain.setTargetAtTime(
+        mix.profile && mix.atmosphere ? 0.31 * mix.proximity : 0,
+        now,
+        0.19,
+      );
       turbulence.frequency.setTargetAtTime(89 + 52 * mix.speed + 27 * buffet, now, 0.23);
       airGain.gain.setTargetAtTime(flow, now, 0.19);
       chop.frequency.setTargetAtTime(mix.rpm / 20, now, 0.09);

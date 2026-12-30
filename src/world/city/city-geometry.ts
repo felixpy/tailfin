@@ -1,7 +1,6 @@
-import { classifyRings, VectorTile, type VectorTileFeature } from '@mapbox/vector-tile';
-import { PbfReader } from 'pbf';
-import { footprintExclusions } from '../landmarks/landmark-sites';
-import { addRoofPlant, facadeStyle } from './roof-detail';
+import { addRoofPlant } from './roof-detail';
+import { readFootprints, type Footprint } from './footprints';
+import { roofContext, roofProfile } from './roof-profiles';
 import { Earcut } from 'three/src/extras/Earcut.js';
 
 export interface CityMesh {
@@ -10,6 +9,7 @@ export interface CityMesh {
 }
 export const CITY_STRIDE = 10;
 const MAX_VERTICES = 22_000;
+export const NEARBY_DATUM = 1024;
 export type Point3 = readonly [x: number, y: number, z: number];
 
 export function cityGeometry() {
@@ -53,121 +53,130 @@ export function cityGeometry() {
 }
 export type CityBuilder = ReturnType<typeof cityGeometry>;
 
-interface Footprint {
-  feature: VectorTileFeature;
-  height: number;
-  base: number;
-  weight: number;
-}
-function readFootprints(bytes: ArrayBuffer, metres: number, key: string) {
-  const omit = footprintExclusions(key, metres);
-  const layer = new VectorTile(new PbfReader(new Uint8Array(bytes))).layers['building'];
-  const list: Footprint[] = [];
-  if (!layer) return list;
-  for (let i = 0; i < layer.length; ++i) {
-    const feature = layer.feature(i),
-      props = feature.properties;
-    if (feature.type !== 3 || props['hide_3d']) continue;
-    const height = Number(props['render_height']),
-      base = Math.max(0, Number(props['render_min_height'] ?? 0));
-    if (!(height >= 18 && height <= 1000 && base < height)) continue;
-    const [x0, z0, x1, z1] = feature.bbox() as [number, number, number, number];
-    const size = feature.extent;
-    if (x1 <= 0 || z1 <= 0 || x0 >= size || z0 >= size) continue;
-    if (
-      omit.some(
-        (p) =>
-          Math.hypot(
-            p.x - ((x0 + x1) * 0.5 * metres) / size,
-            p.z - ((z0 + z1) * 0.5 * metres) / size,
-          ) < p.radius,
-      )
-    )
-      continue;
-    const radius = (Math.sqrt((x1 - x0) * (z1 - z0)) * metres) / size;
-    if (radius < 6 && height < 110) continue;
-    list.push({
-      feature,
-      height,
-      base,
-      weight: height * Math.min(1.3, Math.max(0.7, radius / 29)),
-    });
+function roof(mesh: CityBuilder, offset: number, flat: number[], holes: number[]) {
+  const triangles = Earcut.triangulate(flat, holes);
+  for (let j = 0; j < triangles.length; j += 3) {
+    const a = triangles[j]!,
+      b = triangles[j + 1]!,
+      c = triangles[j + 2]!;
+    const abx = flat[2 * b]! - flat[2 * a]!,
+      abz = flat[2 * b + 1]! - flat[2 * a + 1]!;
+    const acx = flat[2 * c]! - flat[2 * a]!,
+      acz = flat[2 * c + 1]! - flat[2 * a + 1]!;
+    if (abx * acz - abz * acx > 1e-6) mesh.indices.push(offset + a, offset + c, offset + b);
   }
-  return list.toSorted((a, b) => b.weight - a.weight);
 }
 
-export function cityBlocks(bytes: ArrayBuffer, metres: number, key: string): CityMesh {
-  const mesh = cityGeometry();
-  const roofs: { flat: number[]; x: number; z: number; height: number; seed: number }[] = [];
-  buildings: for (const { feature, height, base } of readFootprints(bytes, metres, key)) {
-    const seed = Math.imul(feature.id ?? height, 0x9e3779b1) >>> 0;
-    const variation = seed / 0x100000000;
-    const style = facadeStyle(feature.properties['colour'], variation);
-    const scale = metres / feature.extent;
-    const bottom = base > 0 ? base : -13;
-    for (const polygon of classifyRings(feature.loadGeometry())) {
-      const flat: number[] = [],
-        holes: number[] = [];
-      let x = 0,
-        z = 0;
-      for (const ring of polygon) {
-        if (ring.length < 4) continue;
-        if (flat.length > 0) holes.push(flat.length / 2);
-        for (let i = 0; i < ring.length - 1; ++i) {
-          const p = ring[i]!;
-          flat.push(p.x * scale, p.y * scale);
-          x += p.x * scale;
-          z += p.y * scale;
-        }
-      }
-      const count = flat.length / 2;
-      if (count < 3 || count > 512) continue;
-      if (mesh.vertices.length / CITY_STRIDE + count * 5 > MAX_VERTICES) break buildings;
-      x /= count;
-      z /= count;
-      if (
-        base === 0 &&
-        height >= 46 &&
-        count <= 22 &&
-        holes.length === 0 &&
-        roofs.length < 42 &&
-        variation > 0.17
-      )
-        roofs.push({ flat, x, z, height, seed: variation });
-      const offset = mesh.vertices.length / CITY_STRIDE;
-      const roof = Earcut.triangulate(flat, holes);
-      for (let i = 0; i < count; ++i)
-        mesh.vertex([flat[i * 2]!, height, flat[i * 2 + 1]!], [0, 1, 0], x, z, height, style);
-      for (let j = 0; j < roof.length; j += 3)
-        mesh.indices.push(offset + roof[j]!, offset + roof[j + 2]!, offset + roof[j + 1]!);
-      let start = 0;
-      for (const end of [...holes, count]) {
-        for (let i = start; i < end; ++i) {
-          const j = i + 1 === end ? start : i + 1;
-          const x0 = flat[i * 2]!,
-            z0 = flat[i * 2 + 1]!,
-            x1 = flat[j * 2]!,
-            z1 = flat[j * 2 + 1]!;
-          const dx = x1 - x0,
-            dz = z1 - z0,
-            d = Math.hypot(dx, dz);
-          if (d < 0.01) continue;
-          mesh.quad(
-            [x0, bottom, z0],
-            [x0, height, z0],
-            [x1, height, z1],
-            [x1, bottom, z1],
-            [dz / d, 0, -dx / d],
+export function extrude(
+  mesh: CityBuilder,
+  site: Footprint,
+  plan: ReturnType<typeof roofProfile>,
+  datum = 0,
+) {
+  const { flat, holes, height: h, base, x, z, style } = site;
+  const { eave, deck, inset, ridge } = plan;
+  const count = flat.length / 2;
+  const offset = mesh.vertices.length / CITY_STRIDE;
+  const top = offset + count;
+  const bottom = base > 0 ? base : -13;
+  const cap = top + count;
+  const next = (i: number) => (i + 1) % count;
+  const ridgeIndex = (i: number) => (i === ridge || i === next(ridge) ? 0 : 1);
+  const ridgePoint = (i: number, axis: number) => {
+    const k = ridge + ridgeIndex(i) * 2;
+    const a = flat[2 * (k % count) + axis]!,
+      b = flat[2 * next(k) + axis]!;
+    return (a + b) * 0.5;
+  };
+  const capCoord = (i: number, axis: number) => {
+    if (plan.rim) return plan.rim[2 * i + axis]!;
+    const u = ridge === -1 ? flat[i * 2 + axis]! : ridgePoint(i, axis);
+    return u + ((axis === 0 ? x : z) - u) * inset;
+  };
+  const ringEnds = [...holes, count];
+  for (let layer = 0; layer < (inset > 0 ? 3 : 2); layer++) {
+    let start = 0;
+    for (const end of ringEnds) {
+      for (let i = start; i < end; i++) {
+        const j = i + 1 === end ? start : i + 1;
+        const x0 = flat[2 * i]!,
+          z0 = flat[2 * i + 1]!;
+        const dx = flat[2 * j]! - x0,
+          dz = flat[2 * j + 1]! - z0;
+        if (layer === 0) {
+          const length = Math.hypot(dx, dz) || 1;
+          mesh.vertex([x0, bottom, z0], [dz / length, 0, -dx / length], x, z, eave + datum, style);
+          mesh.indices.push(offset + i, top + i, top + j, offset + i, top + j, offset + j);
+        } else if (layer === 1) {
+          if (inset === 0) mesh.vertex([x0, eave, z0], [0, 1, 0], x, z, h + datum, style);
+          else {
+            const rise = deck - eave;
+            const y = (x0 - capCoord(i, 0)) * dz - (z0 - capCoord(i, 1)) * dx;
+            const length = Math.hypot(dz * rise, y, dx * rise) || 1;
+            mesh.vertex(
+              [x0, eave, z0],
+              [(rise * dz) / length, y / length, (-rise * dx) / length],
+              x,
+              z,
+              h + datum,
+              style,
+            );
+            const a = cap + (ridge === -1 ? i : ridgeIndex(i));
+            const b = cap + (ridge === -1 ? j : ridgeIndex(j));
+            mesh.indices.push(top + i, b, top + j);
+            if (a !== b) mesh.indices.push(top + i, a, b);
+          }
+        } else if (ridge === -1 || i < 2) {
+          const corner = ridge === -1 ? i : (ridge + i * 2) % count;
+          mesh.vertex(
+            [capCoord(corner, 0), deck, capCoord(corner, 1)],
+            [0, 1, 0],
             x,
             z,
-            height,
+            h + datum,
             style,
           );
         }
-        start = end;
       }
+      start = end;
     }
   }
-  for (const roof of roofs) addRoofPlant(mesh, roof.flat, roof.x, roof.z, roof.height, roof.seed);
+  if (ridge === -1) roof(mesh, inset === 0 ? top : cap, plan.rim ?? flat, holes);
+}
+
+export function cityBlocks(
+  bytes: ArrayBuffer,
+  metres: number,
+  key: string,
+  nearby?: CityBuilder,
+): CityMesh {
+  const mesh = cityGeometry();
+  const roofs: { site: Footprint; deck: number }[] = [];
+  const context = roofContext(key);
+  for (const site of readFootprints(bytes, metres, key)) {
+    const { flat, height, base, holes, seed } = site;
+    const count = flat.length / 2;
+    const plan = roofProfile(site, context);
+    const cost = count * 2 + (plan.inset === 0 ? 0 : plan.ridge === -1 ? count : 2);
+    if (mesh.vertices.length / CITY_STRIDE + cost > MAX_VERTICES) {
+      if (nearby && nearby.vertices.length / CITY_STRIDE + cost <= 12000)
+        extrude(nearby, site, plan, NEARBY_DATUM);
+      continue;
+    }
+    extrude(mesh, site, plan);
+    if (
+      base === 0 &&
+      height >= 36 &&
+      count <= 22 &&
+      !holes.length &&
+      roofs.length < 64 &&
+      seed > 0.17
+    )
+      roofs.push({ site, deck: plan.deck });
+  }
+  for (const { site, deck } of roofs) {
+    if (mesh.vertices.length / CITY_STRIDE + 80 > MAX_VERTICES + 3360) break;
+    addRoofPlant(mesh, site.flat, site.x, site.z, deck, site.seed);
+  }
   return mesh.finish();
 }

@@ -3,7 +3,13 @@ import { atlasConditions } from '@/navigation/overflight';
 import type { FlightAudioController } from '@/audio/flight-audio';
 import { CAMERA_MODE_BY_SHOT, DEFAULT_FLIGHT_SETTINGS } from '@/config/constants';
 import { flightEnvelope, hasAltitudeSelector } from '@/config/flight-envelope';
-import { flightDefaults, flightSystems, motionFor, supportsCamera } from '@/config/fleet.catalog';
+import {
+  FLEET,
+  flightDefaults,
+  flightSystems,
+  motionFor,
+  supportsCamera,
+} from '@/config/fleet.catalog';
 import { RADIO_STATIONS } from '@/config/radio.catalog';
 import { REGION_SPAWNS } from '@/config/regions.catalog';
 import {
@@ -15,6 +21,7 @@ import {
 import {
   buildCompactLocationTag,
   buildRegionTeleportInput,
+  findLandmarkById,
   formatLatLon,
   LANDMARK_ID_TO_REGION,
   pickRandomFlight,
@@ -39,6 +46,22 @@ import { snapTargetAltitudeM } from '@/simulation/flight-atmosphere';
 import type { ExtendedFlightDynamicsHandle } from '@/simulation/flight-dynamics';
 
 export { resolveInitialLocationMeta };
+
+export function destinationAltitudeM(
+  aircraft: FlightSettings['aircraft'],
+  selectedM: number,
+  loc: TeleportLocationInput,
+) {
+  if (loc.recommendedAltM === undefined) return selectedM;
+  if (
+    FLEET[aircraft].category === 'skypark' &&
+    !(loc.exactAltitude ?? !!loc.view) &&
+    (loc.frameDestination ||
+      (loc.id && findLandmarkById(loc.id)?.recommendedAltM === loc.recommendedAltM))
+  )
+    return selectedM;
+  return loc.recommendedAltM;
+}
 
 function isValidRegion(region: string): region is RegionPreset {
   return Object.prototype.hasOwnProperty.call(REGION_SPAWNS, region);
@@ -129,6 +152,10 @@ export function createSceneDirector(deps: {
 
   const settleWeather = () => {
     atmosphere.resetTemporalHistory?.();
+    if (motionFor(params.aircraft).environment === 'orbit') {
+      stepSimulation(0, state.lastElapsed);
+      return;
+    }
     for (let i = 0; i < 6; i += 1) {
       atmosphere.update({
         aircraft: params.aircraft,
@@ -187,16 +214,14 @@ export function createSceneDirector(deps: {
     state.locationTag = locationTag;
     state.isNavigating = true;
 
-    const desiredAltM =
-      loc.recommendedAltM !== undefined
-        ? snapTargetAltitudeM(loc.recommendedAltM, flightEnvelope(motionFor(params.aircraft)))
-        : state.currentTargetAltM;
+    const altM = destinationAltitudeM(params.aircraft, state.currentTargetAltM, loc);
+    const desiredAltM = snapTargetAltitudeM(altM, flightEnvelope(motionFor(params.aircraft)));
 
     if (loc.frameDestination && params.cameraMode !== 'chase') {
       syncParams({ cameraMode: 'chase' });
       flightDynamics.setCameraMode('chase');
     }
-    terrain.setAltitudeMeters(desiredAltM);
+    terrain.setAltitudeMeters((loc.exactAltitude ?? !!loc.view) ? altM : desiredAltM);
     terrain.setGlobalOrigin(lat, wrappedLon, label, headingDeg);
 
     flightDynamics.teleportToGlobalSpawn({
@@ -204,7 +229,7 @@ export function createSceneDirector(deps: {
       ...(loc.target && { target: loc.target }),
       ...(loc.view && { view: loc.view }),
       ...(loc.exactAltitude !== undefined && { exactAltitude: loc.exactAltitude }),
-      altM: loc.recommendedAltM ?? desiredAltM,
+      altM,
       headingDeg,
       label,
       lat,
@@ -414,6 +439,7 @@ export function createSceneDirector(deps: {
       actionCamera: params.actionCamera,
       reduceFlashes: params.reduceFlashes,
       effectsVolume: params.effectsVolume,
+      reactionVolume: params.reactionVolume,
     });
     emitNavState();
     flightDynamics.reset();

@@ -1,35 +1,32 @@
 import type { ViewportControlStore } from '@engine/core/viewport-controls';
 import { precompileSceneAsync, yieldToMain } from '@engine/three/asset-loader';
 import type { ThreeWebGPUContext, ThreeWebGPUController } from '@engine/three/ThreeWebGPUViewport';
-import { createFlightPipeline } from './flight-pipeline';
+import { createFlightPipeline, terrainLens } from './flight-pipeline';
 import * as THREE from 'three/webgpu';
 import { createAtmosphereClouds } from '@/atmosphere/atmosphere-system';
-import { createFlightAudio } from '@/audio/flight-audio';
+import { connectFlightSound } from './flight-sound';
 import { registerFlightShortcuts } from '@/aircraft/cockpit-interactions';
-import { resolveCamera } from '@/config/camera-profiles';
-import { FLEET, flightDefaults, supportsActionCamera } from '@/config/fleet.catalog';
+import { FLEET, motionFor } from '@/config/fleet.catalog';
+import { photoAction } from '@/gameplay/aircraft-action';
+import { activityCamera } from '@/capture/activity-camera';
+import { createActionView } from './action-view';
+import * as transfers from './experience-transfer';
 import { createFlightCapture, createFlightShutter } from '@/capture/flight-shutter';
 import { createFlightQuality } from '@engine/core/flight-quality';
-import { createFleet } from '@/aircraft/fleet';
+import { createAirspace } from './airspace/runtime';
 import { flightTimeStep, MPS_TO_KT } from '@/simulation/flight-atmosphere';
 import { createTimedCourse } from '@/gameplay/timed-course';
 import { preloadAircraft } from './preload-aircraft';
+import { flightStart, initSceneState } from './flight-start';
+import type { Flyby } from '@/navigation/flight-code';
 import { createFlightActors } from './flight-actors';
 import { buildFlightLayerToggles } from './flight-layers';
 import {
   createFlightSyncCallbacks,
   createSceneDirector,
-  resolveInitialLocationMeta,
   type SceneDirectorActions,
-  type SceneDirectorState,
 } from './scene-director';
-import type {
-  AircraftId,
-  FlightSettings,
-  FlightRuntime,
-  CockpitToastEvent,
-  FlightEvents,
-} from '@/contracts';
+import type { FlightSettings, FlightRuntime, CockpitToastEvent, FlightEvents } from '@/contracts';
 import { createTerrainWorld } from '@/world/terrain-world';
 
 export type { FlightRuntime, CockpitToastEvent, FlightEvents };
@@ -38,7 +35,7 @@ export async function createFlight(
   ctx: ThreeWebGPUContext,
   params: FlightSettings,
   viewportControls: ViewportControlStore,
-  callbacks?: FlightEvents,
+  callbacks?: FlightEvents & { initialFlyby?: Flyby },
 ): Promise<FlightRuntime> {
   const setupStartMs = performance.now();
   const { renderer, scene, camera, canvas, disposables } = ctx;
@@ -62,12 +59,13 @@ export async function createFlight(
   await yieldToMain();
   if (disposables.isDisposed) throw new Error('Scene disposed during atmosphere bootstrap');
 
+  const start = flightStart(params, callbacks?.initialFlyby);
   const terrain = createTerrainWorld({
+    ...start.terrain,
+    sunLight: atmosphere.sunLight,
     applyAerialPerspective: atmosphere.applyAerialPerspective,
     sampleCloudShadow: atmosphere.sampleCloudShadow,
     sampleCloudReflection: atmosphere.sampleCloudReflection,
-    initialRegion: params.region,
-    initialAltitudeMeters: params.targetAltitudeMeters,
   });
   scene.add(terrain.terrainGroup);
   disposables.add(() => terrain.dispose());
@@ -77,93 +75,53 @@ export async function createFlight(
     updateFetchProgress();
   });
 
-  const fleet = createFleet({
-    initialRider: callbacks?.initialRider,
-    disposables,
-    renderer,
+  const { fleet, environment, wardrobe } = transfers.createPlayerFleet(
+    ctx,
     params,
-    sampleElevation: (x, z) => terrain.sampleElevation(x, z),
-    sampleCloudDensity: atmosphere.sampleCloudDensityCPU,
-    reflectSky: atmosphere.reflectSky,
-    getSatelliteMapSource: () => terrain.getSatelliteMapSource(),
-  });
+    terrain,
+    atmosphere,
+    callbacks,
+  );
   scene.add(fleet.group);
   const aircraftReady = preloadAircraft(params.aircraft, fleet, disposables, (ratio) => {
     aircraftLoadRatio = ratio;
     updateFetchProgress();
   });
 
-  const audio = createFlightAudio();
-  disposables.add(() => audio.dispose());
-  disposables.add(viewportControls.registerSoundscape(audio));
-  audio.setEffectsVolume(params.effectsVolume);
-  disposables.add(
-    audio.subscribe(() => {
-      callbacks?.onAudioMuteChange?.(audio.muted);
-      callbacks?.onRadioState?.(audio.getRadioState());
-    }),
-  );
-  callbacks?.onAudioMuteChange?.(audio.muted);
-
-  const tryUnlockAudio = (event?: Event) => {
-    const target = event?.target;
-    if (
-      target instanceof HTMLElement &&
-      (target.tagName === 'INPUT' ||
-        target.tagName === 'TEXTAREA' ||
-        target.tagName === 'SELECT' ||
-        target.isContentEditable)
-    ) {
-      return;
-    }
-    if (!audio.muted && !audio.isUnlocked) audio.unlock();
-  };
-  disposables.listen(window, 'pointerdown', tryUnlockAudio, { passive: true });
-  disposables.listen(window, 'keydown', tryUnlockAudio, { passive: true });
+  const sound = connectFlightSound(ctx, viewportControls, params, wardrobe.getProfile, callbacks);
+  const { audio, setEffectsVolume, setReactionVolume } = sound;
 
   const [initialAircraft] = await Promise.all([aircraftReady, terrainReadyPromise]);
   if (disposables.isDisposed) throw new Error('Scene disposed during asset & real-Earth tile load');
   viewportControls.setLoadingProgress(0.8);
-  const initialCamera = resolveCamera(FLEET[initialAircraft].camera, params.cameraMode);
-  if (initialAircraft !== params.aircraft || initialCamera !== params.cameraMode) {
-    const initial = {
-      ...(initialAircraft !== params.aircraft && flightDefaults(initialAircraft)),
-      cameraMode: initialCamera,
-    };
-    Object.assign(params, initial);
-    callbacks?.onParamsSync?.(initial);
-  }
+  const spawn = initialAircraft === params.aircraft ? start.spawn : undefined;
+  transfers.syncAircraft(params, initialAircraft, callbacks);
 
-  function triggerAircraftAction() {
-    if (disposables.isDisposed || session.controlled !== aircraft) return false;
-    const follow = params.actionCamera && params.autopilot && supportsActionCamera(params.aircraft);
-    return fleet.action?.trigger(follow) ?? false;
-  }
-  function releaseView() {
-    if (!fleet.action?.following) return;
-    fleet.action.releaseView();
-    atmosphere.resetTemporalHistory?.();
-  }
-  function inspectAction(apply: (action: NonNullable<typeof fleet.action>) => void) {
-    if (!fleet.action?.following) return false;
-    if (!viewportControls.state.paused) {
-      releaseView();
-      return false;
-    }
-    apply(fleet.action);
-    return true;
-  }
+  const {
+    controls: activity,
+    releaseView,
+    inputs,
+    showExperienceMenu,
+  } = createActionView(
+    params,
+    fleet,
+    () => !disposables.isDisposed && session.controlled === aircraft,
+    () => viewportControls.state.paused,
+    () => atmosphere.resetTemporalHistory?.(),
+    () => director.setCockpitLook(0, 0),
+  );
   const { session, aircraft, flightDynamics } = createFlightActors(
     {
       domElement: canvas,
-      onAircraftAction: triggerAircraftAction,
+      ...inputs,
+      holdCarrier: () => !!fleet.action?.holdCarrier,
       onPhotograph: () => callbacks?.onPhotograph?.(),
       onWave: fleet.wave,
-      getActionClimbM: () => fleet.action?.climbM ?? 0,
-      onSelectView: releaseView,
-      onActionDrag: (dx, dy) => inspectAction((a) => a.orbit(dx, dy)),
-      onActionZoom: (delta) => inspectAction((a) => a.zoom(delta)),
-      isActionView: () => !!fleet.action?.following,
+      onSelectView: () => {
+        airspace.observer.watch();
+        releaseView();
+      },
+      getObserver: () => airspace.observer.target,
       isPaused: () => viewportControls.state.paused,
       sampleElevation: (x, z) => terrain.sampleElevation(x, z),
       getMaxElevationNear: (x, z, r) => terrain.getMaxElevationNear(x, z, r),
@@ -176,31 +134,22 @@ export async function createFlight(
       state.cloudsVisible ? atmosphere.sampleCloudDensityCPU(x, y, z, elapsed) : 0,
   );
   disposables.add(() => session.dispose());
+  const airspace = createAirspace({
+    session,
+    group: fleet.group,
+    camera,
+    environment,
+    player: flightDynamics.getMotion,
+    locate: terrain.getGeoAtWorld,
+    wind: atmosphere.windVelocity,
+    initialTraffic: callbacks?.initialTraffic ?? 'normal',
+    cut: () => atmosphere.resetTemporalHistory?.(),
+  });
+  disposables.add(airspace.reset);
   if (!(await fleet.select(params.aircraft, flightDynamics)) || disposables.isDisposed)
     throw new Error('Aircraft selection interrupted during setup');
 
-  const initialLoc = resolveInitialLocationMeta(params.region);
-  const state: SceneDirectorState = {
-    currentRegion: params.region,
-    currentTargetAltM: params.targetAltitudeMeters,
-    currentRadioStation: params.radioStation,
-    currentRadioVolume: params.radioVolume,
-    activeLocationId: initialLoc.activeLocationId,
-    locationLabel: initialLoc.locationLabel,
-    locationTag: initialLoc.locationTag,
-    isNavigating: false,
-    cloudsVisible: true,
-    weatherFxVisible: true,
-    lastElapsed: 0,
-    emaFps: 60,
-    lastTelemetry: flightDynamics.getTelemetry(),
-  };
-  callbacks?.onNavigationState?.({
-    activeLocationId: state.activeLocationId,
-    locationLabel: state.locationLabel,
-    locationTag: state.locationTag,
-    isNavigating: false,
-  });
+  const state = initSceneState(params, flightDynamics.getTelemetry(), callbacks);
   let directorRef: SceneDirectorActions | null = null;
 
   disposables.add(
@@ -217,23 +166,48 @@ export async function createFlight(
   const renderPipeline = createFlightPipeline(ctx, atmosphere);
   const quality = createFlightQuality((status, budget) => {
     terrain.setCityBudget(
-      status.level === 'performance' ? 0 : status.level === 'balanced' ? 7 : 13,
+      status.level === 'performance' ? 3 : status.level === 'balanced' ? 7 : 13,
     );
     atmosphere.setCloudBudget(budget.clouds);
     viewportControls.setRenderBudget(budget.screen);
     callbacks?.onQuality?.(status);
   }, callbacks?.initialQuality);
-  let strikes = 0;
   let telemetryNotifyAccum = 0;
+  let lastInputCue: string | undefined;
   let lastReportedTileCount = -1;
 
-  audio.setRadioVolume?.(state.currentRadioVolume);
-  if (state.currentRadioStation !== 'off') audio.setRadioStation?.(state.currentRadioStation);
+  sound.initialize(state);
+
+  const transfer = transfers.createExperienceTransfer({
+    fleet,
+    flightDynamics,
+    params,
+    state,
+    terrain,
+    callbacks,
+    showExperienceMenu,
+    paused: () => viewportControls.state.paused,
+    disposed: () => disposables.isDisposed,
+    reset(id) {
+      if (motionFor(id).environment === 'orbit') audio.clearThunder();
+      airspace.reset();
+      session.reset();
+    },
+    present() {
+      atmosphere.resetTemporalHistory?.();
+      stepSimulation(0, state.lastElapsed);
+      fleet.action?.prepare?.(renderPipeline.drawOffscreen);
+      callbacks?.onTelemetry?.({ ...state.lastTelemetry });
+    },
+  });
 
   const ear = new THREE.Vector3();
   const nose = new THREE.Vector3();
-  const stepSimulation = (delta: number, elapsed: number) => {
-    const dt = flightTimeStep(delta);
+  const photo = activityCamera(camera, () => atmosphere.resetTemporalHistory?.());
+  disposables.add(photo.close);
+  const stepSimulation = (delta: number, clock: number) => {
+    const elapsed = photo.active ? state.lastElapsed : clock;
+    const dt = photo.active ? 0 : flightTimeStep(delta);
     state.lastElapsed = elapsed;
     if (dt > 0.0005) state.emaFps = state.emaFps * 0.9 + Math.min(240, 1 / dt) * 0.1;
 
@@ -251,25 +225,24 @@ export async function createFlight(
       state.currentTargetAltM = snapped;
       params.targetAltitudeMeters = snapped;
     }
-    if (params.radioStation !== state.currentRadioStation) {
-      state.currentRadioStation = params.radioStation;
-      audio.setRadioStation?.(state.currentRadioStation);
-    }
-    if (Math.abs(params.radioVolume - state.currentRadioVolume) > 0.005) {
-      state.currentRadioVolume = THREE.MathUtils.clamp(params.radioVolume, 0, 1);
-      audio.setRadioVolume?.(state.currentRadioVolume);
-    }
+    sound.tune(state);
 
     const subject = session.controlled;
-    const rebase = terrain.rebaseOrigin(subject.position.x, subject.position.z);
+    const inOrbit =
+      motionFor(params.aircraft).environment === 'orbit' || !!fleet.action?.orbitalScene;
+    const origin = fleet.action?.pilot?.position ?? subject.position;
+    const rebase = terrain.rebaseOrigin(origin.x, origin.z);
     if (rebase) {
       session.applyOriginShift(rebase.shiftX, rebase.shiftZ, rebase.reproject);
+      airspace.shift(rebase.shiftX, rebase.shiftZ, rebase.reproject);
       fleet.action?.rebase(rebase.reproject);
       atmosphere.shiftOrigin(rebase.shiftX, rebase.shiftZ);
       camera.position.x -= rebase.shiftX;
       camera.position.z -= rebase.shiftZ;
     }
 
+    environment.airflow.visible = !inOrbit && state.weatherFxVisible && state.cloudsVisible;
+    if (!inOrbit) airspace.beforeStep(dt);
     const point = session.step(dt, elapsed);
     const acPos = aircraft.position;
     const geo = subject === aircraft ? point : terrain.getGeoAtWorld(acPos.x, acPos.z);
@@ -280,98 +253,117 @@ export async function createFlight(
     state.lastTelemetry.locationTag = state.locationTag;
 
     const subjectAircraft = subject === aircraft ? params.aircraft : null;
-    if (!params.autopilot || !subjectAircraft) releaseView();
+    if (
+      (!params.autopilot && !fleet.action?.pilot && !fleet.action?.manualView) ||
+      !subjectAircraft
+    )
+      releaseView();
     const action = fleet.action;
+    let actionCut = false;
     if (action) {
+      if (action.pilot && airspace.observer.target) airspace.observer.watch();
       const following = action.following;
-      const cut = action.step(dt, aircraft.velocity, atmosphere.windVelocity, camera);
-      if (cut || following !== action.following) atmosphere.resetTemporalHistory?.();
+      if (photo.active) {
+        photo.apply();
+        action.pilot?.photoLens?.(camera);
+      } else actionCut = action.step(dt, aircraft.velocity, atmosphere.windVelocity, camera);
+      if (actionCut || following !== action.following) atmosphere.resetTemporalHistory?.();
     }
-    const cameraMode = action?.following ? 'chase' : params.cameraMode;
+    if (!inOrbit)
+      airspace.present(
+        dt,
+        elapsed,
+        atmosphere.getRainWetness(),
+        atmosphere.getRainIntensity(),
+        state.lastTelemetry,
+      );
+    const watch = airspace.observer.target;
+    const pilot = !watch ? action?.pilot : undefined;
+    const focus = watch?.actor ?? pilot ?? subject;
+    const cameraMode = watch?.mode ?? (action?.following ? 'chase' : params.cameraMode);
     const lens =
       subjectAircraft && cameraMode === 'wing' ? FLEET[subjectAircraft].camera.wing : null;
+    renderPipeline.setContactShadow(
+      !!pilot || cameraMode === 'cockpit',
+      quality.status().level !== 'performance',
+      pilot?.waterVolume,
+    );
+    renderPipeline.setWaterVolume(pilot?.waterVolume);
     renderPipeline.setAperture(
       action?.following ? action.fStop : lens?.kind === 'portrait' ? lens.fStop : undefined,
     );
     atmosphere.update({
-      aircraft: subjectAircraft,
+      aircraft: pilot ? null : (watch?.actor.station.vehicle ?? subjectAircraft),
       dt,
       elapsed,
       camera,
-      aircraftPos: subject.position,
-      shadowFocus: action?.shadowFocus,
-      aircraftVel: subject.velocity,
-      attitude: subject.attitude,
+      aircraftPos: focus.position,
+      shadowFocus: watch ? undefined : action?.shadowFocus,
+      shadowHalfExtentM: !watch && action?.following ? action.shadowHalfExtentM : undefined,
+      aircraftVel: focus.velocity,
+      attitude: (watch?.actor ?? subject).attitude,
       cameraMode,
-      weather: params.weather,
+      ...(inOrbit && {
+        orbit: {
+          ...(pilot?.geo?.(geo) ?? geo),
+          imagery: terrain.orbitImagery,
+          local: !!pilot,
+          interior: !!pilot && !action?.localExterior,
+        },
+      }),
+      weather: inOrbit ? 'sky-clear' : params.weather,
       sunElevation: params.sunElevation,
       sunAzimuth: params.sunAzimuth,
       cloudCoverage: params.cloudCoverage,
-      cloudsVisible: state.cloudsVisible,
-      weatherFxVisible: state.weatherFxVisible,
+      cloudsVisible: !inOrbit && state.cloudsVisible,
+      weatherFxVisible: !inOrbit && state.weatherFxVisible,
       region: state.currentRegion,
     });
 
     const lightningFlash = atmosphere.getLightningFlashIntensity();
     const rainIntensity = atmosphere.getRainIntensity();
     const rainWetness = atmosphere.getRainWetness();
-    const strike = atmosphere.getStrikeCount();
-    if (
-      !state.weatherFxVisible ||
-      !(params.weather === 'thunderstorm' || params.weather === 'imc-storm')
-    )
-      audio.clearThunder();
-    if (strike !== strikes) {
-      const at = atmosphere.uniforms.uLightningPos.value;
-      const pan = ear
-        .subVectors(at, camera.position)
-        .normalize()
-        .dot(nose.set(1, 0, 0).applyQuaternion(camera.quaternion));
-      audio.triggerThunder(at.distanceTo(subject.position), pan);
-      strikes = strike;
-    }
+    sound.thunder(
+      atmosphere.getStrikeCount(),
+      atmosphere.uniforms.uLightningPos.value,
+      state,
+      focus.position,
+    );
 
-    terrain.update({
-      dt,
-      elapsed,
-      cameraPos: camera.position,
-      cameraDirection: camera.getWorldDirection(nose),
-      lens:
-        cameraMode === 'survey' || cameraMode === 'formation'
-          ? {
-              distance: camera.focus,
-              width:
-                2 *
-                camera.focus *
-                Math.tan((camera.fov * Math.PI) / 360) *
-                Math.max(1, camera.aspect),
-            }
-          : undefined,
-      aircraftPos: subject.position,
-      sunDirection: atmosphere.sunDirection,
-      sunColor: atmosphere.getSunColor(),
-      skyColor: atmosphere.getSkyColor(),
-      horizonColor: atmosphere.uniforms.uHorizonColor.value,
-      horizonWarmColor: atmosphere.uniforms.uHorizonWarmColor.value,
-      rainWetness,
-      windStrength: atmosphere.getWindStrength(),
-      lightningFlash,
-      latitude: point.lat,
-      lightningPos: atmosphere.uniforms.uLightningPos.value,
-    });
+    terrain.setStreaming(!inOrbit, focus.position.y, transfer.update(dt));
+    if (!inOrbit)
+      terrain.update({
+        dt,
+        elapsed,
+        cameraPos: camera.position,
+        cameraDirection: camera.getWorldDirection(nose),
+        lens: terrainLens(camera, cameraMode),
+        aircraftPos: pilot?.position ?? subject.position,
+        sunDirection: atmosphere.sunDirection,
+        sunColor: atmosphere.getSunColor(),
+        skyColor: atmosphere.getSkyColor(),
+        horizonColor: atmosphere.uniforms.uHorizonColor.value,
+        horizonWarmColor: atmosphere.uniforms.uHorizonWarmColor.value,
+        rainWetness,
+        windStrength: atmosphere.getWindStrength(),
+        lightningFlash,
+        latitude: point.lat,
+        lightningPos: atmosphere.uniforms.uLightningPos.value,
+      });
 
     const radioStatus = audio.getRadioState?.();
     state.lastTelemetry.radioStation = radioStatus?.stationId ?? state.currentRadioStation;
     state.lastTelemetry.radioState =
       radioStatus?.state ?? (state.currentRadioStation === 'off' ? 'off' : 'playing');
     fleet.update(state.lastTelemetry, dt, elapsed, rainWetness, rainIntensity);
-    const listener = subjectAircraft
-      ? state.lastTelemetry
-      : {
-          ...state.lastTelemetry,
-          iasKt: subject.velocity.length() * MPS_TO_KT,
-          inCloud: atmosphere.uniforms.uLocalInCloud.value,
-        };
+    const listener =
+      subjectAircraft && !pilot
+        ? state.lastTelemetry
+        : {
+            ...state.lastTelemetry,
+            iasKt: (pilot ?? subject).velocity.length() * MPS_TO_KT,
+            inCloud: atmosphere.uniforms.uLocalInCloud.value,
+          };
     audio.update(
       dt,
       listener,
@@ -386,10 +378,13 @@ export async function createFlight(
             .dot(nose.set(0, 0, -1).applyQuaternion(flightDynamics.aircraftQuaternion)),
       params.flaps,
       subjectAircraft ? fleet.sound : undefined,
+      subjectAircraft && action?.following ? action.status().rhythm : undefined,
+      viewportControls.state.timeScale,
     );
 
     telemetryNotifyAccum += dt;
-    if (telemetryNotifyAccum >= 0.125) {
+    if (actionCut || action?.inputCue !== lastInputCue || telemetryNotifyAccum >= 0.125) {
+      lastInputCue = action?.inputCue;
       telemetryNotifyAccum = 0;
       callbacks?.onTelemetry?.({ ...state.lastTelemetry });
       const stats = terrain.getTileStats();
@@ -401,7 +396,8 @@ export async function createFlight(
     }
   };
 
-  stepSimulation(1 / 60, 0);
+  if (spawn) flightDynamics.teleportToGlobalSpawn(spawn);
+  stepSimulation(spawn ? 0 : 1 / 60, 0);
   callbacks?.onTelemetry?.({ ...state.lastTelemetry });
 
   const initialTileStats = terrain.getTileStats();
@@ -409,11 +405,15 @@ export async function createFlight(
   ctx.setTelemetryExtra({ entities: lastReportedTileCount, entityLabel: 'earth tiles' });
 
   viewportControls.setLoadingProgress(0.9);
+  const render = () => {
+    if (terrain.terrainGroup.visible) terrain.renderCityLighting(renderer, camera);
+    atmosphere.updateCloudPass?.(renderer, camera, null);
+    renderPipeline.monitor(fleet.feed, state.lastElapsed);
+    renderPipeline.render(fleet.action?.pilot?.blackout);
+  };
   await precompileSceneAsync(renderer, scene, camera, disposables);
   if (!disposables.isDisposed) {
-    terrain.renderCityLighting(renderer, camera);
-    atmosphere.updateCloudPass?.(renderer, camera, null);
-    renderPipeline.render();
+    render();
     fleet.action?.prepare?.(renderPipeline.drawOffscreen);
   }
   const readyMs = Math.round(performance.now() - setupStartMs);
@@ -434,24 +434,16 @@ export async function createFlight(
     stepSimulation,
     resetSession: () => {
       fleet.action?.reset();
+      airspace.reset();
       session.reset();
     },
     isDisposed: () => disposables.isDisposed,
   });
   directorRef = director;
 
-  registerFlightShortcuts({
-    disposables,
-    cycleWeather: director.cycleWeather,
-    cycleTimeOfDay: director.cycleTimeOfDay,
-    cycleRadio: director.cycleRadio,
-  });
+  const { cycleWeather, cycleTimeOfDay, cycleRadio } = director;
+  registerFlightShortcuts({ disposables, cycleWeather, cycleTimeOfDay, cycleRadio });
 
-  const render = () => {
-    terrain.renderCityLighting(renderer, camera);
-    atmosphere.updateCloudPass?.(renderer, camera, null);
-    renderPipeline.render();
-  };
   const shutter = createFlightShutter(canvas, render, () => disposables.isDisposed);
   const controller: ThreeWebGPUController = {
     observeFrameTime: quality.observe,
@@ -459,6 +451,7 @@ export async function createFlight(
     render() {
       render();
       shutter.present(atmosphere.getLightningFlashIntensity());
+      fleet.afterPresent(scene, camera);
     },
     resize: () => {
       atmosphere.resetTemporalHistory?.();
@@ -468,63 +461,71 @@ export async function createFlight(
     dispose: () => viewportControls.setLoadingProgress(null),
   };
 
-  async function setAircraft(id: AircraftId) {
-    if (!(await fleet.select(id, flightDynamics)) || disposables.isDisposed) return;
-    if (params.aircraft !== id) session.reset();
-    state.currentTargetAltM = flightDynamics.getAltitudeState().selectedAltM;
-    const settings = {
-      aircraft: id,
-      cameraMode: resolveCamera(FLEET[id].camera, params.cameraMode),
-      targetAltitudeMeters: state.currentTargetAltM,
-    };
-    Object.assign(params, settings);
-    callbacks?.onParamsSync?.(settings);
-    atmosphere.resetTemporalHistory?.();
-    stepSimulation(0, state.lastElapsed);
-    fleet.action?.prepare?.(renderPipeline.drawOffscreen);
-    callbacks?.onTelemetry?.({ ...state.lastTelemetry });
-  }
   const setReducedFlashes = (reduceFlashes: boolean) => {
     params.reduceFlashes = reduceFlashes;
     callbacks?.onParamsSync?.({ reduceFlashes });
   };
-  const setEffectsVolume = (value: number) => {
-    const effectsVolume = THREE.MathUtils.clamp(value, 0, 1);
-    params.effectsVolume = effectsVolume;
-    audio.setEffectsVolume(effectsVolume);
-    callbacks?.onParamsSync?.({ effectsVolume });
-  };
   return {
     controller,
     ...director,
+    ...airspace.controls,
+    watchActor(id, mode) {
+      releaseView();
+      airspace.controls.watchActor(id, mode);
+      if (id !== null) director.setShot(1);
+      stepSimulation(0, state.lastElapsed);
+    },
     setShot(id) {
+      airspace.observer.watch();
       releaseView();
       director.setShot(id);
     },
     setCockpitLook(yaw, pitch) {
+      if (airspace.observer.target?.mode === 'cockpit') {
+        airspace.observer.target.rig.setCockpitLook(yaw, pitch);
+        stepSimulation(0, state.lastElapsed);
+        return;
+      }
       releaseView();
       director.setCockpitLook(yaw, pitch);
     },
-    triggerAircraftAction,
+    ...activity,
+    holdMovement: flightDynamics.holdMovement,
+    ...wardrobe,
     canWave: fleet.canWave,
     wave: fleet.wave,
-    getAircraftAction: () => fleet.action?.status() ?? null,
     setActionCamera(enabled) {
       params.actionCamera = enabled;
       if (!enabled) releaseView();
       callbacks?.onParamsSync?.({ actionCamera: enabled });
     },
-    setAircraft,
+    setAircraft: transfer.setAircraft,
     startCourse: (course) => session.start(createTimedCourse(course, session.point)),
     endActivity: () => session.endActivity(),
     getActivity: () => session.status,
     ...fleet.hangar,
     setReducedFlashes,
     setEffectsVolume,
+    setReactionVolume,
     setQuality: quality.select,
     getQuality: quality.status,
     getView: flightDynamics.getView,
-    ...createFlightCapture(terrain, renderer, render),
+    ...createFlightCapture(
+      terrain,
+      renderer,
+      render,
+      atmosphere.prepareOrbitCapture,
+      atmosphere.endOrbitCapture,
+    ),
+    startPhotoMode() {
+      const action = fleet.action;
+      if (!action?.following || photo.active || state.isNavigating) return;
+      const status = action.status();
+      if (photoAction(status) !== 'frame') return;
+      return photo.begin(
+        status.perspective === 'first' ? undefined : action.pilot?.photoSubject?.(),
+      );
+    },
     capturePhoto: shutter.capturePhoto,
     onLightningFrame: shutter.onLightningFrame,
   };

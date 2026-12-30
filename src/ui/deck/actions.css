@@ -1,0 +1,147 @@
+.tf-deck-actions {
+  position: fixed;
+  z-index: 14;
+  inset: auto 0 max(env(safe-area-inset-bottom), 6dvh, 20px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-inline: 12px;
+  pointer-events: none;
+  user-select: none;
+  text-shadow: 0 1px 2px #020914cc;
+}
+.tf-deck-actions:has(.tf-deck-guide) {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+}
+.tf-deck-actions:has(.tf-deck-guide)::before {
+  content: '';
+  position: absolute;
+  inset: -3em auto min(-6dvh, -20px);
+  width: 100vw;
+  z-index: -1;
+  background: linear-gradient(transparent, #03101f40 65%, #03101f55);
+}
+.tf-deck-prompt,
+.tf-deck-tools,
+.tf-deck-guide,
+.tf-deck-guide > span,
+.tf-deck-prompt output,
+.tf-deck-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: white;
+}
+.tf-ui:not([data-edge='touch']) .tf-deck-prompt:not([data-visible]) {
+  position: absolute;
+  bottom: calc(100% + 5px);
+}
+.tf-deck-actions[data-pad] .tf-deck-prompt:not([data-visible], :focus-within),
+.tf-ui:not([data-edge='touch'], [data-edge='bottom'])
+  .tf-deck-prompt:not([data-visible], :focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0;
+  pointer-events: none;
+}
+.tf-deck-actions button {
+  pointer-events: auto;
+  text-shadow: inherit;
+  touch-action: manipulation;
+}
+.tf-deck-tools {
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.tf-deck-guide {
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 9px 18px;
+  font: 600 clamp(13px, 1vw, 16px)/1.4 var(--font-sans);
+  text-align: center;
+  text-wrap: pretty;
+}
+.tf-deck-guide > span {
+  gap: 6px;
+}
+.tf-deck-guide:empty {
+  display: none;
+}
+.tf-deck-guide .tf-step small {
+  margin-inline-start: 0.4em;
+  font-size: 0.9em;
+  font-weight: 500;
+  color: #d8e3ec;
+}
+.tf-deck-actions .tf-deck-prompt .tf-dkey,
+.tf-deck-tools button,
+.tf-deck-prompt output {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: clamp(14px, 1vw, 17px);
+  font-weight: 620;
+  border-radius: 4px;
+  border: none;
+  text-align: center;
+  padding: 7px 12px;
+  color: white;
+  background: linear-gradient(90deg, transparent, #06121d66 18% 82%, transparent);
+}
+.tf-deck-tools button {
+  font: 600 clamp(13px, 1vw, 16px)/1.4 var(--font-sans);
+  background: transparent;
+  padding-inline: 15px;
+}
+.tf-deck-actions .tf-deck-prompt:where([data-visible]) .tf-dkey {
+  background: transparent;
+}
+.tf-ui[data-edge='touch'] .tf-deck-prompt button,
+.tf-ui[data-edge='touch'] .tf-deck-tools button,
+.tf-deck-actions .tf-deck-prompt button:is(:focus-visible, :hover),
+.tf-deck-tools button:is(:focus-visible, :hover) {
+  background: #06121dc9;
+}
+.tf-deck-actions .tf-deck-prompt kbd {
+  font-size: 12px;
+  min-width: 24px;
+}
+.tf-deck-actions
+  :is(.tf-deck-prompt, .tf-deck-tools)
+  :where(button:not(:active) kbd:not([data-down])) {
+  color: white;
+  border-color: #e6efff90;
+  background: #05132063;
+}
+.tf-ui[data-edge='touch'] .tf-deck-actions:not([data-pad]) :is(button kbd, .tf-deck-guide) {
+  display: none;
+}
+@media (max-width: 740px) {
+  .tf-deck-guide {
+    gap: 5px 11px;
+    padding-inline: 9px;
+  }
+}
+@media (pointer: coarse) {
+  .tf-ui:not([data-edge='touch'], [data-edge='bottom'])
+    .tf-deck-actions:not([data-pad], :focus-within)
+    .tf-deck-tools {
+    display: none;
+  }
+  .tf-deck-actions:not([data-pad]) :is(button kbd, .tf-deck-guide) {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tf-deck-prompt[data-visible],
+  .tf-deck-guide {
+    animation: tf-crossfade 145ms var(--tf-ease) both;
+  }
+}

@@ -7,12 +7,22 @@ import { disposeObject3D } from '@engine/three/dispose';
 import { ASSET_BASE, DEFAULT_FLIGHT_SETTINGS } from '@/config/constants';
 import { FLEET, compatibleRiders, isPaintable, riders, type RiderId } from '@/config/fleet.catalog';
 import { createAircraftRig } from '@/aircraft/aircraft-rig';
+import { createCaps } from '@/aircraft/models/sr22t/caps';
+import { createModelLibrary } from '@/aircraft/model-library';
+import { loadContactView } from '@/aircraft/contact-view';
+import { compileFormations } from '@/gameplay/airspace/formations';
+import { cruisePose } from '@/gameplay/airspace/routes';
+import { airspace } from '@/plugins/catalog';
 import { createRiderSlot } from '@/aircraft/riders';
 import { AIRCRAFT_MODULES, loadAirframe } from '@/aircraft/registry';
 import { createFleet } from '@/aircraft/fleet';
 import { createFlightModel } from '@/simulation/flight-model';
+import { createInitialTelemetry } from '@/simulation/flight-atmosphere';
 import { preferences } from '@/platform/storage/preferences';
 import type { Seat, VehiclePose } from '@/plugins/sdk';
+import { createDiver } from '@/plugins/sdk/pool/diver';
+import * as crew from '@/gameplay/characters';
+import { characterFor, platformGoggles } from '@/gameplay/characters';
 import { parseGlb } from '../scripts/parse-glb.mjs';
 import { loadTestModel } from './glb';
 
@@ -172,6 +182,13 @@ describe('aircraft crew stations', () => {
     vi.mocked(loadCompressedGLB).mockImplementation(decode);
     const fixture = seat();
     const root = new THREE.Group();
+    const carrier = new THREE.Group();
+    carrier.add(root);
+    const airframe = {
+      root: carrier,
+      exterior: root,
+      action: createCaps(carrier, root, bag, environment.sampleElevation),
+    };
     root.add(fixture.anchor);
     fixture.anchor.add(fixture.leftGrip, fixture.rightGrip, fixture.leftStep, fixture.rightStep);
     fixture.leftGrip.position.set(-0.2, 0.3, -0.46);
@@ -179,24 +196,25 @@ describe('aircraft crew stations', () => {
     fixture.leftStep.position.set(-0.14, -0.32, -0.6);
     fixture.rightStep.position.set(0.14, -0.32, -0.6);
     const load = vi.spyOn(AIRCRAFT_MODULES.sr22t, 'load').mockResolvedValue({
-      assemble: async () => ({ root, exterior: root, seat: fixture }),
+      assemble: async () => ({ ...airframe, seat: fixture }),
     });
     const context = {
       ...environment,
       params: { ...environment.params, aircraft: 'sr22t' as const },
     };
+    load.mockResolvedValueOnce({ assemble: async () => ({ root, exterior: root, seat: fixture }) });
+    await expect(loadAirframe('sr22t', bag, context)).rejects.toThrow(/action does not match/i);
     Object.assign(FLEET, { sr22t: { ...original, seat: { type: 'cockpit', enabled: false } } });
     expect((await loadAirframe('sr22t', bag, context)).frame.riders).toBeUndefined();
     expect(compatibleRiders('sr22t')).toEqual([]);
     Object.assign(FLEET, { sr22t: original });
     expect(isPaintable('sr22t')).toBe(true);
-    expect(compatibleRiders('sr22t')).toEqual(['robot', 'pilot']);
-    load.mockResolvedValueOnce({ assemble: async () => ({ root, exterior: root }) });
+    expect(compatibleRiders('sr22t')).toEqual(['pilot', 'robot']);
+    load.mockResolvedValueOnce({ assemble: async () => airframe });
     await expect(loadAirframe('sr22t', bag, context)).rejects.toThrow(/missing seat contacts/i);
     load.mockResolvedValueOnce({
       assemble: async () => ({
-        root,
-        exterior: root,
+        ...airframe,
         seat: { ...fixture, leftStep: undefined } as unknown as Seat,
       }),
     });
@@ -221,6 +239,8 @@ describe('aircraft crew stations', () => {
       });
       return rig.pilotEyeLocal.clone();
     };
+    expect(slot.canWave).toBe(false);
+    expect(slot.wave()).toBe(false);
     const before = pose(0, 0);
     for (let i = 1; i <= 18; i++) pose(i / 60, 0.5);
     expect(slot.eye?.parent).toBe(root.getObjectByName('Helmet'));
@@ -246,7 +266,255 @@ describe('aircraft crew stations', () => {
   });
 });
 
+describe('Ambient aircraft', () => {
+  it.for(['a350-1000', 'c-17', 'an-225'] as const)(
+    'keeps the beacon and rain response without running %s cockpit systems',
+    async (id, { onTestFinished }) => {
+      const bag = new DisposableBag();
+      onTestFinished(() => bag.dispose());
+      const { frame } = await loadAirframe(id, bag, {
+        ...environment,
+        loadAsset: decode,
+        exteriorOnly: true,
+      });
+      expect(frame.action).toBeUndefined();
+      expect(frame.root.getObjectByName('FlightDeck')!.visible).toBe(false);
+      const materials = new Map<string, THREE.MeshStandardMaterial>();
+      frame.exterior.traverse((node) => {
+        if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial)
+          materials.set(node.material.name, node.material);
+      });
+      const beacon = materials.get('Beacon')!;
+      const skin = materials.get('Skin')!;
+      const telemetry = createInitialTelemetry(environment.params.region, 0, 400);
+      frame.update!(telemetry, 0.1, 0.05, 0, 0);
+      expect(beacon.emissiveIntensity).toBeGreaterThan(1);
+      const dry = skin.roughness;
+      frame.update!(telemetry, 0.1, 0.5, 1, 0);
+      expect(beacon.emissiveIntensity).toBeLessThan(1);
+      expect(skin.roughness).toBeLessThan(dry);
+    },
+  );
+});
+
+it('discards a superseded swimmer and goggles if the character changes while loading', async ({
+  onTestFinished,
+}) => {
+  const bag = new DisposableBag();
+  onTestFinished(() => bag.dispose());
+  const pilot = characterFor();
+  const next = { ...pilot, id: 'test-pilot' as crew.CharacterId };
+  const roster = vi.spyOn(crew, 'characterFor');
+  onTestFinished(() => roster.mockRestore());
+  const asset = (path: string) => decode(ASSET_BASE + '/plugins/' + path, bag);
+  const [first, oldKit, second, newKit] = await Promise.all([
+    asset(pilot.swimmer),
+    asset(platformGoggles),
+    asset(next.swimmer),
+    asset(platformGoggles),
+  ]);
+  const load = vi
+    .mocked(loadCompressedGLB)
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(oldKit)
+    .mockResolvedValueOnce(second)
+    .mockResolvedValueOnce(newKit);
+  const diver = createDiver({
+    id: 'selene',
+    model: model(new THREE.Group()),
+    bag,
+    character: () => pilot.id,
+    sampleElevation: environment.sampleElevation,
+    lighting: { sunElevation: 25, sunAzimuth: 245 },
+    reduceFlashes: () => false,
+  });
+  roster.mockReturnValue(next);
+  diver.onDeck(1.21, 0.15, 0, 0.18);
+  expect(load.mock.calls[0]![1].isDisposed).toBe(true);
+  expect(load.mock.calls[2]![0]).toBe('assets/plugins/' + next.swimmer);
+  await vi.waitFor(() => expect(diver.ready).toBe(true));
+  expect(first.scene.parent).toBeNull();
+  expect(oldKit.scene.parent).toBeNull();
+  expect(newKit.scene.parent).toBe(second.getNode('Helmet'));
+  expect(second.scene.parent).toBe(diver.root);
+  expect(diver.root.children).toHaveLength(1);
+  bag.dispose();
+  expect(second.scene.parent).toBeNull();
+});
+
+it('applies a pending dive pose to the shipped rig and resets both arms on the platform', async ({
+  onTestFinished,
+}) => {
+  const bag = new DisposableBag();
+  onTestFinished(() => bag.dispose());
+  const path = ASSET_BASE + '/plugins/' + characterFor().swimmer;
+  const lensPath = ASSET_BASE + '/plugins/' + platformGoggles;
+  const rig = await decode(path, bag);
+  const lenses = await decode(lensPath, bag);
+  let finishKit!: (model: LoadedGLB) => void;
+  const kit = new Promise<LoadedGLB>((resolve) => {
+    finishKit = resolve;
+  });
+  const load = vi.mocked(loadCompressedGLB).mockResolvedValueOnce(rig).mockReturnValueOnce(kit);
+  const diver = createDiver({
+    id: 'selene',
+    model: model(new THREE.Group()),
+    bag,
+    sampleElevation: environment.sampleElevation,
+    lighting: { sunElevation: 25, sunAzimuth: 245 },
+    reduceFlashes: () => false,
+  });
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(load).toHaveBeenCalledWith(path.slice(1), expect.any(DisposableBag));
+  expect(load).toHaveBeenCalledWith(lensPath.slice(1), load.mock.calls[0]![1]);
+  expect(diver.ready).toBe(false);
+  const water = (time: number) =>
+    diver.animate({ phase: 'water', time, entry: 1, pitch: 0, roll: 0 });
+  water(0.09);
+  await Promise.resolve();
+  water(1.18);
+  expect(diver.ready).toBe(false);
+  expect(rig.scene.parent).toBeNull();
+  finishKit(lenses);
+  await vi.waitFor(() => expect(diver.ready).toBe(true));
+  expect(lenses.scene.parent).toBe(rig.getNode('Helmet'));
+  expect(rig.scene.parent).toBe(diver.root);
+  const sides = ['L', 'R'] as const;
+  function arm(side: (typeof sides)[number]) {
+    const point = (bone: string) => rig.getNode(bone + side)!.getWorldPosition(new THREE.Vector3());
+    const shoulder = point('Arm');
+    const elbow = point('Elbow');
+    const wrist = point('Wrist');
+    const upper = elbow.clone().sub(shoulder);
+    const lower = wrist.clone().sub(elbow);
+    return {
+      bend: upper.angleTo(lower),
+      reach: shoulder.distanceTo(wrist) / (upper.length() + lower.length()),
+    };
+  }
+  for (const side of sides) {
+    const { bend, reach } = arm(side);
+    expect(rig.getNode('Elbow' + side)!.rotation.x).toBeLessThan(-1);
+    expect(bend, side).toBeGreaterThan(1);
+    expect(reach, side).toBeLessThan(0.87);
+  }
+  water(1.5);
+  for (const side of sides) {
+    const { bend, reach } = arm(side);
+    expect(bend, side).toBeGreaterThan(0.15);
+    expect(bend, side).toBeLessThan(0.55);
+    expect(reach, side).toBeGreaterThan(0.95);
+  }
+
+  const stance = {
+    Clavicle: 0,
+    Arm: -0.126,
+    Elbow: -0.065,
+    ElbowFold: -0.065 * 0.51,
+    Forearm: 0,
+    Wrist: 0,
+  };
+  function returnToPlatform() {
+    diver.animate({ phase: 'ready', time: 0, entry: 0, pitch: 0, roll: 0 });
+    for (const [joint, angle] of Object.entries(stance)) {
+      const target = new THREE.Quaternion().setFromEuler(new THREE.Euler(angle, 0, 0));
+      for (const side of sides) {
+        const bone = rig.getNode(joint + side)!;
+        expect(bone.quaternion.angleTo(target), bone.name).toBeLessThan(1e-6);
+      }
+    }
+  }
+  returnToPlatform();
+  diver.onDeck(1, 0.21, 0, 1);
+  for (const side of sides)
+    expect(Math.abs(rig.getNode('Elbow' + side)!.rotation.y)).toBeGreaterThan(0.3);
+  returnToPlatform();
+});
+
 describe('production creature skeletons', () => {
+  it('flies two production rigs from one decode with independent skin, phase, rider and action', async ({
+    onTestFinished,
+  }) => {
+    const scope = new DisposableBag();
+    onTestFinished(() => scope.dispose());
+    const load = vi.fn<typeof decode>(decode);
+    const env = { ...environment, loadAsset: createModelLibrary(scope, load) };
+    const stations = compileFormations(
+      [
+        {
+          id: 'wings',
+          vehicle: 'vesper',
+          count: 2,
+          members: [{ livery: 'rime', rider: 'robot' }, { livery: 'verdigris' }],
+        },
+      ],
+      'sr22t',
+      airspace,
+    );
+    const left = scope.track(new DisposableBag());
+    const right = scope.track(new DisposableBag());
+    const [a, b] = await Promise.all([
+      loadContactView(stations[0]!, env, left, false),
+      loadContactView(stations[1]!, env, right, false),
+    ]);
+    expect(load).toHaveBeenCalledTimes(2);
+    const layer = new THREE.Group();
+    const camera = new THREE.PerspectiveCamera();
+    const pose = cruisePose(0, 6200, 0, 0, 235);
+    const state = {
+      pose,
+      output: { throttle: 1, cycle: { phaseRad: 0.7, intensity: 0.87 } },
+      pitchRate: 0,
+      position: new THREE.Vector3(0, 6200, 0),
+      velocity: new THREE.Vector3(0, 0, -235),
+      attitude: new THREE.Quaternion(),
+    };
+    for (const guest of [a, b]) {
+      guest.attach(layer);
+      guest.render(state, 1 / 60, 2, false, 4500, 0, 0, camera, { x: 0, z: 0 });
+    }
+    const sail = (view: typeof a) =>
+      view.frame.root.getObjectByName('Sail') as THREE.SkinnedMesh<
+        THREE.BufferGeometry,
+        THREE.MeshStandardNodeMaterial
+      >;
+    expect(sail(a).geometry).toBe(sail(b).geometry);
+    expect(sail(a).skeleton).not.toBe(sail(b).skeleton);
+    expect(sail(a).material.color).not.toEqual(sail(b).material.color);
+    expect(
+      a.frame.root
+        .getObjectByName('CarpusR')!
+        .quaternion.angleTo(b.frame.root.getObjectByName('CarpusR')!.quaternion),
+    ).toBeGreaterThan(0.005);
+    expect(a.frame.riders?.id).toBe('robot');
+    expect(b.frame.riders?.id).toBeNull();
+    expect(a.frame.action!.trigger(false)).toBe(true);
+    expect(b.frame.action!.status().busy).toBe(false);
+    state.position.x = 2;
+    b.render(state, 1 / 60, 2.02, false, 4500, 0, 0, camera, { x: 0, z: 0 });
+    expect(b.frame.root.position.x).toBe(2);
+    expect(a.frame.root.position.x).toBe(0);
+    const free = vi.spyOn(sail(a).material, 'dispose');
+    left.dispose();
+    expect(free).toHaveBeenCalledOnce();
+    expect(a.frame.root.parent).toBeNull();
+    expect(b.frame.root.parent).toBe(layer);
+    right.dispose();
+    expect(layer.children).toHaveLength(0);
+    const passing = await loadContactView(
+      stations[1]!,
+      env,
+      scope.track(new DisposableBag()),
+      true,
+    );
+    expect(passing.frame.action).toBeUndefined();
+    expect(passing.frame.sound).toBeUndefined();
+    passing.attach(layer);
+    passing.render(state, 1 / 60, 3, false, 4100, 0, 0, camera, { x: 0, z: 0 });
+    expect(sail(passing).geometry).toBe(sail(a).geometry);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it.for([30, 60, 120])(
     'opens the loaded wing and takes up the reins during the pull-out at %i Hz',
     async (hz, { onTestFinished }) => {
@@ -902,7 +1170,7 @@ describe('rider lifetime', () => {
     await fleet.preload('vesper');
     expect(log).toHaveBeenCalledWith('Unable to load rider', expect.any(Error));
     expect(fleet.hangar.getRider('vesper')).toBeNull();
-    expect(fleet.hangar.getRider('sr22t')).toBe('robot');
+    expect(fleet.hangar.getRider('sr22t')).toBeNull();
     expect(await fleet.hangar.setRider('vesper', 'pilot')).toBe(true);
     expect(loadCompressedGLB).toHaveBeenLastCalledWith(
       ASSET_BASE + '/' + riders.pilot.assets.model,

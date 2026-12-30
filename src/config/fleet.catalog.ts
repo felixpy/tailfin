@@ -38,7 +38,7 @@ export interface AircraftDefinition {
   readonly model: string;
   readonly tag: string;
   readonly aliases?: readonly string[];
-  readonly category: 'general' | 'airliner' | 'transport' | 'mount';
+  readonly category: NonNullable<VehicleSpec['category']>;
   readonly family: 'piston' | 'widebody' | 'transport' | null;
   readonly action: AircraftActionId | null;
   readonly span: number;
@@ -46,7 +46,7 @@ export interface AircraftDefinition {
   readonly seat: {
     readonly type: string;
     readonly enabled: boolean;
-    readonly defaultRider?: RiderId;
+    readonly defaultRider?: RiderId | null;
   } | null;
   readonly markings: boolean;
   readonly liveries: readonly string[];
@@ -76,7 +76,7 @@ const A350 = 'aircraft/a350-1000';
 const cirrusTexture = <Name extends string>(name: Name) =>
   `${SR22T}/textures/${name}.webp` as const;
 
-const cockpit = { type: 'cockpit', enabled: true, defaultRider: 'robot' } as const;
+const cockpit = { type: 'cockpit', enabled: true, defaultRider: null } as const;
 
 const aircraft = {
   sr22t: {
@@ -86,7 +86,7 @@ const aircraft = {
     aliases: ['西锐', '西銳'],
     category: 'general',
     family: 'piston',
-    action: null,
+    action: 'primary',
     span: 11.67,
     retractableGear: false,
     seat: cockpit,
@@ -118,7 +118,7 @@ const aircraft = {
     aliases: ['空客', '空中客车', '空中巴士'],
     category: 'airliner',
     family: 'widebody',
-    action: null,
+    action: 'primary',
     span: 64.75,
     retractableGear: true,
     seat: cockpit,
@@ -447,7 +447,8 @@ export function isRiderChoice(id: AircraftId, value: unknown): value is RiderId 
 export function resolveRider(id: AircraftId, value: unknown): RiderId | null {
   if (value === null) return null;
   const allowed = compatibleRiders(id);
-  return allowed.find((key) => key === value) ?? allowed[0] ?? null;
+  const fallback = aircraftDefinition(id).seat?.defaultRider === null ? null : allowed[0];
+  return allowed.find((key) => key === value) ?? fallback ?? null;
 }
 
 export { riders, type RiderId };
@@ -461,7 +462,12 @@ export function supportsCamera(id: AircraftId, mode: CameraMode): boolean {
   return resolveCamera(FLEET[id].camera, mode) === mode;
 }
 
-export function aircraftName(id: AircraftId) {
-  const { manufacturer, model } = FLEET[id];
-  return manufacturer + ' ' + model;
+export function aircraftModel(id: AircraftId, locale?: string) {
+  const model = FLEET[id].model;
+  return locale ? (vehicleSpec(id)?.localizedModel?.[locale] ?? model) : model;
+}
+
+export function aircraftName(id: AircraftId, locale?: string) {
+  const { manufacturer, tag } = FLEET[id];
+  return (vehicleSpec(id)?.prefixWithTag ? tag : manufacturer) + ' ' + aircraftModel(id, locale);
 }

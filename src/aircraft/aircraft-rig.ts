@@ -5,6 +5,7 @@ import { AIRCRAFT_MODULES } from './registry';
 import type { AircraftRigUpdateInput } from './runtime';
 
 export interface AircraftRigHandle {
+  readonly exterior: THREE.Object3D | undefined;
   readonly pilotEyeLocal: THREE.Vector3;
   readonly soloPortrait: { readonly target: THREE.Vector3; readonly distanceM: number } | undefined;
   attach(root: THREE.Object3D, id: AircraftId): void;
@@ -50,6 +51,9 @@ export function createAircraftRig(): AircraftRigHandle {
 
   return {
     pilotEyeLocal,
+    get exterior() {
+      return station?.exterior;
+    },
     get soloPortrait() {
       return soloPortrait;
     },

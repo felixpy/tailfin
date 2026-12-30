@@ -1,5 +1,6 @@
 import {
   abs,
+  clamp,
   dFdx,
   dFdy,
   dot,
@@ -8,16 +9,20 @@ import {
   fract,
   int,
   max,
+  min,
   mod,
   smoothstep,
   texture,
   uniform,
+  uniformArray,
   vec2,
+  vec4,
 } from 'three/tsl';
 import { waitForLayer } from './capture-coverage';
 import * as THREE from 'three/webgpu';
 import {
   surfaceProjection,
+  surfaceJoins,
   surfaceTiles,
   SHORE_OFFSET,
   SURFACE_GRID,
@@ -28,9 +33,9 @@ import {
 const LAYERS = SURFACE_GRID ** 2;
 const STRIDE = SURFACE_SIZE ** 2 * 4;
 
-export function createSurfaceMap() {
-  const data = new Uint8Array(STRIDE * LAYERS);
-  const atlas = new THREE.DataArrayTexture(data, SURFACE_SIZE, SURFACE_SIZE, LAYERS);
+export function createSurfaceMap(baseReady: THREE.Node<'float'>) {
+  const data = new Uint8Array(STRIDE * (LAYERS + 1));
+  const atlas = new THREE.DataArrayTexture(data, SURFACE_SIZE, SURFACE_SIZE, LAYERS + 1);
   atlas.generateMipmaps = true;
   atlas.minFilter = THREE.LinearMipmapLinearFilter;
   atlas.magFilter = THREE.LinearFilter;
@@ -38,6 +43,11 @@ export function createSurfaceMap() {
   const bounds = uniform(new THREE.Vector4());
   const scale = uniform(0);
   const loaded = new Map<number, string>();
+  const joined = Array.from({ length: LAYERS }, () => new THREE.Vector4(0, 0, 0, 0));
+  const edges = uniformArray<'vec4'>(joined, 'vec4');
+  function syncEdges() {
+    for (let layer = 0; layer < LAYERS; layer++) joined[layer]!.set(...surfaceJoins(layer, loaded));
+  }
   const developed = new Set<number>();
   const water = new Set<number>();
   const expected = new Map<number, string>();
@@ -63,19 +73,26 @@ export function createSurfaceMap() {
           }
         }
         loaded.set(tile.layer, tile.key);
+        syncEdges();
         atlas.addLayerUpdate(tile.layer);
         atlas.needsUpdate = true;
       },
     );
   } catch {}
 
+  function stop() {
+    if (!expected.size) return;
+    worker?.postMessage([], []);
+    expected.clear();
+    cx = cy = NaN;
+  }
+
   function setOrigin({ lat, lon }: { lat: number; lon: number }) {
     projection = surfaceProjection(lat, lon);
     cx = cy = NaN;
     scale.value = projection?.tileScale ?? 0;
     if (!projection) {
-      worker?.postMessage([], []);
-      expected.clear();
+      stop();
       bounds.value.set(4, 4, 0, 0);
     }
   }
@@ -106,6 +123,7 @@ export function createSurfaceMap() {
       atlas.addLayerUpdate(layer);
       atlas.needsUpdate = true;
     }
+    syncEdges();
     worker.postMessage(
       tiles.filter((t) => loaded.get(t.layer) !== t.key),
       [],
@@ -116,13 +134,18 @@ export function createSurfaceMap() {
     const st = xz.mul(scale).add(bounds.xy).toVar();
     const slot = mod(floor(st).add(bounds.zw), vec2(SURFACE_GRID));
     const layer = int(dot(slot, vec2(1, SURFACE_GRID)));
-    const cell = texture(atlas, fract(st)).depth(layer);
+    const uv = fract(st).toVar();
+    const cell = texture(atlas, uv).depth(layer);
     const value = (
       level === undefined ? cell.grad(dFdx(st), dFdy(st)) : cell.level(float(level))
     ).toVar();
+    const margin = vec4(uv, uv.oneMinus()).add(edges.element(layer)).toVar();
+    const gap = min(min(margin.x, margin.y), min(margin.z, margin.w));
     const edge = abs(st.sub(0.5));
     const weight = smoothstep(float(0.96), float(1.47), max(edge.x, edge.y))
       .oneMinus()
+      .mul(baseReady)
+      .mul(smoothstep(float(0), float(0.13), gap))
       .mul(smoothstep(float(0), float(SHORE_OFFSET / 255), value.a))
       .toVar();
     const bank = max(float(0), value.a.mul(255).sub(SHORE_OFFSET));
@@ -136,6 +159,24 @@ export function createSurfaceMap() {
   }
 
   return {
+    clearRadiance() {
+      data.fill(0, STRIDE * LAYERS);
+      atlas.addLayerUpdate(LAYERS);
+      atlas.needsUpdate = true;
+    },
+    writeRadiance(x: number, y: number, tile: ImageData) {
+      const row = tile.width * 4;
+      for (let j = 0; j < tile.height; j++) {
+        const start = STRIDE * LAYERS + ((y + j) * SURFACE_SIZE + x) * 4;
+        data.set(tile.data.subarray(j * row, (j + 1) * row), start);
+      }
+      atlas.addLayerUpdate(LAYERS);
+      atlas.needsUpdate = true;
+    },
+    sampleRadiance(uv: THREE.Node<'vec2'>, size: number) {
+      const pixel = clamp(uv.mul(size), vec2(0.5), vec2(size - 0.5));
+      return texture(atlas, pixel.div(SURFACE_SIZE)).depth(int(LAYERS)).level(float(0)).a;
+    },
     async prepareCapture() {
       if (!worker || !projection || !expected.size)
         throw new Error('Surface unavailable for capture');
@@ -163,6 +204,7 @@ export function createSurfaceMap() {
       );
     },
     setOrigin,
+    stop,
     update,
     sample,
     dispose() {

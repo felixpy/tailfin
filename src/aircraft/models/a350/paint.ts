@@ -1,3 +1,9 @@
+import type { DisposableBag } from '@engine/core/disposable';
+import { createPaint } from '@engine/three/canvas-texture';
+import { NoColorSpace, type MeshStandardMaterial } from 'three/webgpu';
+import { joint, stains } from '../../panel-markings';
+import { mount } from './trent';
+import { exitStations } from './ports';
 import { emblem, lettering, sponsor, title } from '../../markings';
 import { LIVERIES, type AircraftFinish } from '@/config/liveries.catalog';
 import type { PaintRig, Surface } from '../../flight-livery';
@@ -9,6 +15,35 @@ import { paintWing } from './wing-paint';
 type Ctx = CanvasRenderingContext2D;
 const ICE = '#f5f8f7';
 const LENGTH = 73.79;
+
+const framePitch = 1.905;
+const firstFrame = 8.55 - 3 * framePitch;
+
+export function airlinerFinish(bag: DisposableBag, skin: MeshStandardMaterial) {
+  const { ctx, texture } = createPaint(1024, 256, bag);
+  texture.colorSpace = NoColorSpace;
+  ctx.scale(1024 / LENGTH, 256 / 13.6);
+  ctx.fillStyle = '#80e100';
+  ctx.fillRect(0, 0, LENGTH, 13.6);
+  for (const port of [true, false]) {
+    ctx.save();
+    if (!port) {
+      ctx.translate(LENGTH, 6.8);
+      ctx.scale(-1, 1);
+    }
+    for (let s = firstFrame; s < 72; s += framePitch) {
+      const crown = ctx.createLinearGradient(s, 0, s + framePitch, 0);
+      crown.addColorStop(0, '#78ed00');
+      crown.addColorStop(0.49, 'rgb(138,' + (215 + Math.round(Math.cos(s * 2.6) * 9)) + ',0)');
+      crown.addColorStop(1, '#78ed00');
+      ctx.fillStyle = crown;
+      ctx.fillRect(s, 0, framePitch + 0.04, 6.8);
+    }
+    ctx.restore();
+  }
+  skin.bumpMap = skin.roughnessMap = texture;
+  skin.bumpScale = 0.024;
+}
 
 function paintCustomBody(ctx: Ctx, finish: AircraftFinish) {
   const { base, trim, foil, motif, stripe } = LIVERIES[finish.livery];
@@ -47,14 +82,14 @@ function paintCustomBody(ctx: Ctx, finish: AircraftFinish) {
 }
 
 function accessPanels(ctx: Ctx, port: boolean) {
-  ctx.strokeStyle = 'rgba(30, 45, 63, .14)';
-  ctx.lineWidth = 0.013;
-  ctx.beginPath();
-  for (let s = 8.55; s < 58; s += 1.905) {
-    ctx.moveTo(s, -3.1);
-    ctx.lineTo(s, 3.1);
+  ctx.save();
+  ctx.globalAlpha = 0.4;
+  for (let s = firstFrame; s < 72; s += framePitch) {
+    if (exitStations.every((d) => Math.abs(d - s) > 0.72)) joint(ctx, s, -3.22, s, 3.12, 0.012);
   }
-  ctx.stroke();
+  for (const y of [-2.58, 1.07, 2.44]) joint(ctx, 4, y, 64, y, 0.012);
+  ctx.restore();
+  stains(ctx, port ? 13978 : 25497, LENGTH, 6.3, 495);
   const seam = (x: number, y: number, width: number, height: number, radius: number) => {
     ctx.beginPath();
     ctx.roundRect(x - width / 2, y, width, height, radius);
@@ -65,7 +100,7 @@ function accessPanels(ctx: Ctx, port: boolean) {
     ctx.lineWidth = 0.021;
     ctx.stroke();
   };
-  for (const s of [6.82, 23.3, 42.38, 59.53]) {
+  for (const s of exitStations) {
     seam(s, -1.76, 1.26, 2.16, 0.19);
     ctx.fillStyle = '#9ca4ad';
     ctx.fillRect(s - 0.43, 0.21, 0.079, 0.098);
@@ -217,6 +252,7 @@ export function airlinerRig(model: string, tag: string): PaintRig {
       ['Nacelle', { width: 512, height: 1024, draw: paintNacelle, field: 'paint' }],
       ['Wing', { width: 2048, height: 1024, draw: paintWing, field: 'paint' }],
       ['Fin', { width: 2048, height: 1024, draw: airlinerFin, field: 'airline' }],
+      ['TrentMount', { width: 768, height: 384, draw: mount, field: 'paint' }],
     ]),
     accents: new Map([
       ['Ink', 'base'],

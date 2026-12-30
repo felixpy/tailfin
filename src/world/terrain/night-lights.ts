@@ -19,12 +19,10 @@ import { hash21TSL, vnoise2TSL } from './terrain-geometry';
 import * as THREE from 'three/webgpu';
 import { createGlobalGeoTransform, isValidTileY, wrapTileX } from '../geo-math';
 import type { SurfaceMap } from '../streaming/surface-map';
-import { TILE_PX } from '../world-constants';
+import { TILE_PX, VIIRS_NIGHT_LIGHTS_URL } from '../world-constants';
 
 const GRID = 3;
 const PIXELS = GRID * TILE_PX;
-const GIBS =
-  'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Night_Lights/default/2016-01-01/GoogleMapsCompatible_Level8';
 
 export function nightLightWindow(lat: number, lon: number) {
   const geo = createGlobalGeoTransform(lat, lon);
@@ -44,14 +42,10 @@ export function nightLightWindow(lat: number, lon: number) {
   };
 }
 
-export function createNightLights() {
+export function createNightLights(surface: SurfaceMap) {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = PIXELS;
-  const ctx = canvas.getContext('2d');
-  const mosaic = new THREE.CanvasTexture(canvas);
-  mosaic.flipY = false;
-  mosaic.generateMipmaps = false;
-  mosaic.minFilter = THREE.LinearFilter;
+  canvas.width = canvas.height = TILE_PX;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const bounds = uniform(new THREE.Vector3());
   let controller: AbortController | null = null;
   let lastWindow = '';
@@ -63,9 +57,10 @@ export function createNightLights() {
       if (!response.ok || signal.aborted) return false;
       const bitmap = await createImageBitmap(await response.blob());
       try {
-        if (!signal.aborted) {
-          ctx?.drawImage(bitmap, x * TILE_PX, y * TILE_PX, TILE_PX, TILE_PX);
-          mosaic.needsUpdate = true;
+        if (!signal.aborted && ctx) {
+          ctx.clearRect(0, 0, TILE_PX, TILE_PX);
+          ctx.drawImage(bitmap, 0, 0, TILE_PX, TILE_PX);
+          surface.writeRadiance(x * TILE_PX, y * TILE_PX, ctx.getImageData(0, 0, TILE_PX, TILE_PX));
           return true;
         }
       } finally {
@@ -85,13 +80,12 @@ export function createNightLights() {
     lastWindow = key;
     controller?.abort();
     controller = new AbortController();
-    ctx.clearRect(0, 0, PIXELS, PIXELS);
-    mosaic.needsUpdate = true;
+    surface.clearRadiance();
     const tiles = [];
     for (const y of [1, 0, 2]) {
       if (!isValidTileY(top + y, zoom)) continue;
       for (const x of [1, 0, 2]) {
-        const url = `${GIBS}/${zoom}/${top + y}/${wrapTileX(left + x, zoom)}.png`;
+        const url = VIIRS_NIGHT_LIGHTS_URL(zoom, wrapTileX(left + x, zoom), top + y);
         tiles.push(draw(url, x, y, controller.signal));
       }
     }
@@ -108,12 +102,10 @@ export function createNightLights() {
       }
       throw new Error('Missing night light tiles');
     },
-    texture: mosaic,
     bounds,
     refresh,
     dispose() {
       controller?.abort();
-      mosaic.dispose();
       canvas.width = canvas.height = 1;
     },
   };
@@ -151,7 +143,7 @@ export function nightEmission(input: {
 }) {
   const { lights, xz, gradient, footprint, luma, chroma, slope, sunY } = input;
   const uv = xz.mul(lights.bounds.z).add(lights.bounds.xy);
-  const radiance = texture(lights.texture, uv).level(float(0)).a;
+  const radiance = input.surface.sampleRadiance(uv, PIXELS);
   const dusk = smoothstep(float(-0.125), float(0.025), sunY).oneMinus();
   const network = input.surface.sample(xz, 5.2);
   const city = smoothstep(float(0.007), float(0.033), network.lamps);
@@ -214,7 +206,7 @@ export function nightWaterReflection(input: {
       smoothstep(float(0.02), float(0.11), shore.g.sub(shore.r)).oneMinus(),
     );
     const uv = xz.add(delta).mul(lights.bounds.z).add(lights.bounds.xy);
-    const lamp = texture(lights.texture, uv).level(float(0)).a;
+    const lamp = input.surface.sampleRadiance(uv, PIXELS);
     const mapped = input.surface.sample(xz.add(delta), 1.6);
     const shoreline = max(
       dry.mul(mapped.weight.mul(mapped.water).oneMinus()),

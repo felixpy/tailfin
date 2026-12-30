@@ -167,7 +167,20 @@ describe('Local flight album', () => {
     const { capture, view } = camera();
     const photo = await capture();
     assert(photo);
+    const suite = {
+      rider: undefined,
+      livery: undefined,
+      aircraft: 'sky-gate',
+      shotId: 1,
+      view: { yaw: 0.2, pitch: 0.45, zoom: 0.00086368, pivot: { x: -1947.1, y: 271, z: -4617.8 } },
+    };
     const invalid = [
+      { ...suite, shotId: 2 },
+      { ...suite, view: { ...suite.view, pitch: 1.7 } },
+      { ...suite, aircraft: 'sr22t' },
+      { ...suite, view: { ...suite.view, pivot: { x: 4, y: 9 } } },
+      { ...suite, view: { ...suite.view, pan: { x: 0, y: 0 } } },
+      { ...suite, view: { ...suite.view, zoom: 0.00001 } },
       { captured: Number.MAX_VALUE },
       { width: 0 },
       { height: 0.5 },
@@ -195,6 +208,7 @@ describe('Local flight album', () => {
       const store = tx.objectStore('photos');
       for (const [i, fields] of invalid.entries())
         store.add({ ...photo, ...fields, id: 'invalid-' + i });
+      store.add({ ...photo, ...suite, captured: 3, id: 'suite' });
       store.add({ ...photo, view: undefined, captured: 1, id: 'legacy' });
       store.add({
         ...photo,
@@ -207,9 +221,9 @@ describe('Local flight album', () => {
         tx.addEventListener('complete', () => resolve());
         tx.addEventListener('abort', () => reject(tx.error ?? new Error('Insert failed')));
       });
-      expect((await listPhotos()).map((p) => p.id)).toEqual([photo.id, 'orbit', 'legacy']);
+      expect((await listPhotos()).map((p) => p.id)).toEqual([photo.id, 'suite', 'orbit', 'legacy']);
       const count = db.transaction('photos').objectStore('photos').count();
-      expect(await resultOf(count)).toBe(invalid.length + 3);
+      expect(await resultOf(count)).toBe(invalid.length + 4);
     } finally {
       db.close();
     }

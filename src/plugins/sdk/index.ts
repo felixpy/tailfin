@@ -1,13 +1,52 @@
+export {
+  defaultOutfit,
+  createEquipmentRegistry,
+  type EquipmentDefinition,
+} from '@/gameplay/wardrobe';
 export type { VehicleSound, VehicleAudioBus } from '@/config/vehicle-audio';
+export { trampolineScore } from '@/gameplay/challenges/trampoline';
 import type { VehicleSound } from '@/config/vehicle-audio';
-import type { Object3D, Node, PerspectiveCamera, Vector3 } from 'three/webgpu';
+import type { Object3D, Node, PerspectiveCamera, Texture, Vector3 } from 'three/webgpu';
 import type { AudioProfile } from '@/config/audio-profiles';
 import type { CameraProfile } from '@/config/camera-profiles';
 import type { FlightProfile } from '@/config/flight-profiles';
-import type { MotionCycle } from '@/config/vehicle-motion';
+import type { MotionControls, MotionCycle } from '@/config/vehicle-motion';
 import type { DisposableBag } from '@engine/core/disposable';
+export { DisposableBag } from '@engine/core/disposable';
 import type { LoadedGLB } from '@engine/three/asset-loader';
-import type { CameraMode, WeatherPreset } from '@/contracts';
+import type { CameraMode, WeatherPreset, WaterVolume } from '@/contracts';
+import type {
+  AircraftActionStatus,
+  ActionChoice,
+  LocalizedText,
+  Outfit,
+} from '@/gameplay/aircraft-action';
+export type {
+  AircraftActionStatus,
+  ExperienceSpec,
+  ExperienceView,
+  Outfit,
+  Profile,
+  ActionChoice,
+  ActionPrompt,
+  ActionResult,
+  LocalizedText,
+} from '@/gameplay/aircraft-action';
+import type { AirspaceExtensions } from '@/config/airspace';
+
+export type {
+  AirspaceContext,
+  BehaviorContext,
+  BehaviorSpec,
+  EncounterPlan,
+  FlightBehavior,
+  FlightIntent,
+  FormationSpec,
+  StationOffset,
+  TrafficProvider,
+  TrafficTrack,
+  WorldEventSpec,
+} from '@/config/airspace';
 
 export type {
   MotionDriver,
@@ -40,11 +79,6 @@ export interface ModelAsset {
   readonly requiredNodes: readonly string[];
 }
 
-export interface LocalizedText {
-  readonly en: string;
-  readonly [locale: string]: string;
-}
-
 export interface FlightPhotos {
   readonly exterior: string;
   readonly cockpit: string;
@@ -62,9 +96,11 @@ export interface LiverySpec {
 }
 
 export interface VehicleSpec {
-  readonly category?: 'general' | 'airliner' | 'transport' | 'mount';
+  readonly category?: 'general' | 'airliner' | 'transport' | 'mount' | 'skypark' | 'space';
   readonly manufacturer: string;
   readonly model: string;
+  readonly prefixWithTag?: boolean;
+  readonly localizedModel?: Readonly<Record<string, string>>;
   readonly tag: string;
   readonly aliases?: readonly string[];
   readonly span: number;
@@ -95,7 +131,7 @@ export interface RiderSpec {
   load(): Promise<{ createRider(context: RiderContext): Rider }>;
 }
 
-export interface TailfinPlugin {
+export interface TailfinPlugin extends Partial<AirspaceExtensions> {
   readonly apiVersion: 1;
   readonly id: string;
   readonly vehicles: Readonly<Record<string, VehicleSpec>>;
@@ -143,7 +179,15 @@ export interface VehiclePose {
 }
 
 export interface VehicleContext {
+  readonly airflow?: {
+    readonly wind: { readonly x: number; readonly z: number };
+    readonly cloudCoverage: number;
+    readonly visible: boolean;
+  };
+  readonly outfit?: () => Outfit | undefined;
+  readonly character?: () => import('@/gameplay/characters').CharacterId | undefined;
   readonly id: string;
+  readonly exteriorOnly?: boolean;
   readonly model: LoadedGLB;
   readonly bag: DisposableBag;
   readonly reflectSky?: RiderContext['reflectSky'];
@@ -152,15 +196,41 @@ export interface VehicleContext {
   readonly sampleElevation: (x: number, z: number) => number;
 }
 
+export interface ActionPilot {
+  readonly tricks?: boolean;
+  photoSubject?(): Vector3 | undefined;
+  photoLens?(camera: PerspectiveCamera): void;
+  readonly button?: import('@/gameplay/expedition').CharacterButton;
+  readonly waterVolume?: WaterVolume | undefined;
+  readonly blackout?: number | undefined;
+  readonly recoveryMount?: Object3D | undefined;
+  readonly locomotion?: 'walk' | 'swim' | undefined;
+  geo?(origin: { lat: number; lon: number }): { lat: number; lon: number };
+  readonly position: Vector3;
+  readonly velocity: Vector3;
+  control(input: MotionControls): void;
+}
+
 export interface ActionController {
   readonly world: Object3D;
+  readonly inputCue?: string | undefined;
+  readonly pilot?: ActionPilot | undefined;
+  readonly localExterior?: boolean | undefined;
+  readonly holdCarrier?: boolean;
+  readonly orbitalScene?: boolean;
   readonly following: boolean;
   readonly fStop?: number | undefined;
   readonly climbM?: number;
   readonly shadowFocus?: Vector3 | undefined;
+  readonly shadowHalfExtentM?: number | undefined;
   prepare?(draw: () => void): void;
-  status(): { busy: boolean; elapsedSeconds: number; following: boolean };
-  trigger(follow: boolean): boolean;
+  status(): AircraftActionStatus;
+  startExperience?(id: string, arrival?: 'elevator'): boolean;
+  readonly connection?: string | undefined;
+  selectView?(id: number): boolean;
+  chooseDestination?(id: string): boolean;
+  choose?(axis: ActionChoice['axis'], index: 0 | 1): boolean;
+  trigger(follow: boolean, arrival?: 'elevator' | 'lift'): boolean;
   step(
     dt: number,
     velocity: Vector3,
@@ -175,10 +245,22 @@ export interface ActionController {
 }
 
 export interface VehicleAction extends ActionController {
+  readonly atReturnDoor?: boolean;
   readonly id: 'primary';
 }
 
+export interface CameraFeed {
+  readonly screen: Object3D;
+  readonly hide: readonly Object3D[];
+  readonly channel: number;
+  readonly focused: boolean;
+  cycle(direction: 'left' | 'right'): void;
+  aim(camera: PerspectiveCamera): void;
+  present(texture: Texture | null): void;
+}
+
 export interface Vehicle {
+  readonly feed?: CameraFeed;
   readonly root: Object3D;
   readonly exterior: Object3D;
   readonly seat?: Seat;
@@ -194,7 +276,11 @@ export interface Vehicle {
 
 export interface RiderContext {
   readonly id: string;
-  readonly reflectSky?: (at: Node<'vec3'>, ray: Node<'vec3'>) => Node<'vec3'>;
+  readonly reflectSky?: (
+    at: Node<'vec3'>,
+    ray: Node<'vec3'>,
+    surface?: 'terrain' | 'orbit' | 'glazing',
+  ) => Node<'vec3'>;
   readonly model: LoadedGLB;
   readonly seat: Seat;
   readonly seatType?: string;

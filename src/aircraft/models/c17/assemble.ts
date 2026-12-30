@@ -1,3 +1,4 @@
+import { attachJetHeat } from '@/plugins/sdk/jet-heat';
 import { cockpitSeat } from '../../cockpit-seat';
 import * as THREE from 'three/webgpu';
 import { deckCoating } from '@/avionics/deck-panels';
@@ -7,8 +8,11 @@ import type { Airframe, AssemblyContext } from '../../runtime';
 import { createAirdrop } from './airdrop';
 import { bundleFabric, compressionPad, holdLining } from './cargo-finishes';
 import { transportRig } from './paint';
-import { glazing } from '../../glazing';
-import { weatherPanels } from './airframe-finishes';
+import { bindTransportExterior, glazing } from '../../glazing';
+import { engineFinishes, weatherPanels } from './airframe-finishes';
+import { fitStatusDisplays } from './instrument-fit';
+import { columnMounts, footControls } from '../foot-controls';
+import { flightNotes } from './flight-notes';
 
 export async function assemble(context: AssemblyContext<'c-17'>): Promise<Airframe> {
   const { bag, params, card, loadModel } = context;
@@ -17,10 +21,33 @@ export async function assemble(context: AssemblyContext<'c-17'>): Promise<Airfra
   const deck = byName.get('FlightDeck')!;
   const template = byName.get('ReliefPallet')!;
   template.visible = false;
-  const instruments = createTransportDisplays(bag, card.tag);
   const { glass, cabin } = glazing(bag, context.reflectSky);
-  const coatings = new Map<string, THREE.MeshPhysicalNodeMaterial>();
   const finishes = new Map<string, THREE.MeshStandardMaterial>();
+  engineFinishes(body, bag);
+  function updateExterior(elapsed: number, wet: number) {
+    cabin.value = 0.073 * (1 - THREE.MathUtils.smoothstep(params.sunElevation, -5, 19));
+    finishes.get('Beacon')!.emissiveIntensity = elapsed % 1.28 < 0.105 ? 6 : 0.01;
+    finishes.get('Skin')!.roughness = 0.664 - 0.194 * wet;
+    finishes.get('Wing')!.roughness = 0.446 - 0.112 * wet;
+    finishes.get('Cowl')!.roughness = 0.473 - 0.159 * wet;
+  }
+  if (context.exteriorOnly) {
+    deck.visible = false;
+    byName.get('CargoHold')!.visible = false;
+    bindTransportExterior(body, glass, 0.69, finishes);
+    return {
+      root,
+      seat: cockpitSeat(root, 'globemaster'),
+      exterior: body,
+      rig: transportRig(card.tag),
+      update(_f, _dt, elapsed, wet) {
+        updateExterior(elapsed, wet);
+      },
+    };
+  }
+  fitStatusDisplays(byName.get('FlightInstruments')!, bag);
+  const instruments = createTransportDisplays(bag, card.tag);
+  const coatings = new Map<string, THREE.MeshPhysicalNodeMaterial>();
   root.traverse((mesh) => {
     if (!(mesh instanceof THREE.Mesh)) return;
     mesh.castShadow = mesh.receiveShadow = true;
@@ -76,10 +103,7 @@ export async function assemble(context: AssemblyContext<'c-17'>): Promise<Airfra
         m.emissiveIntensity = 0.38;
         break;
       case 'SideSheet':
-        m.map = instruments.log;
-        m.emissive.set(0xffddb2);
-        m.emissiveMap = instruments.log;
-        m.emissiveIntensity = 0.077;
+        mesh.material = bag.track(flightNotes(instruments.log, m));
         break;
       case 'Optic':
         m.transparent = true;
@@ -120,17 +144,15 @@ export async function assemble(context: AssemblyContext<'c-17'>): Promise<Airfra
   });
   const fill = bag.track(new THREE.PointLight(0xd8ebff, 0.71, 2.53));
   fill.position.set(-0.61, 1.68, -22.735);
-  deck.add(fill);
+  deck.add(fill, footControls(bag, 'globemaster'), columnMounts(bag, 'globemaster', deck));
   const glow = bag.track(new THREE.PointLight(0xffc085, 0.08, 2.14));
   glow.position.set(0.117, 1.47, -23.079);
   deck.add(glow);
-  const skin = finishes.get('Skin')!;
-  const wing = finishes.get('Wing')!;
-  const beacon = finishes.get('Beacon')!;
-  weatherPanels(bag, skin);
+  weatherPanels(bag, finishes.get('Skin')!);
   const scope = finishes.get('Scope')!;
   const readout = finishes.get('Guidance')!;
   const combiner = finishes.get('Combiner')!;
+  const heat = attachJetHeat(root, bag, 'c-17');
   const action = createAirdrop(root, body, template, bag, context);
   return {
     root,
@@ -152,22 +174,18 @@ export async function assemble(context: AssemblyContext<'c-17'>): Promise<Airfra
     },
     update(f, _dt, elapsed, wet) {
       const inside = !action.following && params.cameraMode === 'cockpit';
-      const sun = THREE.MathUtils.smoothstep(params.sunElevation, -5, 19);
       deck.visible = inside;
       body.visible = !inside;
+      heat(f.throttle, elapsed, params.sunElevation, body.visible);
       if (inside) {
+        const sun = THREE.MathUtils.smoothstep(params.sunElevation, -5, 19);
         instruments.update(f, elapsed, params.autopilot, action.status());
         scope.emissiveIntensity = 0.5 + 0.87 * sun;
         combiner.emissiveIntensity = 0.59 + 1.46 * sun;
         readout.emissiveIntensity = 0.49 + 0.66 * sun;
         fill.intensity = 0.092 + 1.12 * sun;
         glow.intensity = 0.171 + 0.132 * sun;
-      } else {
-        cabin.value = 0.073 * (1 - sun);
-        beacon.emissiveIntensity = elapsed % 1.28 < 0.105 ? 6 : 0.01;
-        skin.roughness = 0.664 - 0.194 * wet;
-        wing.roughness = 0.446 - 0.112 * wet;
-      }
+      } else updateExterior(elapsed, wet);
     },
   };
 }

@@ -19,4 +19,10 @@ https://freesound.org/people/Marschal/sounds/787790/
 CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
 Filtered, cropped, faded and levelled cabin and flap sounds. Jet aircraft layer these recordings with synthesized wind and a separate sound source for each turbofan. Tailfin synthesizes the C-17 cargo bay and parachute sounds, the An-225 release mechanism and Buran’s ignition and exhaust.
 
+swimming.mp3 • Original Tailfin aquatic sound design
+OpenAI Sound pool foley, cut into seven layered hand entries, pulls, splashes and submerged transitions, plus eight barefoot contacts on wet porcelain. Stroke timing and stereo placement follow the swimmer.
+
+reactions.mp3 • Original Tailfin athlete reactions
+Nineteen nonverbal effort, breath, laughter and victory calls made with OpenAI Sound. Cut from five dry performances, filtered and level matched for activity cues.
+
 Online stations stream live from the named broadcasters on selection. Their programs are not included in the project.

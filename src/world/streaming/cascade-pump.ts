@@ -1,11 +1,19 @@
 import type { AtlasBackingBuffers } from './atlas-buffers';
 import { rebuildCascadeSynchronously, type CascadeSlot } from './cascade-state';
 import type { TileLayout } from './tile-layout';
-import { isPolarLatitude, worldToTileFrac, type GeoTransform } from '../geo-math';
+import {
+  isPolarLatitude,
+  tileToWorldBounds,
+  worldToTileFrac,
+  type GeoTransform,
+} from '../geo-math';
 import {
   collectDetailTileJobs,
   collectFarTileJobs,
   collectMidTileJobs,
+  FAR_JOB_LIMIT,
+  MID_JOB_LIMIT,
+  visitTileRect,
   type GlobalTileJob,
 } from './tile-scheduler';
 import type { RealEarthTileLoader } from './tile-streamer';
@@ -46,7 +54,13 @@ export interface CascadePumper {
     snapStep: number,
     forceRecenter: boolean,
   ): void;
-  preloadOriginAsync(epoch: number, fwdX: number, fwdZ: number): Promise<void>;
+  preloadOriginAsync(
+    epoch: number,
+    fwdX: number,
+    fwdZ: number,
+    aircraftX?: number,
+    aircraftZ?: number,
+  ): Promise<void>;
   dispose(): void;
 }
 
@@ -60,6 +74,24 @@ function overlapsTile(slot: CascadeSlot, geo: GeoTransform, job: GlobalTileJob):
   const half = 0.5 * (1 + slot.windowMeters * geo.normPerMeter * n);
   const dx = Math.abs(tx - job.x - 0.5);
   return Math.min(dx, n - dx) <= half && Math.abs(ty - job.y - 0.5) <= half;
+}
+
+export function overviewSpan(
+  slot: Pick<CascadeSlot, 'targetCenterX' | 'targetCenterZ' | 'windowMeters'>,
+  geo: GeoTransform,
+  loader: Pick<RealEarthTileLoader, 'peekDemCached' | 'peekColorCached'>,
+  zoom: number,
+) {
+  const { targetCenterX: x, targetCenterZ: z, windowMeters } = slot;
+  let half = windowMeters * 0.5;
+  visitTileRect(geo, zoom, x, z, half, (tx, ty, key) => {
+    if (loader.peekDemCached(zoom, key, ty) && loader.peekColorCached(zoom, key, ty)) return;
+    const b = tileToWorldBounds(geo, zoom, tx, ty);
+    half = Math.min(half, Math.max(b.minX - x, x - b.maxX, b.minZ - z, z - b.maxZ));
+  });
+  return half * 2 < windowMeters && half >= windowMeters * 0.16
+    ? Math.floor(half * 2) - 2
+    : windowMeters;
 }
 
 export function createCascadePumper(deps: CascadePumperDeps): CascadePumper {
@@ -160,9 +192,10 @@ export function createCascadePumper(deps: CascadePumperDeps): CascadePumper {
     const snappedZ = snapCoord(focusZ, snapStep);
 
     if (forceRecenter) {
+      const activeSpan = slot.activeRect.maxX - slot.activeRect.minX;
       if (
         Math.hypot(snappedX - slot.activeCenterX, snappedZ - slot.activeCenterZ) >
-        slot.windowMeters * 0.85
+        ((slot.windowMeters + activeSpan) / 2) * 0.85
       ) {
         slot.ready = false;
         slot.uBounds.value.w = 0.0;
@@ -175,6 +208,8 @@ export function createCascadePumper(deps: CascadePumperDeps): CascadePumper {
     }
 
     const geo = deps.getGeo();
+    const layout = deps.getLayout();
+    const cache = forceRecenter && slot.id !== 'far' ? tileLoader.recenterCache() : tileLoader;
     const jobs =
       slot.id === 'far'
         ? collectFarTileJobs(
@@ -183,8 +218,8 @@ export function createCascadePumper(deps: CascadePumperDeps): CascadePumper {
             slot.targetCenterZ,
             fwdX,
             fwdZ,
-            tileLoader,
-            deps.getLayout(),
+            cache,
+            layout,
             false,
           )
         : slot.id === 'mid'
@@ -194,8 +229,8 @@ export function createCascadePumper(deps: CascadePumperDeps): CascadePumper {
               slot.targetCenterZ,
               fwdX,
               fwdZ,
-              tileLoader,
-              deps.getLayout(),
+              cache,
+              layout,
             )
           : collectDetailTileJobs(
               geo,
@@ -204,8 +239,10 @@ export function createCascadePumper(deps: CascadePumperDeps): CascadePumper {
               fwdX,
               fwdZ,
               slot.windowMeters,
-              tileLoader,
-              deps.getLayout(),
+              cache,
+              layout,
+              focusX - fwdX * layout.flightLead,
+              focusZ - fwdZ * layout.flightLead,
             );
 
     stream(
@@ -214,13 +251,19 @@ export function createCascadePumper(deps: CascadePumperDeps): CascadePumper {
       slot.id === 'far' ? BASE_FETCH_TIMEOUT_MS : DETAIL_FETCH_TIMEOUT_MS,
       slot.id === 'far',
     );
+    if (forceRecenter && slot.id !== 'far') tileLoader.prioritize(jobs);
   };
 
-  const preloadOriginAsync = async (epoch: number, fwdX: number, fwdZ: number): Promise<void> => {
+  const preloadOriginAsync = async (
+    epoch: number,
+    fwdX: number,
+    fwdZ: number,
+    aircraftX = 0,
+    aircraftZ = 0,
+  ): Promise<void> => {
     if (deps.isDisposed() || epoch !== deps.getActiveEpoch()) return;
-    const geo = deps.getGeo();
-
-    const layout = deps.getLayout();
+    let geo = deps.getGeo();
+    let layout = deps.getLayout();
     if (isPolarLatitude(geo.latDeg)) {
       rebuildCascadeSynchronously(
         farSlot,
@@ -260,12 +303,6 @@ export function createCascadePumper(deps: CascadePumperDeps): CascadePumper {
       true,
     );
 
-    const priorityPromises = enqueueJobs(
-      priorityFarJobs.slice(0, 8),
-      epoch,
-      BASE_FETCH_TIMEOUT_MS,
-      true,
-    );
     const near = collectDetailTileJobs(
       geo,
       detailSlot.targetCenterX,
@@ -275,7 +312,11 @@ export function createCascadePumper(deps: CascadePumperDeps): CascadePumper {
       detailSlot.windowMeters,
       tileLoader,
       layout,
+      aircraftX,
+      aircraftZ,
     );
+    const firstFar = layout.cruise ? 9 : 8;
+    const farRemainder = priorityFarJobs.slice(firstFar);
     const middle = collectMidTileJobs(
       geo,
       midSlot.targetCenterX,
@@ -284,20 +325,62 @@ export function createCascadePumper(deps: CascadePumperDeps): CascadePumper {
       fwdZ,
       tileLoader,
       layout,
+      aircraftX,
+      aircraftZ,
+      farRemainder.every((job) => job.needDem && job.needColor) ? farRemainder.length : 0,
     );
+    const flanks = middle.splice(MID_JOB_LIMIT);
+    const requests = flanks.reduce((n, job) => n + 1 + Number(job.needDem), 0);
+    const deferredFar = farRemainder.splice(farRemainder.length - Math.ceil(requests / 2));
     const midCount = layout.detailColor <= 14 ? 16 : 8;
     const nearCount = layout.detailColor <= 14 ? 12 : 20;
-    priorityPromises.push(
-      ...enqueueJobs(
-        [...middle.slice(0, midCount), ...near.slice(0, nearCount)],
-        epoch,
-        DETAIL_FETCH_TIMEOUT_MS,
+    const nearFirst = layout.approach ? 12 : 0;
+    const priorityPromises = enqueueJobs(
+      near.slice(0, nearFirst),
+      epoch,
+      DETAIL_FETCH_TIMEOUT_MS,
+      false,
+    );
+    const horizon = () =>
+      collectFarTileJobs(
+        geo,
+        farSlot.targetCenterX,
+        farSlot.targetCenterZ,
+        fwdX,
+        fwdZ,
+        tileLoader,
+        layout,
         false,
-      ),
+      );
+    const preview =
+      layout.cruise && priorityFarJobs.length
+        ? horizon()
+            .filter((job) => job.z === layout.far)
+            .slice(0, 3)
+        : [];
+    const firstMid = layout.cruise ? 3 - preview.length : midCount;
+    priorityPromises.push(
+      ...enqueueJobs(priorityFarJobs.slice(0, firstFar), epoch, BASE_FETCH_TIMEOUT_MS, true),
+      ...enqueueJobs(preview, epoch, BASE_FETCH_TIMEOUT_MS, true),
     );
     priorityPromises.push(
-      ...enqueueJobs(priorityFarJobs.slice(8), epoch, BASE_FETCH_TIMEOUT_MS, true),
+      ...enqueueJobs(middle.slice(0, firstMid), epoch, DETAIL_FETCH_TIMEOUT_MS, false),
     );
+    let edge = flanks.findIndex((job) => job.z < layout.mid);
+    const early = middle.slice(firstMid, midCount).flatMap((job, index) => {
+      const parent = flanks[edge];
+      if (!parent || index < 4 || !job.needDem || !job.needColor) return [job];
+      flanks[edge++] = { ...job, needColor: false };
+      return [{ ...job, needDem: false }, parent];
+    });
+    const remaining = [...early, ...near.slice(nearFirst, nearCount), ...flanks];
+    if (layout.cruise) {
+      stream(remaining, epoch, DETAIL_FETCH_TIMEOUT_MS, false);
+      stream(farRemainder, epoch, BASE_FETCH_TIMEOUT_MS, true);
+    } else {
+      priorityPromises.push(...enqueueJobs(remaining, epoch, DETAIL_FETCH_TIMEOUT_MS, false));
+      priorityPromises.push(...enqueueJobs(farRemainder, epoch, BASE_FETCH_TIMEOUT_MS, true));
+    }
     stream(
       [...near.slice(nearCount), ...middle.slice(midCount)],
       epoch,
@@ -312,10 +395,25 @@ export function createCascadePumper(deps: CascadePumperDeps): CascadePumper {
     }
     if (deps.isDisposed() || epoch !== deps.getActiveEpoch()) return;
 
-    rebuildCascadeSynchronously(farSlot, buffers, geo, tileLoader, layout.farDem, layout.farColors);
-
+    stream(deferredFar, epoch, BASE_FETCH_TIMEOUT_MS, true);
+    geo = deps.getGeo();
+    layout = deps.getLayout();
     const warm = priorityFarJobs.length === 0 || stats.farTilesPending === 0;
-    if (warm && (midSlot.colorDirty || middle.length === 0)) {
+    const span =
+      layout.cruise && !warm
+        ? overviewSpan(farSlot, geo, tileLoader, layout.far - 1)
+        : farSlot.windowMeters;
+    rebuildCascadeSynchronously(
+      farSlot,
+      buffers,
+      geo,
+      tileLoader,
+      layout.farDem,
+      layout.farColors,
+      span,
+    );
+
+    if ((warm || layout.cruise) && (midSlot.colorDirty || middle.length === 0)) {
       rebuildCascadeSynchronously(
         midSlot,
         buffers,
@@ -327,19 +425,20 @@ export function createCascadePumper(deps: CascadePumperDeps): CascadePumper {
     } else {
       midSlot.stagingRequested = true;
     }
-    detailSlot.stagingRequested = true;
+    if (layout.approach && (detailSlot.colorDirty || near.length === 0)) {
+      rebuildCascadeSynchronously(
+        detailSlot,
+        buffers,
+        geo,
+        tileLoader,
+        layout.detailDem,
+        layout.detailColors,
+      );
+    } else {
+      detailSlot.stagingRequested = true;
+    }
 
-    const outerFarJobs = collectFarTileJobs(
-      geo,
-      farSlot.targetCenterX,
-      farSlot.targetCenterZ,
-      fwdX,
-      fwdZ,
-      tileLoader,
-      layout,
-      false,
-    );
-    stream(outerFarJobs, epoch, BASE_FETCH_TIMEOUT_MS, true);
+    stream(horizon().slice(0, FAR_JOB_LIMIT - preview.length), epoch, BASE_FETCH_TIMEOUT_MS, true);
   };
 
   return {

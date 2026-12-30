@@ -1,7 +1,10 @@
 import type { Messages } from './en';
+import { park } from '../park/es';
+import { records } from '../records/es';
 export { places } from '../places/es';
 
 export const messages = {
+  records,
   space: {
     title: 'Almacenamiento local',
     total: 'Tamaño estimado',
@@ -83,7 +86,10 @@ export const messages = {
     brand: 'Simulador de vuelo global',
     photograph: 'Tomar foto',
   },
+  park,
   tabs: {
+    park: 'Actividades',
+    wardrobe: 'Personaje',
     atlas: 'Atlas mundial',
     hangar: 'Aeronaves',
     flight: 'Vuelo',
@@ -93,6 +99,8 @@ export const messages = {
     album: 'Álbum',
   },
   compact: {
+    park: 'Actividades',
+    wardrobe: 'Personaje',
     atlas: 'Mapa',
     hangar: 'Flota',
     flight: 'Vuelo',
@@ -131,6 +139,7 @@ export const messages = {
     open: 'Abrir menú de vuelo',
     album: 'Abrir álbum',
     toggle: 'Mostrar u ocultar HUD',
+    interface: 'Mostrar u ocultar interfaz',
     fullscreen: 'Alternar pantalla completa',
     shutter: 'Captura de rayos',
     cancelFlash: 'Cancelar captura de rayos',
@@ -149,6 +158,13 @@ export const messages = {
     waiting: 'Esperando un rayo',
     cancel: 'Mayús + {{key}} para cancelar',
     floor: 'Altitud mínima de seguridad {{height}}',
+  },
+  traffic: {
+    title: 'Tráfico aéreo',
+    off: 'No',
+    low: 'Escaso',
+    normal: 'Normal',
+    high: 'Frecuente',
   },
   flight: {
     controls: 'Controles de vuelo',
@@ -170,6 +186,9 @@ export const messages = {
     release: 'Suelta los mandos para nivelar el avión',
     hold: 'Suelta los mandos para mantener alabeo y cabeceo',
     selected: 'Altitud seleccionada',
+    minimum: 'Mínima',
+    cruise: 'Crucero',
+    maximum: 'Máxima',
     clearance: 'Separación del terreno a {{height}}',
     flaps: 'Flaps',
     gearUp: 'Retraído',
@@ -182,15 +201,8 @@ export const messages = {
     hud: 'HUD de vuelo',
     hudHelp: 'Rumbo, altitud, velocidad y guía',
   },
-  handling: {
-    assisted: 'Asistido',
-    advanced: 'Avanzado',
-  },
-  response: {
-    gentle: 'Suave',
-    standard: 'Normal',
-    quick: 'Rápida',
-  },
+  handling: { assisted: 'Asistido', advanced: 'Avanzado' },
+  response: { gentle: 'Suave', standard: 'Normal', quick: 'Rápida' },
   flaps: {
     up: 'Arriba',
     half: 'Mitad',
@@ -201,6 +213,7 @@ export const messages = {
     portrait: 'Retrato',
     chase: 'Seguimiento',
     cockpit: 'Cabina',
+    controlRoom: 'Sala de control',
     wing: 'Punta del ala',
     window: 'Ventanilla',
     airToAir: 'Vuelo en paralelo',
@@ -224,7 +237,12 @@ export const messages = {
     gamepad: 'Mando',
     connected: 'Conectado',
     disconnected: 'Sin conexión',
+    activityPhoto: 'Congelar y pulsar de nuevo para hacer la foto',
     sticks: 'LS = stick izquierdo · RS = stick derecho',
+    doubleClick: 'Doble clic',
+    inspectHull: 'Ampliar el casco en la vista 1',
+    rightDrag: 'Arrastrar con botón derecho',
+    panHull: 'Desplazar la vista 1',
     drag: 'Arrastrar',
     look: 'Mirar alrededor',
     scroll: 'Rueda',
@@ -232,11 +250,12 @@ export const messages = {
     bank: 'Alabeo izq. / der.',
     pitch: 'Subir / bajar el morro',
     rapidPitch: 'Ascenso rápido / picado',
-    level: 'Nivelar el avión',
+    level: 'Nivelar el vuelo',
     rudder: 'Guiñada izq. / der.',
     throttle: 'Aumentar / reducir potencia',
     gear: 'Tren de aterrizaje',
     views: 'Vistas',
+    monitorFeed: 'Cambiar la señal del monitor',
     radio: 'Radio',
     hud: 'Mostrar HUD',
     pause: 'Pausa',
@@ -315,7 +334,8 @@ export const messages = {
     mix: 'Mezcla de sonido',
     unmute: 'Activar sonido',
     mute: 'Silenciar todo',
-    effects: 'Aeronave y tiempo',
+    effects: 'Efectos de sonido',
+    reactions: 'Voz del personaje',
     music: 'Radio musical',
     localFallback: 'Reproducir First Light en local',
     retry: 'Reintentar',
@@ -351,6 +371,8 @@ export const messages = {
     error: 'No disponible. Vuelve a intentarlo.',
   },
   aircraftTypes: {
+    space: 'Naves espaciales',
+    skypark: 'Parques aéreos',
     mount: 'Monturas',
     general: 'Aviación general',
     airliner: 'Pasajeros',

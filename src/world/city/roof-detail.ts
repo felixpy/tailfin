@@ -82,9 +82,20 @@ export function addRoofPlant(
       mesh.quad(base[i]!, top[i]!, top[j]!, base[j]!, [Math.cos(a), 0, Math.sin(a)], x, z, h, tint);
     }
   }
-  unit(-0.07, 0, 0.28 + seed * 0.25, 0.26, 2.4 + seed * 2.4, -0x8e9394);
-  if (seed > 0.32) {
-    const side = seed > 0.7 ? 1 : -1;
-    for (const u of [-0.39, 0.04, 0.47]) unit(u, 0.52 * side, 0.168, 0.118, 1.55, -0xceccc4);
-  }
+  const side = seed > 0.7 ? 1 : -1;
+  const halfWidth = Math.min(0.49, (2.38 + seed * 2.64) / size);
+  const halfDepth = Math.min(0.31, (2.65 - 0.84 * seed) / size);
+  unit(-0.07, -0.09 * side, halfWidth, halfDepth, 2.58 + seed * 1.15, -0x8e9394);
+  if (seed <= 0.32) return;
+  const units = Math.min(3, Math.floor(size / 4.2), 1 + Math.floor((seed - 0.32) * 4.5));
+  const spacing = 3.3 / size;
+  for (let i = 0; i < units; i++)
+    unit(
+      (i - (units - 1) / 2) * spacing - 0.07,
+      (halfDepth + 1.92 / size) * side,
+      1.32 / size,
+      0.81 / size,
+      1.04 + 0.34 * seed,
+      -0xceccc4,
+    );
 }

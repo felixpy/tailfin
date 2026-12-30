@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import { resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
 
@@ -10,20 +11,23 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    maxWorkers: Math.min(3, availableParallelism()),
+    ...(process.env['CI'] ? { testTimeout: 30_000, hookTimeout: 45_000 } : {}),
     include: ['tests/**/*.{test,spec}.{ts,tsx,mjs}'],
     allowOnly: false,
     coverage: {
       provider: 'v8',
       include: [
         'src/{camera,capture,gameplay,navigation,simulation}/**/*.ts',
-        'src/config/{camera-profiles,fleet.catalog,flight-envelope,flight-profiles,units}.ts',
+        'src/config/{airspace,camera-profiles,fleet.catalog,flight-envelope,flight-profiles,units}.ts',
+        'src/app/airspace/*.ts',
         'src/ui/flight-instruments.ts',
         'src/app/{flight-actors,preload-aircraft}.ts',
         'src/audio/listener-mix.ts',
         'src/atmosphere/wing-lights.ts',
         'src/i18n/*.ts',
         'src/platform/{storage/**,records}.ts',
-        'src/aircraft/{airframe-cache,aircraft-rig,fleet,registry,texture-loader,finish,lettering,riders,plugin-modules}.ts',
+        'src/aircraft/{airframe-cache,aircraft-rig,model-library,contact-view,fleet,registry,texture-loader,finish,lettering,riders,plugin-modules}.ts',
         'src/plugins/**/*.ts',
         'src/riders/**/*.ts',
         'src/engine/core/{asset-url,disposable,flight-quality,math}.ts',

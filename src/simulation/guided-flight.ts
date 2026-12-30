@@ -38,6 +38,11 @@ export function createGuidedFlight(
   previous?: FlightModel,
 ): FlightModel {
   const envelope = flightEnvelope(profile);
+  const orbit = profile.environment === 'orbit';
+  const enterAtCruise =
+    previous &&
+    (previous.environment !== profile.environment ||
+      (profile.model === 'integrated' && profile.enterAtCruise));
   const selectable = hasAltitudeSelector(profile);
   const flapsEnabled = hasFlaps(profile);
   const tour = !profile.guidance || profile.guidance === 'tour';
@@ -49,8 +54,13 @@ export function createGuidedFlight(
   } = environment;
 
   function sampleElevation(x: number, z: number) {
+    if (orbit) return 0;
     const height = environment.sampleElevation(x, z);
     return Number.isFinite(height) ? height : 0;
+  }
+
+  function arrivalAltitude(meters: number) {
+    return orbit && meters < envelope.minimumM ? envelope.cruiseM : meters;
   }
 
   const pose: MotionPose = previous
@@ -74,9 +84,11 @@ export function createGuidedFlight(
   let autopilot = profile.guidance !== 'manual' && (previous?.autopilot ?? initialAutopilot);
   let gLoadSmoothed = telemetry.gLoad;
   let actionBaseM: number | null = null;
-  let requestedAltitudeM = previous?.requestedAltitudeM ?? null;
+  let requestedAltitudeM = enterAtCruise ? null : (previous?.requestedAltitudeM ?? null);
   let selectedAltM = snapTargetAltitudeM(
-    previous ? ((selectable ? requestedAltitudeM : null) ?? envelope.cruiseM) : initialTargetAltM,
+    previous
+      ? ((selectable ? requestedAltitudeM : null) ?? envelope.cruiseM)
+      : arrivalAltitude(initialTargetAltM),
     envelope,
   );
   let msaFloorM = envelope.minimumM;
@@ -85,6 +97,10 @@ export function createGuidedFlight(
   let waypointIndex = telemetry.tourWaypointIndex ?? 0;
 
   function refreshAltitudeTarget(trackYawRad = driver.trackYawRad): void {
+    if (orbit) {
+      effectiveTargetAltM = selectedAltM;
+      return;
+    }
     const sin = Math.sin(trackYawRad);
     const cos = Math.cos(trackYawRad);
     const terrainPeakM = sampleSurroundingTerrainPeak(
@@ -184,7 +200,7 @@ export function createGuidedFlight(
       elevator: 0,
       verticalMode: selectable ? 'altitude' : 'pitch',
     });
-    gLoadSmoothed = 1;
+    gLoadSmoothed = output.loadFactor ?? 1;
     actionBaseM = null;
     telemetry.inCloud = 0;
   }
@@ -204,12 +220,13 @@ export function createGuidedFlight(
     pose.y = effectiveTargetAltM;
     if (!tour) telemetry.activeWaypoint = start.label;
     resetKinematics(start.yaw, flapsEnabled ? start.flaps : 0);
-    syncTelemetry(Math.max(0, sampleElevation(pose.x, pose.z)), 1);
+    syncTelemetry(Math.max(0, sampleElevation(pose.x, pose.z)), gLoadSmoothed);
   }
 
   function spawn(options: MotionSpawn): void {
     requestedAltitudeM = null;
-    selectedAltM = snapTargetAltitudeM(options.altM, envelope);
+    const altitude = arrivalAltitude(options.altM);
+    selectedAltM = snapTargetAltitudeM(altitude, envelope);
     headingHoldRad = yawRadFromHeadingDeg(options.headingDeg);
     telemetry.activeWaypoint = options.label.trim().toUpperCase() || 'GLOBAL';
     pose.x = 0;
@@ -218,11 +235,11 @@ export function createGuidedFlight(
     const floor = ground + envelope.minimumAglM;
     refreshAltitudeTarget(headingHoldRad);
     if (options.immediate === false) pose.y = Math.max(pose.y, floor);
-    else if (options.exactAltitude && Number.isFinite(options.altM)) {
-      pose.y = Math.max(floor, Math.min(options.altM, captureRange(envelope)[1]));
+    else if (options.exactAltitude && Number.isFinite(altitude)) {
+      pose.y = Math.max(floor, Math.min(altitude, captureRange(envelope)[1]));
     } else pose.y = effectiveTargetAltM;
     resetKinematics(headingHoldRad, 0);
-    syncTelemetry(ground, 1);
+    syncTelemetry(ground, gLoadSmoothed);
   }
 
   function applyOriginShift(shiftX: number, shiftZ: number): void {
@@ -273,7 +290,8 @@ export function createGuidedFlight(
 
   function step(input: MotionStep): void {
     const dt = flightTimeStep(input.dt);
-    const { elapsed, weather, inCloud, rollAxis, pitchAxis, rudderAxis, level } = input;
+    const { elapsed, weather, rollAxis, pitchAxis, rudderAxis, level } = input;
+    const inCloud = orbit ? 0 : input.inCloud;
     telemetry.weather = weather;
     telemetry.inCloud = inCloud;
     if (dt <= 0) {
@@ -285,6 +303,7 @@ export function createGuidedFlight(
     const turbulence = (getWeatherTurbulenceScale(weather) + inCloud * 0.58) * profile.turbulence;
     const guidance = {
       ...input,
+      inCloud,
       dt,
       autopilot,
       gustYawRad: sampleTurbulence(elapsed * 0.85, 0.7) * 1.05 * DEG_TO_RAD * turbulence,
@@ -304,7 +323,7 @@ export function createGuidedFlight(
     const groundY = Math.max(0, sampleElevation(pose.x, pose.z));
     const loadFactorBase = output.loadFactor ?? 1;
     const ceiling = Math.max(envelope.manualCeilingM, msaFloorM);
-    const hardFloor = groundY + envelope.minimumAglM;
+    const hardFloor = orbit ? envelope.minimumM : groundY + envelope.minimumAglM;
     if (pose.y > ceiling) {
       const returnSpeed = damp(Math.min(previousVy, 0), -envelope.descentMps, 1.65, dt);
       const upper = Math.max(ceiling, previousY + returnSpeed * dt);
@@ -322,7 +341,13 @@ export function createGuidedFlight(
     syncTelemetry(groundY, loadFactorBase);
   }
 
-  if (previous) {
+  if (enterAtCruise) {
+    headingHoldRad = pose.yawRad;
+    refreshAltitudeTarget(headingHoldRad);
+    pose.y = effectiveTargetAltM;
+    resetKinematics(headingHoldRad, 0);
+    syncTelemetry(Math.max(0, sampleElevation(pose.x, pose.z)), gLoadSmoothed);
+  } else if (previous) {
     driver.reset({
       trackYawRad: previous.transferYawRad,
       verticalMode: selectable ? previous.verticalMode : 'pitch',
@@ -338,6 +363,7 @@ export function createGuidedFlight(
   }
 
   return {
+    environment: profile.environment,
     pose,
     telemetry,
     ...(output.cycle && { cycle: output.cycle }),

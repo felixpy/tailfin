@@ -3,6 +3,8 @@ export const RECORDINGS = {
   cabin: 'audio/cabin.mp3',
   flaps: 'audio/flaps.mp3',
   piano: 'audio/grand.mp3',
+  swimming: 'audio/swimming.mp3',
+  reactions: 'audio/reactions.mp3',
 } as const;
 
 export const AUDIO_CREDITS = 'audio/audio-credits.txt';

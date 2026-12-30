@@ -1,4 +1,5 @@
 import type { AircraftId, RiderId } from '@/config/fleet.catalog';
+import type { GearPart, GearSubject, Outfit } from '@/gameplay/wardrobe';
 import type { VehicleFinish } from '@/config/liveries.catalog';
 
 export type InspectionView = 'rider' | 'overview' | 'profile' | 'tail' | 'above';
@@ -8,6 +9,13 @@ export interface FinishPreview {
   orbit(deltaX: number, deltaY: number): void;
   zoom(factor: number): void;
   dispose(): void;
+}
+
+export interface GearPreview {
+  paint(outfit: Outfit): void;
+  focus(part: GearPart): void;
+  orbit(dx: number, dy: number): void;
+  zoom(factor: number): void;
 }
 
 export interface RiderSelectionOptions {
@@ -26,6 +34,11 @@ export interface HangarControls {
   getFinish(id: AircraftId): VehicleFinish;
   applyFinish(id: AircraftId, finish: VehicleFinish): boolean;
   getAircraftCover(id: AircraftId, signal: AbortSignal): Promise<string | undefined>;
+  inspectGear?(
+    kit: GearSubject,
+    canvas: HTMLCanvasElement,
+    signal: AbortSignal,
+  ): Promise<GearPreview | undefined>;
   inspectAircraft(
     id: AircraftId,
     canvas: HTMLCanvasElement,

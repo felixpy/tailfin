@@ -4,8 +4,8 @@ import { Textarea } from '@ui-sdk/react/textarea';
 import { Check, ClipboardPaste, Import, Navigation, Share2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { CAMERA_MODE_BY_SHOT } from '@/config/constants';
-import { cameraLabel } from '@/config/camera-profiles';
-import { FLEET } from '@/config/fleet.catalog';
+import { cameraName } from '../camera-name';
+import { aircraftModel } from '@/config/fleet.catalog';
 import { useUi } from '@/i18n/LanguageProvider';
 import { formatLatLon, isSharedInput } from '@/navigation';
 import type { FlightFrame, RevisitControls } from '@/navigation/flight-frame';
@@ -15,11 +15,11 @@ import { MenuDialog } from '../MenuDialog';
 import './flyby.css';
 
 function ViewSummary({ flight }: { flight: Flyby }) {
-  const { t, format } = useUi();
+  const { t, format, locale } = useUi();
   const frame = flight.kind === 'view' ? flight.frame : undefined;
   const at = flight.kind === 'view' ? flight.frame : flight.place;
   const mode = CAMERA_MODE_BY_SHOT[frame?.shotId ?? 7]!;
-  const camera = frame ? cameraLabel(FLEET[frame.aircraft].camera, mode) : mode;
+  const camera = frame ? cameraName(frame.aircraft, mode) : mode;
   const title =
     flight.kind === 'view'
       ? format.location(flight.frame.locationLabel)
@@ -33,7 +33,8 @@ function ViewSummary({ flight }: { flight: Flyby }) {
       <div className="tf-flight-summary-top">
         <div>
           <div className="tf-eyebrow">
-            {frame ? FLEET[frame.aircraft].model : t('tabs.atlas')} · {t(`camera.${camera}`)}
+            {frame ? aircraftModel(frame.aircraft, locale) : t('tabs.atlas')} ·{' '}
+            {t(`camera.${camera}`)}
           </div>
           <h3 className={named ? undefined : 'tf-fix-title'}>{named ? title : coordinates}</h3>
           {named && <span>{coordinates}</span>}

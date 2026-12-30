@@ -11,6 +11,8 @@ export function createFlightCapture(
   terrain: CaptureMap,
   renderer: Pick<WebGPURenderer, 'backend'>,
   draw: () => void,
+  prepareOrbit?: (span?: number) => Promise<FlightMapCoverage> | undefined,
+  endOrbit?: () => void,
 ) {
   let locked: FlightMapCoverage | undefined;
   let busy = false;
@@ -18,6 +20,7 @@ export function createFlightCapture(
   function endCaptureTake() {
     generation++;
     locked = undefined;
+    endOrbit?.();
     terrain.endCaptureTake();
   }
   async function prepare(span?: number) {
@@ -31,7 +34,7 @@ export function createFlightCapture(
     try {
       await terrain.readyPromise;
       assertActive();
-      const coverage = await terrain.prepareCapture(span);
+      const coverage = await (prepareOrbit?.(span) ?? terrain.prepareCapture(span));
       assertActive();
       if (locked) {
         for (const key of Object.keys(locked) as (keyof FlightMapCoverage)[]) {

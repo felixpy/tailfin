@@ -4,6 +4,18 @@ export const SURFACE_GRID = 3;
 export const SURFACE_SIZE = 1024;
 export const SHORE_OFFSET = 16;
 
+export function surfaceJoins(layer: number, loaded: ReadonlyMap<number, string>) {
+  const rows = SURFACE_GRID * SURFACE_GRID;
+  const x = layer % SURFACE_GRID;
+  const row = layer - x;
+  return [
+    Number(loaded.has(row + ((x + SURFACE_GRID - 1) % SURFACE_GRID))),
+    Number(loaded.has((layer + rows - SURFACE_GRID) % rows)),
+    Number(loaded.has(row + ((x + 1) % SURFACE_GRID))),
+    Number(loaded.has((layer + SURFACE_GRID) % rows)),
+  ] as const;
+}
+
 export function encodeShoreDistance(data: Uint8ClampedArray, size: number, meters: number) {
   const pitch = Math.max(1, Math.round(meters / size));
   const diagonal = Math.round((Math.SQRT2 * meters) / size);

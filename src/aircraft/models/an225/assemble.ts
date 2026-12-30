@@ -1,13 +1,20 @@
+import { attachJetHeat } from '@/plugins/sdk/jet-heat';
 import { cockpitSeat } from '../../cockpit-seat';
 import * as THREE from 'three/webgpu';
 import { createPaint } from '@engine/three/canvas-texture';
 import { deckCoating } from '@/avionics/deck-panels';
 import { createMriyaDisplays } from '@/avionics/mriya';
-import { glazing } from '../../glazing';
+import { bindTransportExterior, glazing } from '../../glazing';
+import { fitMriyaControls } from '../instrument-clearance';
+import { columnMounts, footControls } from '../foot-controls';
 import type { Airframe, AssemblyContext } from '../../runtime';
 import { createLaunch } from './launch';
 import { mriyaRig, wheelFinish } from './paint';
+import { d18Surfaces } from './powerplant';
 import { duralumin, heatShield } from './thermal';
+import { thrustGrips } from './thrust-grips';
+import { mriyaRadio } from './radio';
+import { releaseGrip, seatReleaseSleeves } from './window-release';
 
 export async function assemble(context: AssemblyContext<'an-225'>): Promise<Airframe> {
   const { bag, params, loadModel, card } = context;
@@ -15,26 +22,62 @@ export async function assemble(context: AssemblyContext<'an-225'>): Promise<Airf
   const body = byName.get('Airframe')!;
   const deck = byName.get('FlightDeck')!;
   const { glass, cabin } = glazing(bag, context.reflectSky, 0.184);
+  byName.get('Orbiter101')?.traverse((node) => {
+    if (
+      node instanceof THREE.Mesh &&
+      node.material instanceof THREE.MeshStandardMaterial &&
+      node.material.name === 'Quartz'
+    )
+      node.material.name = 'BuranQuartz';
+  });
+  d18Surfaces(body, bag);
+  const materials = new Map<string, THREE.MeshStandardMaterial>();
+  function updateExterior(elapsed: number, wet: number) {
+    cabin.value = 0.052 * (1 - THREE.MathUtils.smoothstep(params.sunElevation, -5, 24));
+    materials.get('Beacon')!.emissiveIntensity = elapsed % 1.238 < 0.126 ? 4.6 : 0.013;
+    materials.get('Skin')!.roughness = 0.559 - wet * 0.179;
+    materials.get('Wings')!.roughness = 0.433 - wet * 0.159;
+    materials.get('Nacelles')!.roughness = 0.395 - wet * 0.142;
+  }
+  if (context.exteriorOnly) {
+    deck.visible = false;
+    bindTransportExterior(body, glass, 0.699, materials);
+    return {
+      root,
+      seat: cockpitSeat(root, 'mriya'),
+      exterior: body,
+      rig: mriyaRig(card.tag),
+      update(_f, _dt, elapsed, wet) {
+        updateExterior(elapsed, wet);
+      },
+    };
+  }
   const dials = createMriyaDisplays(bag, card.tag);
+  fitMriyaControls(deck, bag);
+  seatReleaseSleeves(deck, bag);
   const wheels = createPaint(512, 512, bag);
   wheelFinish(wheels.ctx);
-  const materials = new Map<string, THREE.MeshStandardMaterial>();
   const interior = new Map<string, THREE.MeshPhysicalNodeMaterial>();
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
     const m: unknown = node.material;
     if (!(m instanceof THREE.MeshStandardMaterial)) return;
     node.castShadow = node.receiveShadow = true;
-    if (m.name === 'Glass' || m.name === 'Quartz') {
+    if (m.name === 'Glass') {
       if (!materials.has(m.name)) materials.set(m.name, bag.track(m));
       node.material = glass;
       return;
     }
     if (['Vinyl', 'Panel', 'Seat', 'Liner', 'Yoke'].includes(m.name)) {
       const coating = interior.get(m.name) ?? deckCoating(bag.track(m), bag);
+      if (m.name === 'Yoke' && !interior.has(m.name)) releaseGrip(coating);
       coating.vertexColors = m.vertexColors;
       interior.set(m.name, coating);
       node.material = coating;
+      return;
+    }
+    if (m.name === 'Levers' && node.parent?.name === 'ThrustLevers') {
+      node.material = bag.track(thrustGrips(m));
       return;
     }
     if (materials.has(m.name)) return;
@@ -77,11 +120,10 @@ export async function assemble(context: AssemblyContext<'an-225'>): Promise<Airf
   key.position.set(-0.748, 3.513, -34.459);
   const fill = bag.track(new THREE.PointLight(0xffc791, 0.12, 2.21));
   fill.position.set(0.166, 3.251, -34.427);
-  deck.add(key, fill);
+  deck.add(key, fill, footControls(bag, 'mriya'), columnMounts(bag, 'mriya', deck));
+  mriyaRadio(deck, bag);
+  const heat = attachJetHeat(root, bag, 'an-225');
   const action = createLaunch(root, body, bag, context);
-  const beacon = materials.get('Beacon')!;
-  const skin = materials.get('Skin')!;
-  const wings = materials.get('Wings')!;
   return {
     root,
     seat: cockpitSeat(root, 'mriya'),
@@ -107,17 +149,14 @@ export async function assemble(context: AssemblyContext<'an-225'>): Promise<Airf
       const inside = !action.following && params.cameraMode === 'cockpit';
       deck.visible = inside;
       body.visible = !inside;
-      const sun = THREE.MathUtils.smoothstep(params.sunElevation, -5, 24);
-      cabin.value = 0.052 * (1 - sun);
+      heat(f.throttle, elapsed, params.sunElevation, body.visible);
       if (inside) {
+        const sun = THREE.MathUtils.smoothstep(params.sunElevation, -5, 24);
+        cabin.value = 0.052 * (1 - sun);
         dials.update(f, elapsed);
         key.intensity = 0.128 + 1.027 * sun;
         fill.intensity = 0.315 - 0.143 * sun;
-      } else {
-        beacon.emissiveIntensity = elapsed % 1.238 < 0.126 ? 4.6 : 0.013;
-        skin.roughness = 0.559 - wet * 0.179;
-        wings.roughness = 0.433 - wet * 0.159;
-      }
+      } else updateExterior(elapsed, wet);
     },
   };
 }

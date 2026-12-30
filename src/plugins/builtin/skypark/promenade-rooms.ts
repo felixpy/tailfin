@@ -1,0 +1,73 @@
+import { type BufferGeometry, Group } from 'three/webgpu';
+import { galleryTransfer } from '@/plugins/sdk/deck/gallery-transfer';
+import type { ShipContext } from './spec';
+import { cabin, landing, plaques } from './promenade-doors';
+import { signs, landscape } from './promenade-doors-art';
+import { lounge, pantry } from './promenade-furniture';
+import { instruments, applianceGrain } from './promenade-furniture-service';
+import { finishes } from './promenade-furniture-finish';
+import { preparePanels } from './promenade-envelope-finish';
+import { Kit, rad } from './promenade-furniture-kit';
+import { lightFittings } from './promenade-fixtures';
+import { galleryArc } from './promenade-layout';
+import { settleLeather } from './promenade-upholstery';
+import { bulkheads } from './promenade-terminals';
+import { ledge, coffeeCup, serviette } from './promenade-tea';
+import { guide } from './promenade-field-guide';
+
+export function createPromenadeRooms(ctx: ShipContext, ship = ctx): Group {
+  const room = new Group();
+  room.name = 'Nadir · passenger promenade';
+  lightFittings(ctx, ship);
+  const paint = finishes(ctx, signs(ctx), ship);
+  preparePanels(ctx, ship);
+  const prints = new Kit(),
+    shade = new Kit();
+  const doors = new Kit(2.671);
+  doors.angle = galleryArc.cabin * rad;
+  cabin(doors);
+  const access = doors.bake(ctx, room, paint.solid, 'stateroom access');
+  if (access) applianceGrain(access.geometry as BufferGeometry);
+  const lifts = new Kit(3.351);
+  lifts.angle = galleryArc.lift * rad;
+  landing(lifts);
+  const landingBay = lifts.bake(ctx, room, paint.solid, 'lift hall');
+  if (landingBay) applianceGrain(landingBay.geometry as BufferGeometry);
+  plaques(prints, shade, doors.angle, lifts.angle);
+  const counters = new Kit(1.978);
+  counters.angle = prints.angle = shade.angle = galleryArc.pantry * rad;
+  pantry(counters);
+  instruments(prints);
+  const service = counters.bake(ctx, room, paint.solid, 'water service');
+  if (service) applianceGrain(service.geometry as BufferGeometry);
+  shade.wallShadow(0, 4.49, 3.59, 0.58);
+  shade.shadow(0, 0.536, 3.704, 1.018, 0.73);
+  for (const x of [-1.02, 0.06]) shade.shadow(x, 0.483, 0.317, 0.291, 0.56, 0.946, true);
+  shade.shadow(1.074, 0.471, 0.604, 0.584, 0.65, 0.946);
+  shade.shadow(0.993, 0.547, 0.251, 0.244, 0.68, 0.975, true);
+  shade.shadow(0.59, 0.555, 0.198, 0.194, 0.36, 1.226, true);
+  for (const x of [-0.59, 0.59]) shade.shadow(x, 0.488, 0.801, 0.614, 0.7, 0.946);
+  const seats = new Kit(3.282);
+  seats.angle = prints.angle = shade.angle = galleryArc.lounge * rad;
+  lounge(seats, prints, 1);
+  const alcove = seats.bake(ctx, room, paint.solid, 'observation alcove');
+  if (alcove) settleLeather(alcove.geometry as BufferGeometry);
+  prints.plate([0, 2.198, 0.19], 3.693, 1.841, landscape(0));
+  shade.wallShadow(0, 7.73, 4.16, 0.57);
+  shade.shadow(0, 0.716, 4.997, 1.346, 0.67);
+  shade.shadow(2.117, 0.391, 0.287, 0.287, 0.59, 1.001, true);
+  shade.shadow(coffeeCup.x, coffeeCup.z, 0.231, 0.231, 0.46, ledge.top, true);
+  shade.shadow(guide.x, guide.z, 0.558, 0.384, 0.47, ledge.top);
+  shade.shadow(serviette.x, serviette.z, 0.236, 0.119, 0.4, ledge.top);
+  for (const side of [-1, 1]) {
+    shade.shadow(side * ledge.x, ledge.z, 0.93, 0.93, 0.67, 0, true);
+    shade.shadow(side * 2.117, 0.403, 0.741, 0.727, 0.69);
+  }
+  const walls = new Kit(3.34);
+  bulkheads(walls, prints, shade);
+  walls.bake(ctx, room, paint.solid, 'gallery bulkheads');
+  galleryTransfer(ctx, room, 'promenade');
+  prints.bake(ctx, room, paint.face, 'wayfinding and art');
+  shade.bake(ctx, room, paint.ao, 'furnishing contacts');
+  return room;
+}

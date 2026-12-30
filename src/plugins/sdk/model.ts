@@ -18,3 +18,4 @@ export function prepareSkin(root: Object3D) {
     if (node instanceof SkinnedMesh) node.frustumCulled = false;
   });
 }
+export { loadCompressedGLB } from '@engine/three/asset-loader';

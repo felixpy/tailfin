@@ -14,21 +14,27 @@ export const FLIGHT_KEYS = {
   autopilot: 'KeyP',
   flaps: 'KeyX',
   gear: 'KeyG',
-  aircraftAction: 'KeyV',
+  aircraftAction: 'KeyF',
   wave: 'KeyJ',
+  previousFeed: 'BracketLeft',
+  nextFeed: 'BracketRight',
 } as const;
 
 export const APP_KEYS = {
   hud: 'KeyH',
+  interface: 'KeyU',
   menu: 'KeyC',
   reset: 'KeyR',
-  fullscreen: 'KeyF',
+  fullscreen: 'KeyO',
+  back: 'KeyB',
   pause: 'Space',
   weather: 'KeyM',
   time: 'KeyT',
-  radio: 'KeyB',
+  radio: 'KeyI',
   photograph: 'KeyK',
 } as const;
+
+export type Direction = 'left' | 'right' | 'up' | 'down';
 
 export const STANDARD_PAD = {
   flight: { name: 'LS', x: 0, y: 1 },
@@ -41,19 +47,65 @@ export const STANDARD_PAD = {
   yawRight: { name: 'RB', button: 5 },
   decrease: { name: 'LT', button: 6 },
   increase: { name: 'RT', button: 7 },
+  menu: { name: 'Menu', button: 9 },
+  sprint: { name: 'L3', button: 10 },
+  perspective: { name: 'R3', button: 11 },
   photograph: { name: 'D-pad ↑', button: 12 },
   aircraftAction: { name: 'D-pad ↓', button: 13 },
   dpadLeft: { name: '←', button: 14 },
   dpadRight: { name: '→', button: 15 },
 } as const;
 
+export const SPORT_KEYS = {
+  left: 'ArrowLeft',
+  right: 'ArrowRight',
+  trick: 'KeyJ',
+  alternate: 'KeyX',
+  light: APP_KEYS.time,
+} as const;
+export const SPORT_PAD = {
+  use: 'autopilot',
+  left: 'yawLeft',
+  trick: 'yawRight',
+  settle: 'views',
+  light: 'gear',
+} as const;
+
+export type GamepadLayout = 'standard' | 'sony';
+export type PadControl = keyof typeof STANDARD_PAD;
+
+export function gamepadLayout(id: string): GamepadLayout {
+  return /\b(?:sony|playstation|dualshock|dualsense|054c)\b/i.test(id) ? 'sony' : 'standard';
+}
+
+const sonyLabels: Partial<Record<PadControl, string>> = {
+  autopilot: '×',
+  flaps: '○',
+  gear: '□',
+  views: '△',
+  yawLeft: 'L1',
+  yawRight: 'R1',
+  decrease: 'L2',
+  increase: 'R2',
+  menu: 'Options',
+};
+
+export function padLabel(control: PadControl, layout: GamepadLayout = 'standard') {
+  const standard = STANDARD_PAD[control].name;
+  return layout === 'sony' ? (sonyLabels[control] ?? standard) : standard;
+}
+
 const keycaps: Readonly<Record<string, string>> = {
+  ShiftLeft: 'Shift',
+  ShiftRight: 'Shift',
   ArrowUp: '↑',
   ArrowDown: '↓',
   ArrowLeft: '←',
   ArrowRight: '→',
   Equal: '=',
   Minus: '-',
+  BracketLeft: '[',
+  BracketRight: ']',
 };
 
 export function keycap(code: string) {
@@ -96,21 +148,25 @@ export function flightShortcuts(
   ] as const;
 }
 
-export function gamepadShortcuts(equipment: FlightSystems, action: AircraftCommand | null = null) {
-  const p = STANDARD_PAD;
+export function gamepadShortcuts(
+  equipment: FlightSystems,
+  action: AircraftCommand | null = null,
+  layout: GamepadLayout = 'standard',
+) {
+  const label = (control: PadControl) => padLabel(control, layout);
   return [
-    [`${p.flight.name} ↓ ↑`, 'keys.pitch'],
-    [`${p.flight.name} ← →`, 'keys.bank'],
+    [`${label('flight')} ↓ ↑`, 'keys.pitch'],
+    [`${label('flight')} ← →`, 'keys.bank'],
     [
-      `${p.yawLeft.name} ${p.yawRight.name} / ${p.dpadLeft.name} ${p.dpadRight.name}`,
+      `${label('yawLeft')} ${label('yawRight')} / ${label('dpadLeft')} ${label('dpadRight')}`,
       'keys.rudder',
     ],
-    [`${p.increase.name} ${p.decrease.name}`, 'keys.throttle'],
-    ...systems(equipment, p.autopilot.name, p.gear.name, p.flaps.name),
-    ...actionShortcut(action, p.aircraftAction.name),
-    [p.look.name, 'keys.look'],
-    [p.views.name, 'keys.views'],
-    [p.photograph.name, 'menu.photograph'],
+    [`${label('increase')} ${label('decrease')}`, 'keys.throttle'],
+    ...systems(equipment, label('autopilot'), label('gear'), label('flaps')),
+    ...actionShortcut(action, label('aircraftAction')),
+    [label('look'), 'keys.look'],
+    [label('views'), 'keys.views'],
+    [label('photograph'), 'menu.photograph'],
   ] as const;
 }
 
@@ -118,6 +174,7 @@ export function appShortcuts() {
   const k = APP_KEYS;
   return [
     [keycap(k.hud), 'keys.hud'],
+    [keycap(k.interface), 'hud.interface'],
     [keycap(k.weather), 'sky.weather'],
     [keycap(k.time), 'sky.time'],
     [keycap(k.radio), 'keys.radio'],

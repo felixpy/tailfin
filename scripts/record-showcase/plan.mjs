@@ -37,8 +37,73 @@ const oneOf =
   (...choices) =>
   (v) =>
     choices.includes(v);
+const actorId = (v) => typeof v === 'string' && /^[a-z][a-z0-9-]*\/[1-9][0-9]*$/.test(v);
+const memberFields = {
+  vehicle: id,
+  offset: (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite),
+  rider: (v) => v === null || id(v),
+  livery: id,
+  behavior: id,
+};
+function formations(plans) {
+  if (!Array.isArray(plans)) return false;
+  const parents = new Map();
+  let size = 0,
+    leads = 0;
+  for (const [n, group] of plans.entries()) {
+    const path = 'formations[' + n + ']';
+    record(
+      group,
+      {
+        ...memberFields,
+        id: (v) => id(v) && /^[a-z]/.test(v) && v !== 'player',
+        count: (v) => Number.isSafeInteger(v) && v > 0,
+        parent: id,
+        pattern: id,
+        spacingM: positive,
+        includePlayer: flag,
+        mode: oneOf('wingman', 'track'),
+        members: (items) =>
+          Array.isArray(items) &&
+          items.every((item, i) => {
+            record(item, memberFields, path + '.members[' + i + ']');
+            return true;
+          }),
+      },
+      path,
+    );
+    if (
+      !group.id ||
+      !group.vehicle ||
+      !group.count ||
+      parents.has(group.id) ||
+      (size += group.count) > 128 ||
+      (group.members?.length ?? 0) > group.count
+    )
+      return false;
+    if (
+      group.includePlayer &&
+      (++leads > 1 || group.parent || group.offset || Object.keys(group.members?.[0] ?? {}).length)
+    )
+      return false;
+    parents.set(group.id, group.parent);
+  }
+  for (const key of parents.keys()) {
+    const seen = new Set();
+    for (let current = key; current !== undefined; current = parents.get(current)) {
+      if (!parents.has(current) || seen.has(current)) return false;
+      seen.add(current);
+    }
+  }
+  return true;
+}
+const density = oneOf('off', 'low', 'normal', 'high');
 const commands = {
   reset: [[]],
+  setTraffic: [[density], [density, (v) => Number.isInteger(v) && v >= 0 && v <= 0xffffffff]],
+  setFormations: [[formations]],
+  actorCommand: [[actorId, oneOf('wave', 'trigger', 'rejoin', 'depart', 'orbit', 'dive', 'climb')]],
+  watchActor: [[(v) => v === null || actorId(v)], [actorId, oneOf('cockpit', 'chase', 'group')]],
   setAircraft: [[id]],
   setRider: [[id, (v) => v === null || id(v)]],
   setLivery: [[id, id]],

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { assertVersion } from '../release-manifest.mjs';
 
@@ -34,16 +34,31 @@ export async function packageMac({ work, icon, file, version, compile, appOnly }
   await writeFile(plist, await infoPlist(version));
   execFileSync('plutil', ['-lint', plist]);
   await buildIcon(work, icon, join(contents, 'Resources', 'Tailfin.icns'));
-  compile(join(contents, 'MacOS', 'Tailfin'));
+  const binary = join(contents, 'MacOS', 'Tailfin');
+  compile(binary);
   execFileSync('codesign', ['--force', '--sign', '-', '--timestamp=none', app]);
   execFileSync('codesign', ['--verify', '--strict', app]);
   if (appOnly) return app;
 
   const image = join(work, file);
+  const imageMiB = Math.ceil((await stat(binary)).size / 1024 ** 2) + 64;
   await symlink('/Applications', join(folder, 'Applications'));
   execFileSync(
     'hdiutil',
-    ['create', '-volname', 'Tailfin', '-srcfolder', folder, '-format', 'UDZO', image],
+    [
+      'create',
+      '-volname',
+      'Tailfin',
+      '-srcfolder',
+      folder,
+      '-fs',
+      'HFS+',
+      '-size',
+      imageMiB + 'm',
+      '-format',
+      'UDZO',
+      image,
+    ],
     { stdio: 'inherit' },
   );
   execFileSync('hdiutil', ['verify', image], { stdio: 'inherit' });

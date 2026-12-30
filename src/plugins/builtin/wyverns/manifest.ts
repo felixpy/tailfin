@@ -7,6 +7,29 @@ export default {
   apiVersion: 1,
   id: 'wyverns',
   riders: {},
+  worldEvents: {
+    'ridge-flight': {
+      cooldownS: 140,
+      encounter({ vehicle, altitudeM, sunElevation, weather, speedMps }) {
+        if (
+          vehicle !== 'vesper' ||
+          speedMps < 100 ||
+          altitudeM > 14000 ||
+          sunElevation < -5 ||
+          weather === 'imc-storm'
+        )
+          return;
+        return {
+          vehicle,
+          count: 2,
+          pattern: 'echelon',
+          kind: 'escort',
+          rider: null,
+          durationS: 62,
+        };
+      },
+    },
+  },
   vehicles: {
     vesper: {
       manufacturer: 'Vesper',

@@ -235,7 +235,7 @@ try {
   await size(390, 844);
   await snap('phone');
   const openLivery = async (airframe) => {
-    await click(`[data-airframe="${airframe}"] button[aria-label="Livery studio"]`);
+    await click(`[data-airframe="${airframe}"] .tf-jet-actions button[aria-label="Livery studio"]`);
     await wait("!!document.querySelector('.tf-studio[data-open] .tf-paint .tf-primary:enabled')");
   };
   await openLivery('sr22t');

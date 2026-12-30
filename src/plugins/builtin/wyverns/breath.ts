@@ -13,11 +13,19 @@ const duration = 4.16;
 
 export function createBreath(context: VehicleContext) {
   const { model, bag } = context;
+  const { light, animate } = dress(context);
+  if (context.exteriorOnly) {
+    return {
+      advance(frame: VehiclePose) {
+        animate(frame);
+        return { inhale: 0, open: 0 };
+      },
+    };
+  }
   const world = new THREE.Group();
   world.name = 'Breath';
   const throat = joint(model, 'Mouth');
   const plume = createPlume(bag);
-  const { light, animate } = dress(context);
   plume.jet.scale.setScalar(ADULT_SCALE);
   world.add(plume.jet);
   const aim = new THREE.Vector3();

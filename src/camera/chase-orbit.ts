@@ -16,7 +16,6 @@ const length = Math.hypot(5.6, 3.05, 14.2);
 const bearing = Math.atan2(-5.6, 14.2);
 const elevation = Math.asin(3.05 / length);
 const pole = Math.PI / 2 - MathUtils.degToRad(1);
-const lens = Math.tan(MathUtils.degToRad(23));
 const homePitch = (profile: CameraProfile) =>
   clamp(elevation + (profile.exterior.chase.pitchOffset ?? 0), -0.35, 0.92);
 
@@ -73,6 +72,7 @@ export function createChaseOrbit(initial: CameraProfile) {
       elevationRad = damp(elevationRad, vertical, rate, dt);
       scale = Math.exp(damp(Math.log(scale), Math.log(zoom), 19, dt));
     }
+    const lens = Math.tan(MathUtils.degToRad(clamp(chase.verticalFovDeg ?? 46, 12, 92) * 0.5));
     const desired = length * chase.distance * fit * scale;
     const radius = Math.max(desired, profile.formationSpanM * 0.63);
     eye.setFromSphericalCoords(radius, Math.PI / 2 - elevationRad, azimuth);
