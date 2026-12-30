@@ -1,8 +1,11 @@
+import { characterVoice, type VoicePack } from '@/config/character-voices';
 import type { VehicleSound } from '@/config/vehicle-audio';
 import type { AircraftActionSound } from '@/gameplay/aircraft-action';
+import type { RhythmView } from '@/gameplay/challenges/rhythm';
 import { createAirdropSound } from './airdrop';
 import { createLaunchSound } from './launch';
 import { listenerMix } from './listener-mix';
+import { createRhythmSound } from './rhythm-sound';
 import type { SoundscapeLike } from '@engine/core/viewport-controls';
 import type {
   AircraftId,
@@ -31,6 +34,7 @@ export interface FlightAudioController extends FlightAudioHandle {
   readonly muted: boolean;
   setRadioStation(id: RadioStationId): void;
   setEffectsVolume(value: number): void;
+  setReactionVolume(value: number): void;
   setRadioVolume(volume: number): void;
   getRadioState(): RadioStatus;
   toggleMute(): Promise<boolean>;
@@ -41,16 +45,21 @@ function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
 }
 
-export function createFlightAudio(): FlightAudioController {
+export function createFlightAudio(
+  reactionVoice: () => VoicePack = characterVoice,
+): FlightAudioController {
   let prepared = prepareEngineAudio();
   let graph: AudioGraph | null = null;
   let airdrop: ReturnType<typeof createAirdropSound> | undefined;
   let launch: ReturnType<typeof createLaunchSound> | undefined;
+  let rhythm: ReturnType<typeof createRhythmSound> | undefined;
   let vehicle: { sound: VehicleSound; voice: ReturnType<VehicleSound['connect']> } | undefined;
   let _muted = false;
   let effectsVolume = 0.68;
+  let reactions = 0.72;
 
   let paused = false;
+  let sheltered = false;
   let mixTarget = -1;
   function updateMix() {
     if (!graph || disposed) return;
@@ -66,6 +75,7 @@ export function createFlightAudio(): FlightAudioController {
   }
   function setEffectsVolume(value: number) {
     if (Number.isFinite(value)) effectsVolume = clamp(value, 0, 1);
+    if (!effectsVolume) rhythm?.pause();
     updateMix();
   }
   let _unlocked = false;
@@ -133,6 +143,10 @@ export function createFlightAudio(): FlightAudioController {
 
     if (!muted) unlock();
     else clearThunder();
+    if (muted) {
+      vehicle?.voice.update(true);
+      rhythm?.pause();
+    }
     radio.syncMuteAndPlayback(_muted);
     emit();
   }
@@ -145,7 +159,7 @@ export function createFlightAudio(): FlightAudioController {
   }
 
   function triggerThunder(distanceMeters = 1200, pan = 0) {
-    if (disposed || _muted || !graph || graph.ctx.state !== 'running') return;
+    if (disposed || _muted || sheltered || !graph || graph.ctx.state !== 'running') return;
     const distance = clamp(distanceMeters, 180, 5000);
     pending.push({
       delay: distance / SPEED_OF_SOUND_MPS,
@@ -163,9 +177,26 @@ export function createFlightAudio(): FlightAudioController {
     front: number,
     selectedFlaps: number,
     action?: AircraftActionSound,
+    view?: RhythmView,
+    timeScale = 1,
   ): void {
-    if (disposed || _muted || !graph || graph.ctx.state !== 'running') return;
+    if (disposed || !graph) return;
+    const silent = _muted || graph.ctx.state !== 'running';
+    if (view) {
+      rhythm ??= createRhythmSound(graph);
+      rhythm.update(view, silent || !effectsVolume || dt === 0, timeScale);
+    } else if (rhythm) {
+      rhythm.dispose();
+      rhythm = undefined;
+    }
+    if (silent) return;
 
+    const indoors = action?.kind === 'plugin' && action.sheltered === true;
+    if (sheltered !== indoors) {
+      sheltered = indoors;
+      if (sheltered) clearThunder();
+      graph.flightBus.gain.setTargetAtTime(sheltered ? 0 : 1, graph.ctx.currentTime, 0.035);
+    }
     const proximity = action ? 1 / Math.hypot(1, Math.max(0, action.distanceM - 66) / 106) : 1;
     const mix = listenerMix(aircraft, cameraMode, telemetry, rainIntensity, front, proximity);
     if (vehicle && vehicle.sound !== action) {
@@ -176,7 +207,15 @@ export function createFlightAudio(): FlightAudioController {
       const { ctx, compressor, pinkBuffer, brownBuffer, whiteBuffer } = graph;
       vehicle ??= {
         sound: action,
-        voice: action.connect({ ctx, output: compressor, pinkBuffer, brownBuffer, whiteBuffer }),
+        voice: action.connect({
+          ctx,
+          output: compressor,
+          reactionVolume: () => reactions,
+          reactionVoice,
+          pinkBuffer,
+          brownBuffer,
+          whiteBuffer,
+        }),
       };
       vehicle.voice.update(dt === 0);
     }
@@ -226,6 +265,8 @@ export function createFlightAudio(): FlightAudioController {
     disposed = true;
     vehicle?.voice.dispose();
     vehicle = undefined;
+    rhythm?.dispose();
+    rhythm = undefined;
     clearThunder();
     listeners.clear();
     radio.dispose();
@@ -252,6 +293,9 @@ export function createFlightAudio(): FlightAudioController {
     },
     setMuted,
     setEffectsVolume,
+    setReactionVolume(value) {
+      if (Number.isFinite(value)) reactions = clamp(value, 0, 1);
+    },
     toggleMute,
     subscribe,
     unlock,

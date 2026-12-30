@@ -6,7 +6,7 @@ import {
   type CreateFlightDynamicsOptions,
 } from '@/simulation/flight-dynamics';
 
-interface SceneActor extends SessionActor {
+export interface SceneActor extends SessionActor {
   readonly position: Vector3;
   readonly velocity: Vector3;
   readonly attitude: Quaternion;

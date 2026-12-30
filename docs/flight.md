@@ -1,6 +1,6 @@
 # Flight envelopes and motion
 
-Tailfin starts in the air. Each vehicle supplies a cruise reference, a set of selectable altitudes and an upper limit for hand flying. Press **H** to see actual altitude. Open **Flight** to select a target. Reset returns to the current vehicle’s cruise over the Alps.
+Tailfin starts in the air. Each vehicle supplies a cruise reference, a set of selectable altitudes and an upper limit for hand flying. Press **H** to see actual altitude. Open **Esc → Settings → Flight** to select a target. Reset returns to the current vehicle’s cruise over the Alps.
 
 ## Advanced handling
 
@@ -25,9 +25,20 @@ Flight levels vary with weight, weather and route. Tailfin maps a reference pres
 
 ## Altitude selection and transfers
 
+The [sky parks and Moonwake](skypark.md) have their own height bands and assisted steering. The [three sky parks](../src/plugins/builtin/skypark/motion.ts) can hover and select altitude in 250 m steps. [Moonwake](../src/plugins/builtin/selene/motion.ts) uses 10 km steps. Cruise heights are above sea level.
+
+| Ship       | Cruise height | Selector range | Manual ceiling | Cruise / top speed |
+| ---------- | ------------: | -------------: | -------------: | -----------------: |
+| Deepneedle |      11,500 m | 1,750–13,500 m |       15,000 m |   900 / 1,350 km/h |
+| Cloudspan  |      12,000 m | 2,000–14,000 m |       15,500 m | 1,200 / 1,700 km/h |
+| Suncrown   |      10,500 m | 1,000–12,500 m |       14,000 m | 1,500 / 2,000 km/h |
+| Moonwake   |        380 km |     250–650 km |         650 km |   7.68 / 8.16 km/s |
+
+Crossing between atmosphere and orbit keeps location and heading and sets speed, trim and altitude to the new vehicle’s cruise values. The [space elevator](skypark.md#space-elevator) uses the same [cruise heights](../src/plugins/sdk/orbital/park-stops.ts) when you choose a sky park for the descent.
+
 - Each selector starts from its exact cruise level. The SR22T uses 500 ft steps, the jets 1,000 ft and Vesper 500 m. The first and last intervals can be shorter.
 - The selected level and current height can differ. Terrain guidance raises the effective target to clear nearby peaks and releases it when the route clears. The hard ground floor takes precedence even above a vehicle’s ceiling.
-- Switching vehicles preserves position and attitude. A new vehicle picks its own cruise unless the pilot made an explicit selection. It rounds that request within its own range and remembers the original value for a subsequent switch. Selecting cruise, resetting or travelling to a new destination clears the request.
+- Switching vehicles within an environment preserves position and attitude. A new vehicle picks its own cruise unless the pilot made an explicit selection. It rounds that request within its own range and remembers the original value for a subsequent switch. Selecting cruise, resetting or travelling to a new destination clears the request.
 - A saved view restores the camera height independently of the selector. A transfer or an older photo can start above the new limit. The simulation eases back into range as time advances. Pausing preserves the frame.
 - `getMetrics().cruiseAltitudeMeters` gives the reference. `getAltitudeState()` exposes `selectedAltM`, `effectiveTargetAltM`, `currentAltM` and `msaFloorM`.
 
@@ -41,9 +52,11 @@ mkdir -p "$pack/assets/probe"
 cp -R tests/fixtures/vector-flight/src "$pack/"
 cp public/assets/aircraft/sr22t/cirrus-sr22t.glb "$pack/assets/probe.glb"
 cp public/assets/aircraft/sr22t/hangar.webp "$pack/assets/probe/"
-node scripts/build-with-plugins.mjs "vector-flight=$pack"
+node scripts/build-with-plugins.mjs "vector-flight=$pack" northern-pass=tests/fixtures/northern-pass
 ```
 
 Start the printed preview command, select **Vector Probe**, then reset. Press **H** to see 30 km and zero speed. Hold **D** to translate sideways and **P** to return to the hold point. The default build contains no Probe entry.
+
+With that preview running, use `pnpm playtest:airspace --with-fixtures` to check both plugins in Chrome. The test visits the Iceland route, then flies two Probes using the formation and steering supplied by [Northern Pass](../tests/fixtures/northern-pass/src/manifest.ts). Set `PREVIEW_BASE_URL` if the preview uses a port other than 4173.
 
 The [motion adapter](../src/simulation/motion-integrator.ts) handles either a split track and height driver or a full 3D step. In both cases the scene uses local Cartesian coordinates. The atmosphere model uses its 20 km sample above that height. The high-altitude probe tests the motion contract only. Orbital propagation, a curved Earth and re-entry physics are outside this model.

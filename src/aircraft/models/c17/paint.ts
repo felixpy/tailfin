@@ -180,15 +180,46 @@ function nacelle(c: Pen) {
   c.fillRect(0, 0, 768, 1536);
   c.save();
   c.scale(768 / 4.5, 1536 / 9);
-  for (const v of [1.257, 2.261, 3.971, 4.536, 5.57, 6.89, 8.717]) joint(c, 0, v, 4.535, v);
-  for (let j = 0; j < 4; j++) {
-    const v = j * 2.25 + 0.645;
-    hatch(c, 1.624, v, 0.555, 0.39, 0.047);
-    hatch(c, 2.642, v, 0.414, 0.472, 0.013);
-    line(c, 0.361, v, 0.361, v + 1.745, 0.026, '#6b3934');
-    for (let i = 0; i < 5; i++)
-      line(c, 2.23 + i * 0.087, v + 0.467, 2.269 + i * 0.087, v + 0.635, 0.032);
+  line(c, 0.361, 0, 0.361, 9, 0.023, '#783733');
+  for (const x of [1.114, 2.06, 3.278, 4.326]) {
+    c.setLineDash([0.016, 0.069]);
+    line(c, x - 0.05, 0, x - 0.05, 9, 0.018, '#242932ad');
+    c.setLineDash([]);
   }
+  for (const side of [1, -1]) {
+    c.save();
+    c.translate(0, side > 0 ? 0 : 4.5);
+    c.scale(1, side);
+    joint(c, 0.219, 1.325, 4.33, 1.325);
+    joint(c, 1.117, 0.203, 4.33, 0.203);
+    hatch(c, 1.612, 0.696, 0.54, 0.376, 0.055);
+    for (const x of [1.42, 1.746]) line(c, x, 0.882, x + 0.061, 0.882, 0.035, ink);
+    line(c, 1.542, 0.607, 1.682, 0.607, 0.03, ink);
+    hatch(c, 2.635, 0.78, 0.478, 0.495, 0.049);
+    for (let i = 0; i < 5; i++)
+      line(c, 2.472 + i * 0.071, 0.693, 2.514 + i * 0.071, 0.874, 0.032, ink);
+    line(c, 0.533, 0.41, 0.728, 0.41, 0.038, '#4c4141');
+    line(c, 0.533, 0.356, 0.656, 0.356, 0.016, ink);
+    c.restore();
+    c.save();
+    c.translate(0, 6.75);
+    c.scale(1, side);
+    joint(c, 0.211, 1.541, 4.34, 1.541);
+    joint(c, 1.114, 0.448, 4.34, 0.448);
+    hatch(c, 1.673, 1.062, 0.437, 0.324, 0.053);
+    line(c, 1.615, 1.122, 1.732, 1.122, 0.03, ink);
+    for (const x of [1.363, 1.88, 2.421, 2.945, 3.532, 3.935]) {
+      line(c, x, 0.385, x + 0.081, 0.385, 0.133, '#343840');
+      line(c, x, 0.39, x + 0.065, 0.39, 0.084, '#9ca6ae');
+    }
+    c.restore();
+  }
+  const shadow = c.createLinearGradient(0, 1.671, 0, 2.829);
+  shadow.addColorStop(0, '#19213000');
+  shadow.addColorStop(0.5, '#19213069');
+  shadow.addColorStop(1, '#19213000');
+  c.fillStyle = shadow;
+  c.fillRect(1.04, 1.671, 3.305, 1.158);
   c.translate(0, 4.5);
   stains(c, 12479, 4.6, 9, 263);
   c.restore();

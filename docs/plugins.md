@@ -1,6 +1,6 @@
-# Vehicle and rider plugins
+# Vehicle, rider and airspace plugins
 
-The core supplies [Kite and the fighter pilot](../src/riders/catalog.ts). In the hangar, **Pilot** selects a plane’s crew. Press **J** to wave in flight. Vesper and the astronaut are independent packages in this checkout. Open **Hangar → Mounts** and choose a rider and a livery independently. Press **2** for the saddle, **3** for a portrait, **4** to fly alongside the dragon and **V** for fire. With an empty saddle the portrait follows the dragon’s head. Vesper spawns at full power. In level flight it covers about 2.51 km in ten seconds. Hold **−** to glide and **=** to accelerate. The selected power stays set until you change it or respawn. The [sample take](../examples/vesper.json) shows how to direct a flight.
+The core supplies [Kite and the fighter pilot](../src/riders/catalog.ts). Planes start empty. In the hangar, **Pilot** selects a plane’s crew. Vesper and the astronaut are independent packages in this checkout. Open **Hangar → Mounts** and choose a rider and a livery independently. Press **2** for the saddle, **3** for a portrait, **4** to fly alongside the dragon, **J** to wave and **F** for fire. With an empty saddle the portrait follows the dragon’s head. Vesper spawns at full power. In level flight it covers about 2.51 km in ten seconds. Hold **−** to glide and **=** to accelerate. The selected power stays set until you change it or respawn. The [sample take](../examples/vesper.json) shows how to direct a flight.
 
 ## Choose what to extend
 
@@ -14,7 +14,7 @@ The core supplies [Kite and the fighter pilot](../src/riders/catalog.ts). In the
 ## Bundle built-ins
 
 1. Create a folder under `src/plugins/builtin/`. Default-export a [manifest](../src/plugins/sdk/index.ts) with `apiVersion: 1`, a lowercase ID, `vehicles` and `riders`. Either map can be empty. Use `as const satisfies TailfinPlugin` to preserve literal IDs. Keep them stable across releases for local settings, photos and flight codes.
-2. Put the self-contained GLBs and the 1280 × 720 `hangar.webp` and `cockpit.webp` captures under `public/assets/plugins/<id>/`. Paths start at `plugins/<id>/`. List the nodes needed at load time. Supply an English label and translated overrides for every command and rider.
+2. Put the self-contained GLBs and 1280 × 720 `hangar.webp` under `public/assets/plugins/<id>/`. Include `cockpit.webp` when the vehicle has a cockpit. Paths start at `plugins/<id>/`. List the nodes needed at load time. Supply an English label and translated overrides for every command and rider. Use `localizedModel` for optional display names. Vehicle IDs stay the same in all languages.
 3. Add the manifest to [the catalog](../src/plugins/catalog.ts) once per package. The [registry](../src/plugins/registry.ts) merges entries and rejects invalid or conflicting IDs. The hangar, controls, simulator, recording and sharing read the same collection. More entries in a registered package need no host edits.
 4. Keep the manifest and motion code free of renderer work. Use `load: () => import('./vehicle')` or `load: () => import('./rider')`. A plugin imports the SDK, its own files and Three.js. The host supplies the loaded model and a disposal bag for additional resources.
 
@@ -31,6 +31,31 @@ Each directory provides a default export satisfying `TailfinPlugin` in `src/mani
 The builder stages a temporary source tree. It validates the merged IDs, types, import boundaries and shaders. It also decodes the GLBs to check required nodes and verifies the WebP headers before writing a standalone site under `.local/flight-*/dist`. Run the printed preview command. Rebuild with another list to remove or replace packages. Normal dev and release builds still include only the committed catalog.
 
 The builder runs manifest code in Node and packages application code for the browser. Review checkouts before use. There is no isolation or remote script installer. No package manager command runs inside a plugin repository. To move a built-in pack out later, copy its source directory to `src/`, its matching public asset directory to `assets/` and remove its built-in registration and folders once. The import contract stays the same. A shared link selects only entries already present in the recipient's build.
+
+## Add traffic and encounters
+
+An airspace package can use existing aircraft. Keep `vehicles` and `riders` empty and omit the assets directory. Try the [Northern Pass example](../tests/fixtures/northern-pass/src/manifest.ts) from a Tailfin checkout.
+
+```sh
+node scripts/build-with-plugins.mjs northern-pass=tests/fixtures/northern-pass
+```
+
+The example adds a route off southern Iceland, a patrol north of 60° N, a descending formation and a guidance modifier. The [SDK](../src/plugins/sdk/index.ts) accepts four optional dictionaries. Keys must be unique within each dictionary across all installed packages.
+
+| Extension          | Contract                                                                                                                                                                                                                                                        |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `formations`       | `slot(index, count, spacingM)` returns right, up and aft in metres. Start the leader at `[0, 0, 0]`.                                                                                                                                                            |
+| `behaviors`        | `create(seed)` returns a private `guide(context)` for one aircraft and an optional `dispose()`. Read the current pose, leader, desired station and intent. Return heading in degrees clockwise from north, altitude above sea level in metres and speed in m/s. |
+| `worldEvents`      | `encounter(context)` proposes an `escort` or a `cross`, or returns `undefined` to skip this flight. Declare a `cooldownS` and use the supplied seed for repeatable variation.                                                                                   |
+| `trafficProviders` | `sample(context)` returns up to 2,048 nearby tracks with stable IDs, latitude, longitude, vehicle and flight intent. The host samples on simulation time about every three seconds.                                                                             |
+
+Keep callbacks synchronous and inexpensive. Derive a route from world coordinates and elapsed time so a camera turn cannot drag traffic across the sky. Returning an invalid batch or throwing suspends that provider for the current flight. A failed steering callback falls back to the built-in guidance. Packages are trusted executable code.
+
+The [Airways package](../src/plugins/builtin/airways/manifest.ts) supplies five patterns and ordinary air traffic. [Wyverns](../src/plugins/builtin/wyverns/manifest.ts) adds a daylight encounter when flying Vesper. See the [director guide](recording.md#formation-flights) for scripted groups.
+
+Each instance owns its hierarchy, material instances and skeletons. Geometry, textures and animation clips can be shared. Clone shared data before changing it and track replacements with the instance’s `bag`. Pass the full rider context to `dressCrew` to release its materials when the rider leaves.
+
+When `VehicleContext.exteriorOnly` is true, the aircraft is ambient traffic. Keep the visible rig, livery binding and declared seats. Skip cockpit displays, sound and payload effects if they serve only the pilot. Scripted actors receive the full vehicle so the director can enter their cockpit and trigger actions.
 
 ## Animate the flight
 
@@ -50,11 +75,17 @@ Every `create()` returns a fresh instance. Use metres, seconds and radians with 
 
 Use `guidance: 'tour'` for the standard route and bank requests, `'driver'` to implement navigation inside the driver, or `'manual'` to disable the AP switch. The altitude selector defaults to off for manual guidance. Override it with `altitudeSelector`. Integrated drivers receive the AP state, bank request, altitude hold state, terrain-adjusted target, local ground height and a terrain sampler. The driver enforces its own speed and acceleration laws.
 
+For AI flight, integrated drivers can follow `input.airspaceIntent`. It carries the requested `headingDeg`, `speedMps` and terrain-adjusted `altitudeM`. Player input leaves it undefined. The [two-package example](flight.md#a-motion-driver-in-another-repository) combines an independent motion driver with a separate airspace plugin.
+
 `motion.instruments` selects HUD units for speed (`kt`, `km/h`, `m/s` or `km/s`), altitude (`m`, `ft` or `km`) and vertical speed (`fpm` or `m/s`). The cockpit and stored telemetry retain their native units.
 
 [createVehicle](../src/plugins/builtin/wyverns/vehicle.ts) returns the world root, visible exterior and an animation callback. It can also expose an eye node, a seat, a primary action and sound. Supply an eye for cockpit views. A mounted rider can expose its own `eye` node inside a helmet. The host reads its position after the skeleton moves and leaves the look direction under player control. Set `lookLeanM` for lateral head travel when looking sideways. Portrait camera offsets are relative to the neutral eye. Set `zoomLiftM` to move the portrait target up as the camera approaches. An optional `soloPortrait` tracks another node at a specified distance when no rider is present. An optional `fStop` enables depth of field. Tracking views set `camera.focus` in metres and expose `fStop` only while the shot needs it. A vehicle sound can run without a primary action.
 
-Use [primaryAction](../src/plugins/sdk/primary-action.ts) to bind a command to the existing keyboard, controller and menu inputs. Keep detached effects in the action's world group. Reproject cached positions on an origin shift. Use `prepare` for costly first draws. At zero elapsed step, update transforms and paused views without advancing clocks. Manual input releases the action camera. Changing vehicle or teleporting resets the effect.
+Use [primaryAction](../src/plugins/sdk/primary-action.ts) to bind a command to the existing keyboard, controller and menu inputs. Keep detached effects in the action's world group. Reproject cached positions on an origin shift. Use `prepare` for costly first draws. At zero elapsed step, update transforms and paused views without advancing clocks. Manual input releases a tracking camera. Changing vehicle or teleporting resets the effect.
+
+For interactive actions, implement [VehicleAction](../src/plugins/sdk/index.ts) and expose an `ActionPilot` while the player controls the jumper or walks through [Selene’s quarters](../src/plugins/builtin/selene/quarters.ts). Return the current `prompt` from `status()`. **Esc → Flight** uses its label and paired choices. The [jump deck](../src/plugins/builtin/skypark/jump.ts) maps `roll` to the exit and `pitch` to the jump type. **F** triggers the current action. **H** shows or hides flight data.
+
+In the [sky parks](skypark.md#from-the-jump-deck), the canopy opens automatically at 1,000 m above ground unless the player opens it earlier. At 200 m above ground the descent stops. The [jump action](../src/plugins/builtin/skypark/jump.ts) returns the same frozen `ActionResult` in `status().result` until the player selects **Return to aircraft**. The [flight log](../src/ui/records/use-flight-log.ts) uses object identity to count each jump once. The host tracks [12 local achievements](skypark.md#achievements) under **Esc → Flight log**.
 
 The chase camera uses `formationSpanM` to keep its orbit clear of the model and to scale lateral camera movement. Use the largest dimension of the full flight silhouette, including extended wings. Close-ups switch to optical zoom at this clearance. Set the default trailing pose with `camera.exterior.chase`. The player can orbit, pan, zoom and reset that view on every vehicle.
 

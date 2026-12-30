@@ -86,7 +86,7 @@ function fabric() {
   };
 }
 
-export function dress({ model, lighting, reflectSky }: VehicleContext) {
+export function dress({ model, lighting, reflectSky, bag }: VehicleContext) {
   const flame = uniform(new Vector3()),
     heat = uniform(0);
   const film = fabric();
@@ -148,7 +148,7 @@ export function dress({ model, lighting, reflectSky }: VehicleContext) {
       const catchlight = reflection(reflectSky, [0.048, 0.045, 0.042]);
       material.emissiveNode = ember.mul(0.43).add(catchlight);
     } else material.emissiveNode = ember;
-    return material;
+    return bag.track(material);
   });
   return {
     animate(frame: VehiclePose) {

@@ -1,4 +1,5 @@
 import { validateMotion } from '@/config/flight-profiles';
+import type { AirspaceExtensions } from '@/config/airspace';
 import type { FlightPhotos, RiderSpec, TailfinPlugin, VehicleSpec } from './sdk';
 
 const identifier = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -49,12 +50,36 @@ export function registerPlugins<const P extends readonly TailfinPlugin[]>(...plu
   type Riders = EntryIds<P[number], 'riders'>;
   const vehicles: Record<string, VehicleSpec> = {};
   const riders: Record<string, RiderSpec> = {};
+  const airspace: AirspaceExtensions = {
+    formations: {},
+    behaviors: {},
+    worldEvents: {},
+    trafficProviders: {},
+  };
+  function merge(plugin: TailfinPlugin, key: keyof AirspaceExtensions, method: string) {
+    const dest = airspace[key];
+    for (const [id, entry] of Object.entries(plugin[key] ?? {})) {
+      validateId(id, key);
+      if (Object.hasOwn(dest, id)) throw new Error('Duplicate ' + key + ' entry ' + id);
+      if (!entry || typeof entry !== 'object' || typeof Reflect.get(entry, method) !== 'function')
+        throw new Error('Missing ' + method + ' in ' + id);
+      Object.defineProperty(dest, id, { value: entry, enumerable: true });
+    }
+  }
   const seen = new Set<string>();
   for (const plugin of plugins) {
     validateId(plugin.id, 'plugin');
     if (plugin.apiVersion !== 1) throw new Error('Unsupported plugin API for ' + plugin.id);
     if (seen.has(plugin.id)) throw new Error('Duplicate plugin ' + plugin.id);
     seen.add(plugin.id);
+    merge(plugin, 'formations', 'slot');
+    merge(plugin, 'behaviors', 'create');
+    merge(plugin, 'worldEvents', 'encounter');
+    merge(plugin, 'trafficProviders', 'sample');
+    for (const event of Object.values(plugin.worldEvents ?? {})) {
+      if (!Number.isFinite(event.cooldownS) || event.cooldownS < 0)
+        throw new RangeError('Invalid event cooldown in ' + plugin.id);
+    }
     for (const [id, spec] of Object.entries(plugin.vehicles)) {
       validateId(id, 'vehicle');
       if (Object.hasOwn(vehicles, id)) throw new Error('Duplicate vehicle ' + id);
@@ -98,7 +123,9 @@ export function registerPlugins<const P extends readonly TailfinPlugin[]>(...plu
       riders[id] = spec;
     }
   }
+  for (const entries of Object.values(airspace)) Object.freeze(entries);
   return {
+    airspace: Object.freeze(airspace),
     vehicles: Object.freeze(vehicles) as Readonly<Record<Vehicles, VehicleSpec>>,
     riders: Object.freeze(riders) as Readonly<Record<Riders, RiderSpec>>,
   };

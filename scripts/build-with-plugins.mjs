@@ -48,11 +48,12 @@ export async function assemble(root, packs) {
     const src = join(root, 'src/plugins/builtin', id);
     assert(existsSync(join(repo, 'src/manifest.ts')), 'Missing manifest for ' + id);
     await copyTree(join(repo, 'src'), src, /\.ts$/);
-    await copyTree(
-      join(repo, 'assets'),
-      join(root, 'public/assets/plugins', id),
-      /\.(?:glb|webp)$/,
-    );
+    if (existsSync(join(repo, 'assets')))
+      await copyTree(
+        join(repo, 'assets'),
+        join(root, 'public/assets/plugins', id),
+        /\.(?:glb|webp)$/,
+      );
     modules.push('import pack' + modules.length + " from './builtin/" + id + "/manifest';");
   }
   const tuple = modules.map((_, i) => 'pack' + i).join(', ');

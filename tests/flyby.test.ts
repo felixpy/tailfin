@@ -171,6 +171,29 @@ describe('Portable Flyby', () => {
       }
     }
   });
+  it.each(['sky-gate', 'nadir', 'corona'] as const)(
+    'keeps the local pivot and lens of %s without mixing modes',
+    (aircraft) => {
+      const view = {
+        yaw: -1.2,
+        pitch: 0.6,
+        zoom: 0.02345678,
+        pivot: { x: -123.412, y: 15.567, z: -73.221 },
+      };
+      const encoded = frameCode({ ...frame, aircraft, shotId: 1, view });
+      expect(readFrame(encoded).view).toEqual(view);
+      for (const invalid of [
+        encoded.replace(';pivotZ=-73.221', ''),
+        encoded.replace('pivotY=15.567', 'pivotY=99999'),
+        encoded.replace('zoom=0.02345678', 'zoom=0.000001'),
+        encoded.replace('pitch=0.6', 'pitch=1.99'),
+        encoded.replace('shot=1', 'shot=2'),
+        encoded.replace(aircraft, 'a350-1000'),
+        encoded + ';panX=0;panY=0',
+      ])
+        expect(decodeFlightCode(invalid), invalid).toBeUndefined();
+    },
+  );
   it('round trips an underside close-up, and rejects partial or out-of-mode pan data', () => {
     const view = { yaw: -1.2, pitch: -1.76, zoom: 0.18, pan: { x: 0.158, y: -0.05 } };
     const encoded = frameCode({ ...frame, shotId: 1, view });

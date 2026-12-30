@@ -12,6 +12,7 @@ import {
   type AircraftDefinition,
 } from '@/config/fleet.catalog';
 import { flightInstruments } from '../flight-instruments';
+import { cameraName } from '../camera-name';
 import { useUi } from '@/i18n/LanguageProvider';
 import { Input } from '@ui-sdk/react/input';
 import { Button } from '@ui-sdk/react/button';
@@ -121,11 +122,12 @@ export function Hangar({ handle, aircraft }: { handle: HangarControls; aircraft:
   const index = useMemo(
     () =>
       fleet.map((item) => ({
-        item,
+        item: { ...item, name: aircraftName(item.id, locale) },
         fields: [
           item.name,
           item.id,
           item.tag,
+          ...Object.values(vehicleSpec(item.id)?.localizedModel ?? {}),
           ...(item.aliases ?? []),
           ...compatibleRiders(item.id).flatMap((key) => [key, ...Object.values(riders[key].name)]),
           t(`aircraftTypes.${item.category}`),
@@ -138,7 +140,7 @@ export function Hangar({ handle, aircraft }: { handle: HangarControls; aircraft:
               : []),
         ].map(compact),
       })),
-    [t],
+    [t, locale],
   );
   const terms = query.split(/\s+/u).map(compact).filter(Boolean);
   const matches = index.filter(
@@ -295,6 +297,7 @@ export function Hangar({ handle, aircraft }: { handle: HangarControls; aircraft:
             <section
               data-airframe={item.id}
               className="tf-jet"
+              tabIndex={-1}
               key={item.id}
               aria-label={item.name}
               aria-current={item.id === aircraft || undefined}
@@ -316,9 +319,7 @@ export function Hangar({ handle, aircraft }: { handle: HangarControls; aircraft:
                     {t(
                       deck === item.id
                         ? 'hangar.exterior'
-                        : item.camera.cockpit?.open
-                          ? 'camera.saddle'
-                          : 'camera.cockpit',
+                        : `camera.${cameraName(item.id, 'cockpit')}`,
                     )}
                   </Button>
                 )}
@@ -352,7 +353,10 @@ export function Hangar({ handle, aircraft }: { handle: HangarControls; aircraft:
                     <Button
                       disabled={busy !== undefined}
                       className="tf-secondary"
-                      onClick={() => board(item.id)}
+                      onClick={(event) => {
+                        event.currentTarget.closest('section')?.focus({ preventScroll: true });
+                        void board(item.id);
+                      }}
                     >
                       {item.category !== 'mount'
                         ? busy === item.id
@@ -371,7 +375,7 @@ export function Hangar({ handle, aircraft }: { handle: HangarControls; aircraft:
       </div>
       {error && (
         <p role="alert">
-          {aircraftName(error)} ·{' '}
+          {aircraftName(error, locale)} ·{' '}
           {t(aircraftDefinition(error).category === 'mount' ? 'riding.error' : 'hangar.error')}
         </p>
       )}

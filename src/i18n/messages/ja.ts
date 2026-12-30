@@ -1,7 +1,10 @@
 import type { Messages } from './en';
+import { park } from '../park/ja';
+import { records } from '../records/ja';
 export { places } from '../places/ja';
 
 export const messages = {
+  records,
   space: {
     title: 'ローカルストレージ',
     total: '推定使用量',
@@ -80,7 +83,10 @@ export const messages = {
     brand: '世界を飛ぶフライトシミュレーター',
     photograph: '撮影',
   },
+  park,
   tabs: {
+    park: 'アクティビティ',
+    wardrobe: 'キャラクター',
     atlas: '世界地図',
     hangar: '機体',
     flight: '飛行',
@@ -90,6 +96,8 @@ export const messages = {
     album: 'アルバム',
   },
   compact: {
+    park: '体験',
+    wardrobe: 'キャラ',
     atlas: '地図',
     hangar: '機体',
     flight: '飛行',
@@ -128,6 +136,7 @@ export const messages = {
     open: 'フライトメニューを開く',
     album: 'アルバムを開く',
     toggle: 'HUD の表示切替',
+    interface: '画面表示の切り替え',
     fullscreen: '全画面表示の切替',
     shutter: '稲妻の自動撮影',
     cancelFlash: '稲妻の撮影を解除',
@@ -147,6 +156,7 @@ export const messages = {
     cancel: 'Shift + {{key}} でキャンセル',
     floor: '最低安全高度 {{height}}',
   },
+  traffic: { title: '空での遭遇', off: 'オフ', low: 'まれ', normal: '標準', high: '頻繁' },
   flight: {
     controls: '飛行操作',
     manual: '手動',
@@ -167,6 +177,9 @@ export const messages = {
     release: '手を離すと水平飛行に戻ります',
     hold: '手を離すとバンク角とピッチ角を維持します',
     selected: '設定高度',
+    minimum: '最低',
+    cruise: '巡航',
+    maximum: '最高',
     clearance: '地形回避のため {{height}} を維持',
     flaps: 'フラップ',
     gearUp: '格納済み',
@@ -179,15 +192,8 @@ export const messages = {
     hud: '飛行 HUD',
     hudHelp: '機首方位、高度、速度、飛行案内を表示',
   },
-  handling: {
-    assisted: 'アシスト',
-    advanced: '上級',
-  },
-  response: {
-    gentle: '緩やか',
-    standard: '標準',
-    quick: '機敏',
-  },
+  handling: { assisted: 'アシスト', advanced: '上級' },
+  response: { gentle: '緩やか', standard: '標準', quick: '機敏' },
   flaps: {
     up: '格納',
     half: '半分',
@@ -198,6 +204,7 @@ export const messages = {
     portrait: '接写',
     chase: '後方追尾',
     cockpit: '操縦席',
+    controlRoom: '制御室',
     wing: '翼端',
     window: '窓際',
     airToAir: '並走飛行',
@@ -221,7 +228,12 @@ export const messages = {
     gamepad: 'ゲームパッド',
     connected: '接続済み',
     disconnected: '未接続',
+    activityPhoto: '一時停止して、もう一度押すと撮影',
     sticks: 'LS は左スティック、RS は右スティック',
+    doubleClick: 'ダブルクリック',
+    inspectHull: '視点1で船体を拡大',
+    rightDrag: '右ドラッグ',
+    panHull: '視点1で平行移動',
     drag: 'ドラッグ',
     look: '見回す',
     scroll: 'ホイール',
@@ -234,6 +246,7 @@ export const messages = {
     throttle: 'スロットルを開く / 絞る',
     gear: '着陸装置',
     views: '視点切替',
+    monitorFeed: 'モニター映像の切替',
     radio: 'ラジオ',
     hud: 'HUD 表示',
     pause: '一時停止',
@@ -311,7 +324,8 @@ export const messages = {
     mix: 'サウンドミックス',
     unmute: 'ミュート解除',
     mute: 'すべてミュート',
-    effects: '機体と天候',
+    effects: '効果音',
+    reactions: 'キャラクターの声',
     music: '音楽ラジオ',
     localFallback: '端末で First Light を再生',
     retry: '再試行',
@@ -347,6 +361,8 @@ export const messages = {
     error: '読み込めません。もう一度お試しください。',
   },
   aircraftTypes: {
+    space: '宇宙船',
+    skypark: '空中パーク',
     mount: '騎乗',
     general: '小型機',
     airliner: '旅客機',

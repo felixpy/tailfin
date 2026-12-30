@@ -1,5 +1,6 @@
+import { useInputHints } from '@/ui/use-input-source';
 import { APP_KEYS, keycap } from '@/config/flight-controls';
-import { FLEET, motionFor } from '@/config/fleet.catalog';
+import { aircraftModel, motionFor } from '@/config/fleet.catalog';
 import { flightInstruments } from '../flight-instruments';
 import { useUi } from '@/i18n/LanguageProvider';
 import { FlybyDialog } from '../atlas/FlybyDialog';
@@ -7,24 +8,27 @@ import { describeFrame, type FlightFrame } from '@/navigation/flight-frame';
 import { DeviceStorage } from './DeviceStorage';
 import { ReleaseMenu } from './ReleaseMenu';
 import { LanguagePicker } from '../LanguagePicker';
-import { useFlightContext } from '@engine/core/FlightContext';
+import { useMenuPad } from '../park/park-navigation';
+import { Keycap } from '../Keycap';
+import { usePausedDialog } from '../use-paused-dialog';
 import { Button } from '@ui-sdk/react/button';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs';
 import {
   ArrowUpRight,
+  ArrowLeft,
   Camera,
-  CloudSun,
   Compass,
   Database,
-  Headphones,
   Images,
-  Monitor,
+  BookOpen,
+  UserRound,
   Plane,
   Play,
-  SlidersHorizontal,
+  Settings as SettingsIcon,
+  Shirt,
   Share2,
 } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { preferences } from '@/platform/storage/preferences';
 import { HOME_URL } from '@/platform/paths';
 import { overflight } from '@/navigation/overflight';
@@ -36,22 +40,30 @@ import { Attribution, Signature } from '../Controls';
 import { Destinations } from '../atlas/Destinations';
 import { FlightOptions, Conditions, Graphics, type OptionProps } from './FlightOptions';
 import { Hangar } from '../hangar/Hangar';
+import { Records } from '../records/Records';
+import { Character } from '../wardrobe/Character';
+import { labels } from '../wardrobe/labels';
+import { isSetting, Settings, settingsTitle, type Setting } from './Settings';
+import { Wardrobe } from '../wardrobe/Wardrobe';
+import { defaultProfile } from '@/gameplay/wardrobe';
 
-const tabs = [
+const destinations = [
   ['atlas', Compass],
   ['hangar', Plane],
-  ['flight', SlidersHorizontal],
-  ['conditions', CloudSun],
-  ['audio', Headphones],
-  ['graphics', Monitor],
+  ['character', UserRound],
+  ['wardrobe', Shirt],
   ['album', Images],
+  ['records', BookOpen],
+  ['settings', SettingsIcon],
 ] as const;
-export type Page = (typeof tabs)[number][0];
+type Section = (typeof destinations)[number][0];
+export type Page = Exclude<Section, 'settings'> | Setting;
 interface MenuProps extends OptionProps {
   note: ReactNode;
   page: Page;
   setPage: (page: Page) => void;
   close: () => void;
+  back: (() => void) | undefined;
   snap: () => Promise<void>;
   activeId: string | null;
   version: number;
@@ -61,9 +73,10 @@ interface MenuProps extends OptionProps {
 
 export function FlightMenu({
   note,
-  page,
+  page: requestedPage,
   setPage,
   close,
+  back,
   handle,
   params,
   telemetry,
@@ -73,8 +86,27 @@ export function FlightMenu({
   quality,
   radio,
 }: MenuProps) {
-  const { t, format } = useUi();
-  const { viewportControls } = useFlightContext();
+  const { t, format, locale } = useUi();
+  const { modal, wasPaused } = usePausedDialog();
+  const dismiss = back ?? close;
+  const { cap } = useInputHints();
+  const backTitle = t(back ? 'park.pauseBack' : wasPaused ? 'menu.return' : 'menu.resume');
+  useMenuPad(modal, dismiss);
+  const status = handle.getAircraftAction?.();
+  const equipped = !!(handle.getProfile || handle.getOutfit);
+  const tabs = destinations.filter(([id]) => id !== 'wardrobe' || equipped);
+  const page = requestedPage === 'wardrobe' && !equipped ? 'character' : requestedPage;
+  const section = isSetting(page) ? 'settings' : page;
+  function visit(id: Section) {
+    setPage(id === 'settings' ? 'flight' : id);
+  }
+  function title(id: Section, compact = false) {
+    if (id === 'settings') return settingsTitle[locale];
+    if (id === 'records') return t('records.title');
+    if (id === 'wardrobe') return labels[locale].wardrobe;
+    const key = id === 'character' ? 'wardrobe' : id;
+    return t(compact ? `compact.${key}` : `tabs.${key}`);
+  }
   const [sharing, setSharing] = useState<{ frame: FlightFrame; initial?: string }>();
   const currentFrame = () => ({
     ...describeFrame(
@@ -87,25 +119,19 @@ export function FlightMenu({
   });
   const [storage, setStorage] = useState(false);
   const [recent, setRecent] = useState(preferences.recent.read);
-  const modal = useRef<HTMLDialogElement>(null);
-  const [wasPaused] = useState(() => viewportControls.state.paused);
-  useLayoutEffect(() => {
-    const el = modal.current!;
-    el.showModal();
-    viewportControls.setPaused(true);
-    return () => {
-      el.close();
-      viewportControls.setPaused(wasPaused);
-    };
-  }, [viewportControls, wasPaused]);
   useLayoutEffect(() => {
     const active = modal.current?.querySelector<HTMLButtonElement>(
-      '[data-destination-tab="' + page + '"]',
+      '[data-menu-tab="' + section + '"]',
     );
     active?.focus({ preventScroll: true });
-    active?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [page]);
+    active?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [section, modal]);
   const options = { handle, params, telemetry };
+  const profile = () =>
+    handle.getProfile?.() ?? {
+      ...defaultProfile,
+      outfit: { ...defaultProfile.outfit, ...handle.getOutfit?.() },
+    };
   const pane = () => {
     switch (page) {
       case 'atlas':
@@ -121,6 +147,27 @@ export function FlightMenu({
             }}
           />
         );
+      case 'character':
+        return (
+          <Character
+            profile={profile()}
+            onChange={handle.setProfile}
+            inspect={handle.inspectGear}
+            onWardrobe={equipped ? () => setPage('wardrobe') : undefined}
+            onRecords={() => setPage('records')}
+          />
+        );
+      case 'wardrobe':
+        return (
+          <Wardrobe
+            inspect={handle.inspectGear}
+            activity={status?.activeExperience}
+            profile={profile()}
+            onChange={(next) =>
+              handle.setProfile?.(next) ?? handle.setOutfit?.(next.outfit) ?? false
+            }
+          />
+        );
       case 'hangar':
         return <Hangar handle={handle} aircraft={params.aircraft} />;
       case 'flight':
@@ -131,6 +178,8 @@ export function FlightMenu({
         return <Graphics handle={handle} quality={quality} />;
       case 'audio':
         return <AudioPanel {...options} radio={radio} />;
+      case 'records':
+        return <Records key={version} />;
       case 'album':
         return (
           <Album
@@ -154,7 +203,7 @@ export function FlightMenu({
           e.target === e.currentTarget &&
           !e.currentTarget.querySelector('[role="dialog"][data-open]')
         )
-          close();
+          dismiss();
       }}
       onKeyDown={(event) => {
         if (
@@ -168,14 +217,20 @@ export function FlightMenu({
           event.repeat
         )
           return;
+        if ((event.code === APP_KEYS.back || event.key === 'Backspace') && !event.shiftKey) {
+          if (event.currentTarget.querySelector('[role="dialog"][data-open]')) return;
+          event.preventDefault();
+          dismiss();
+          return;
+        }
         if (event.code === APP_KEYS.photograph && !event.shiftKey) {
           event.preventDefault();
           void snap();
         }
         if (event.code === 'BracketRight' || event.code === 'BracketLeft') {
           event.preventDefault();
-          const index = tabs.findIndex((tab) => tab[0] === page);
-          setPage(
+          const index = tabs.findIndex((tab) => tab[0] === section);
+          visit(
             tabs[
               (index + tabs.length + (event.code === 'BracketRight' ? 1 : -1)) % tabs.length
             ]![0],
@@ -185,10 +240,10 @@ export function FlightMenu({
     >
       <Tabs
         className="tf-console"
-        value={page}
+        value={section}
         onValueChange={(next) => {
           const tab = tabs.find(([id]) => id === next);
-          if (tab) setPage(tab[0]);
+          if (tab) visit(tab[0]);
         }}
       >
         <header className="tf-menu-top">
@@ -196,7 +251,7 @@ export function FlightMenu({
           <div className="tf-session">
             <span>{format.place(activeId, telemetry.locationLabel)}</span>
             <small>
-              {FLEET[params.aircraft].model} ·{' '}
+              {aircraftModel(params.aircraft, locale)} ·{' '}
               {flightInstruments(motionFor(params.aircraft), format.number).altitude(
                 telemetry.posY,
               )}
@@ -215,26 +270,45 @@ export function FlightMenu({
           <LanguagePicker />
           <Button
             className="tf-resume"
-            aria-label={t(wasPaused ? 'menu.return' : 'menu.resume')}
-            onClick={close}
+            aria-keyshortcuts={'Escape ' + keycap(APP_KEYS.back)}
+            aria-label={backTitle}
+            onClick={dismiss}
           >
-            <Play fill="currentColor" size={13} />
-            <span>{t(wasPaused ? 'menu.return' : 'menu.resume')}</span>
-            <kbd>Esc</kbd>
+            {back ? <ArrowLeft size={16} /> : <Play fill="currentColor" size={13} />}
+            <span>{backTitle}</span>
+            <Keycap keys="Escape B" pad="flaps">
+              {cap('Esc', 'flaps')}
+            </Keycap>
           </Button>
         </header>
-        <TabsList className="tf-tabs tf-tab-strip" aria-label={t('menu.settings')}>
+        <TabsList className="tf-tabs tf-tab-strip" aria-label={t('menu.title')}>
           {tabs.map(([id, Icon]) => (
-            <TabsTab key={id} value={id} data-destination-tab={id} aria-label={t(`tabs.${id}`)}>
-              <Icon size={17} />
-              <span>{t(`tabs.${id}`)}</span>
-              <span className="tf-compact-label">{t(`compact.${id}`)}</span>
+            <TabsTab
+              key={id}
+              value={id}
+              data-menu-tab={id}
+              data-destination-tab={
+                id === 'settings' ? (section === 'settings' ? undefined : 'flight') : id
+              }
+              aria-label={title(id)}
+              title={title(id)}
+            >
+              <Icon size={18} aria-hidden="true" />
+              <span>{title(id)}</span>
+              <span className="tf-compact-label">{title(id, true)}</span>
             </TabsTab>
           ))}
         </TabsList>
         {tabs.map(([id]) => (
           <TabsPanel key={id} className="tf-main" value={id} tabIndex={-1}>
-            {page === id && pane()}
+            {section === id &&
+              (isSetting(page) ? (
+                <Settings value={page} onChange={setPage}>
+                  {pane()}
+                </Settings>
+              ) : (
+                pane()
+              ))}
           </TabsPanel>
         ))}
         <footer className="tf-footer">

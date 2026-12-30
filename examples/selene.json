@@ -1,0 +1,73 @@
+{
+  "duration": 13,
+  "initialShot": 1,
+  "cues": [
+    {
+      "at": 0,
+      "call": "setAircraft",
+      "args": ["selene"]
+    },
+    {
+      "at": 0,
+      "call": "teleportToLocation",
+      "spanMeters": 24000,
+      "args": [
+        {
+          "label": "Alps",
+          "lat": 47.2,
+          "lon": 7.6,
+          "headingDeg": 341
+        }
+      ]
+    },
+    {
+      "at": 0,
+      "call": "setTimeOfDay",
+      "args": [22, 104]
+    },
+    {
+      "at": 0,
+      "call": "setAutopilot",
+      "args": [true]
+    },
+    {
+      "at": 0,
+      "shot": 1
+    },
+    {
+      "at": 0.1,
+      "duration": 3.6,
+      "orbit": [72, -21],
+      "zoom": -34
+    },
+    {
+      "at": 3.9,
+      "call": "setTimeOfDay",
+      "args": [22, 215]
+    },
+    {
+      "at": 3.9,
+      "shot": 3
+    },
+    {
+      "at": 4,
+      "duration": 2.65,
+      "orbit": [-24, 9],
+      "zoom": -26
+    },
+    {
+      "at": 6.8,
+      "call": "setTimeOfDay",
+      "args": [-5, 266]
+    },
+    {
+      "at": 6.8,
+      "call": "triggerAircraftAction"
+    },
+    {
+      "at": 8.2,
+      "hold": "W",
+      "duration": 3.4
+    }
+  ]
+}

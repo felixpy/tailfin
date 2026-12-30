@@ -1,7 +1,10 @@
 import type { Messages } from './en';
+import { park } from '../park/zh-cn';
+import { records } from '../records/zh-cn';
 export { places } from '../places/zh-cn';
 
 export const messages = {
+  records,
   space: {
     title: '本地存储',
     total: '预计占用',
@@ -80,7 +83,10 @@ export const messages = {
     brand: '环球飞行模拟器',
     photograph: '拍照',
   },
+  park,
   tabs: {
+    park: '玩法',
+    wardrobe: '角色',
     atlas: '世界地图',
     hangar: '机库',
     flight: '飞行',
@@ -90,6 +96,8 @@ export const messages = {
     album: '相册',
   },
   compact: {
+    park: '项目',
+    wardrobe: '角色',
     atlas: '地图',
     hangar: '机库',
     flight: '飞行',
@@ -128,6 +136,7 @@ export const messages = {
     open: '打开飞行菜单',
     album: '打开相册',
     toggle: '显示或隐藏飞行信息',
+    interface: '显示或隐藏界面',
     fullscreen: '切换全屏',
     shutter: '闪电抓拍',
     cancelFlash: '取消闪电抓拍',
@@ -147,6 +156,7 @@ export const messages = {
     cancel: '按 Shift + {{key}} 取消',
     floor: '最低安全高度 {{height}}',
   },
+  traffic: { title: '空中偶遇', off: '关闭', low: '偶尔', normal: '正常', high: '频繁' },
   flight: {
     controls: '飞行控制',
     manual: '手动',
@@ -166,6 +176,9 @@ export const messages = {
     release: '松开后自动恢复水平飞行',
     hold: '松开后保持当前坡度和俯仰角',
     selected: '目标高度',
+    minimum: '最低',
+    cruise: '巡航',
+    maximum: '最高',
     clearance: '受地形限制，保持 {{height}}',
     flaps: '襟翼',
     gearUp: '已收起',
@@ -178,15 +191,8 @@ export const messages = {
     hud: '飞行信息栏',
     hudHelp: '显示航向、高度、速度及飞行引导',
   },
-  handling: {
-    assisted: '辅助',
-    advanced: '进阶',
-  },
-  response: {
-    gentle: '柔和',
-    standard: '标准',
-    quick: '灵敏',
-  },
+  handling: { assisted: '辅助', advanced: '进阶' },
+  response: { gentle: '柔和', standard: '标准', quick: '灵敏' },
   flaps: {
     up: '收起',
     half: '半放',
@@ -197,6 +203,7 @@ export const messages = {
     portrait: '特写',
     chase: '尾随',
     cockpit: '驾驶舱',
+    controlRoom: '控制室',
     wing: '翼尖',
     window: '舷窗',
     airToAir: '空中伴飞',
@@ -220,7 +227,12 @@ export const messages = {
     gamepad: '手柄',
     connected: '已连接',
     disconnected: '未连接',
+    activityPhoto: '定格，再按一次拍照',
     sticks: 'LS 为左摇杆，RS 为右摇杆',
+    doubleClick: '双击船体',
+    inspectHull: '1 号机位看局部',
+    rightDrag: '右键拖动',
+    panHull: '1 号机位平移',
     drag: '拖动',
     look: '环顾四周',
     scroll: '滚轮',
@@ -233,6 +245,7 @@ export const messages = {
     throttle: '加油门 / 收油门',
     gear: '起落架',
     views: '切换视角',
+    monitorFeed: '切换监控画面',
     radio: '切换电台',
     hud: '显示飞行信息',
     pause: '暂停',
@@ -310,7 +323,8 @@ export const messages = {
     mix: '混音',
     unmute: '取消静音',
     mute: '全部静音',
-    effects: '飞机与环境',
+    effects: '游戏音效',
+    reactions: '角色反应声',
     music: '音乐电台',
     localFallback: '播放本地曲目 First Light',
     retry: '重试',
@@ -346,6 +360,8 @@ export const messages = {
     error: '暂时无法加载，请重试。',
   },
   aircraftTypes: {
+    space: '太空飞行器',
+    skypark: '空中乐园',
     mount: '坐骑',
     general: '通用飞机',
     airliner: '客机',

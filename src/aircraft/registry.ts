@@ -56,7 +56,8 @@ export async function loadAirframe<Id extends AircraftId>(
     bag,
     card,
     async loadModel() {
-      const glb = await loadCompressedGLB(ASSET_BASE + '/' + card.assets.model, bag, (ratio) => {
+      const load = environment.loadAsset ?? loadCompressedGLB;
+      const glb = await load(ASSET_BASE + '/' + card.assets.model, bag, (ratio) => {
         if (!bag.isDisposed) onProgress?.(ratio);
       });
       if (bag.isDisposed) throw new Error('Flight closed while loading aircraft');
@@ -66,9 +67,9 @@ export async function loadAirframe<Id extends AircraftId>(
       return glb;
     },
   });
-  if ((frame.action?.id ?? null) !== card.action)
+  if (!environment.exteriorOnly && (frame.action?.id ?? null) !== card.action)
     throw new Error(card.model + ' action does not match the fleet catalog');
   if (!card.markings && !!card.liveries.length !== !!frame.bindLivery)
     throw new Error(card.model + ' livery binding does not match the fleet catalog');
-  return { id, frame: bindStation(id, frame, bag, environment.reflectSky) };
+  return { id, frame: bindStation(id, frame, bag, environment.reflectSky, environment.loadAsset) };
 }

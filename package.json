@@ -44,6 +44,7 @@
     "check": "pnpm format:check && pnpm lint && pnpm lint:py && pnpm test:coverage && pnpm verify && pnpm build && pnpm website:build",
     "playtest": "node scripts/playtest.mjs",
     "playtest:clouds": "node scripts/playtest-clouds.mjs",
+    "playtest:airspace": "node scripts/playtest-airspace.mjs",
     "playtest:fleet": "node scripts/fleet-smoke.mjs"
   },
   "lint-staged": {

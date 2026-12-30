@@ -1,0 +1,154 @@
+.tf-live-score {
+  position: fixed;
+  top: max(3.85vh, env(safe-area-inset-top), 16px);
+  left: max(var(--edge), env(safe-area-inset-left));
+  display: flex;
+  align-items: baseline;
+  isolation: isolate;
+  gap: 1.55em;
+  margin: 0;
+  color: white;
+  font-size: clamp(14px, 1.15vw, 20px);
+  text-shadow: 0 1px 3px #020b17a6;
+  font-variant-numeric: tabular-nums;
+}
+.tf-live-score::before {
+  content: '';
+  position: absolute;
+  inset: -7em -6em -4em -14em;
+  background: radial-gradient(
+    ellipse closest-side at 58% 50%,
+    #06101ecd 0%,
+    #07172973 58%,
+    transparent
+  );
+  z-index: -1;
+}
+.tf-live-score dt {
+  font-size: 0.68em;
+  line-height: 1.25;
+  font-weight: 710;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #e5edf5;
+}
+.tf-live-score dd {
+  margin: 0.12em 0 0;
+  font-size: 1.65em;
+  font-weight: 720;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+.tf-live-score > div:first-child {
+  min-width: 4.85em;
+}
+.tf-live-score [data-combo] {
+  min-width: 3.75em;
+}
+.tf-live-score [data-combo='true'] dd {
+  color: var(--tf-accent);
+}
+.tf-live-score > div:last-child dd {
+  font-weight: 560;
+}
+.tf-ui:is([data-edge='top'], [data-edge='touch'], [data-edge='intro']) .tf-live-score,
+.tf-ui:has(.tf-play-activities:focus-visible) .tf-live-score {
+  translate: 0 50px;
+}
+@media (max-width: 640px), (max-height: 480px) {
+  .tf-live-score {
+    font-size: 12px;
+    gap: 1em;
+  }
+  .tf-live-score > div:first-child {
+    min-width: 4em;
+  }
+  .tf-activity .tf-reward {
+    top: max(calc(env(safe-area-inset-top) + 5em), 18vh);
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tf-live-score {
+    transition: translate 180ms ease-out;
+  }
+  .tf-live-score > div:not(:last-child) dd {
+    animation: tf-score-hit 240ms ease-out;
+    transform-origin: left center;
+  }
+  @keyframes tf-score-hit {
+    from {
+      scale: 1.09;
+      color: var(--tf-glow);
+    }
+  }
+}
+.tf-reward {
+  position: fixed;
+  left: 50%;
+  top: max(env(safe-area-inset-top), 10vh);
+  transform: translateX(-50%);
+  max-width: 90vw;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.42em;
+  line-height: 1.1;
+  font-weight: 650;
+  font-size: clamp(17px, 1.45vw, 25px);
+  white-space: nowrap;
+  letter-spacing: -0.01em;
+  text-shadow:
+    0 1px 3px #040912,
+    0 1px 16px #020811;
+}
+.tf-reward strong,
+.tf-reward b,
+.tf-dive-result strong {
+  color: var(--tf-accent);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.3em;
+}
+.tf-activity
+  .tf-activity-cue
+  :is(.tf-hint-action, .tf-open-target, .tf-dive-preview, .tf-dive-result) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.62em;
+  font-size: 1em;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.tf-hint-action[data-aligned],
+.tf-open-target[data-range] {
+  color: #a3f5d1;
+}
+.tf-activity .tf-dive-preview,
+.tf-activity .tf-dive-result {
+  flex-wrap: wrap;
+}
+.tf-dive-preview small,
+.tf-open-target small {
+  color: #e1ebf6;
+  font-size: 0.85em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tf-reward {
+    animation: tf-earned 1.65s ease both;
+  }
+  @keyframes tf-earned {
+    0% {
+      opacity: 0;
+      translate: 0 0.32em;
+    }
+    10%,
+    76% {
+      opacity: 1;
+      translate: 0 0;
+    }
+    100% {
+      opacity: 0;
+      translate: 0 -0.15em;
+    }
+  }
+}

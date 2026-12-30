@@ -1,4 +1,4 @@
-import { cityBlocks } from './city-geometry';
+import { cityBlocks, cityGeometry } from './city-geometry';
 import type { BlockResult, BlockTile } from './city-tiles';
 import { surfaceEndpoint } from '../streaming/surface-tiles';
 
@@ -16,7 +16,12 @@ async function metadata() {
 }
 async function request(tile: BlockTile, controller: AbortController) {
   const { signal } = controller;
-  const reply: BlockResult = { key: tile.key, meters: tile.meters, mesh: null };
+  const reply: BlockResult = {
+    key: tile.key,
+    meters: tile.meters,
+    mesh: null,
+    detailed: !!tile.detailed,
+  };
   try {
     endpoint ??= metadata();
     const root = await endpoint;
@@ -29,16 +34,19 @@ async function request(tile: BlockTile, controller: AbortController) {
     });
     if (!response.ok || signal.aborted) return;
     const bytes = await response.arrayBuffer();
-    if (!signal.aborted && bytes.byteLength < 6_000_000)
-      reply.mesh = cityBlocks(bytes, tile.meters, tile.key);
+    if (!signal.aborted && bytes.byteLength < 6_000_000) {
+      const nearby = tile.detailed ? cityGeometry() : undefined;
+      reply.mesh = cityBlocks(bytes, tile.meters, tile.key, nearby);
+      if (nearby?.indices.length) reply.infill = nearby.finish();
+    }
   } catch {
     if (!signal.aborted) endpoint = null;
   } finally {
     if (!signal.aborted) {
-      const mesh = reply.mesh;
-      globalThis.postMessage(reply, {
-        transfer: mesh ? [mesh.vertices.buffer, mesh.indices.buffer] : [],
-      });
+      const transfer: Transferable[] = [];
+      for (const mesh of [reply.mesh, reply.infill])
+        if (mesh) transfer.push(mesh.vertices.buffer, mesh.indices.buffer);
+      globalThis.postMessage(reply, { transfer });
     }
     if (running.get(tile.key) === controller) running.delete(tile.key);
     pump();

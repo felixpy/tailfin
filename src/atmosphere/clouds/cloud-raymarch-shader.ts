@@ -52,8 +52,8 @@ import type { CloudVolume } from './cloud-volume';
 
 type Scalar = THREE.Node<'float'>;
 
-const intersectLayer = Fn(([y, dy, bottom, top]: [Scalar, Scalar, Scalar, Scalar]) => {
-  const a = dy.mul(dy).oneMinus().mul(EARTH_CURVATURE_FACTOR).toConst();
+export function intersectLayer(y: Scalar, dy: Scalar, bottom: Scalar, top: Scalar, vertical = dy) {
+  const a = vertical.mul(vertical).oneMinus().mul(EARTH_CURVATURE_FACTOR).toConst();
   const disc = (level: Scalar) => dy.mul(dy).add(a.mul(4).mul(level.sub(y)));
   const upperD = disc(top).toConst();
   const lowerD = disc(bottom).toConst();
@@ -90,7 +90,7 @@ const intersectLayer = Fn(([y, dy, bottom, top]: [Scalar, Scalar, Scalar, Scalar
     min(entry, float(MAX_CLOUD_DIST)),
     valid.select(min(end, float(MAX_CLOUD_DIST)), float(0)),
   );
-});
+}
 
 export function buildCloudRaymarchMaterial(
   rawMaterial: THREE.NodeMaterial,

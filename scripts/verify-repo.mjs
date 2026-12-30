@@ -135,6 +135,28 @@ function follow(node) {
   for (const dep of graph.get(node) ?? []) follow(dep);
 }
 follow('src/main.tsx');
+
+const fixtures = [
+  ['selene-capsule-recovery', 'builtin/selene/capsule'],
+  ['freedive', 'builtin/skypark/freedive'],
+  ['pool-shaft', 'sdk/pool/shaft'],
+  ['selene-elevator-track', 'sdk/orbital/elevator-terminal'],
+  ['selene-elevator-track', 'sdk/orbital/elevator-model-trolleys'],
+  ['selene-elevator-track', 'sdk/orbital/elevator-model-track'],
+];
+const client = new Set(reached);
+for (const [test, module] of fixtures) {
+  const path = 'src/plugins/' + module + '.ts';
+  if (!graph.has(path)) continue;
+  assert(!client.has(path), path + ' is a regression fixture and cannot enter the flight bundle');
+  const suite = join(root, 'tests', test + '.test.ts');
+  const imports = ts.preProcessFile(read(suite), true, true).importedFiles;
+  assert(
+    imports.some(({ fileName }) => fileName === '@/plugins/' + module),
+    suite + ' must exercise ' + path,
+  );
+  follow(path);
+}
 assert.deepEqual(
   src.filter((f) => !f.endsWith('.d.ts') && !reached.has(f)),
   [],

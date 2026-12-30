@@ -295,6 +295,17 @@ function createTrimOrInteriorLeatherMaterial(
     const combinedHeight = mix(nappa.height, carpet.height, carpetMask);
     const combinedRelief = mix(float(0.0006), float(0.0012), carpetMask);
     procNormalView = proceduralBumpNormal(combinedHeight, combinedRelief);
+  } else {
+    const crown = p.sub(vec3(-0.009, 0.139, -0.019)).div(vec3(0.048, 0.017, 0.024));
+    const grip = vec3(abs(p.x).sub(p.y.mul(0.46)).sub(0.032), p.y.sub(0.078), p.z.sub(0.135)).div(
+      vec3(0.038, 0.074, 0.042),
+    );
+    const contact = length(crown).min(length(grip)).add(nappa.height.mul(0.14));
+    const pressure = smoothstep(0.45, 1.13, contact).oneMinus();
+    procRough = mix(nappa.roughness, float(0.284), pressure);
+    procSheen = nappa.sheen.mul(pressure.mul(-0.54).add(1));
+    procColor = mix(nappa.baseColor, color(0x544537), pressure.mul(0.39));
+    procNormalView = proceduralBumpNormal(nappa.height, pressure.mul(-0.00041).add(0.0006));
   }
 
   const mat = new THREE.MeshPhysicalNodeMaterial({

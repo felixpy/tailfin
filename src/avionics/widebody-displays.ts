@@ -84,23 +84,26 @@ export function createAirbusDisplays(bag: DisposableBag) {
     c.fillRect(0, 384, 2560, 384);
     c.save();
     c.translate(0, 384);
-    label(c, 'F-PLN    FROM     ' + f.locationTag, 22, 31, cyan, 19, 'left');
+    label(c, 'F-PLN    FROM', 22, 31, cyan, 19, 'left');
+    c.fillText(f.locationTag, 218, 31, 271);
     stroke(c, 15, 60, 491, 60);
-    label(c, 'WAYPOINT          TRK     SPD     ALT', 19, 84, white, 17, 'left');
-    label(c, f.locationLabel.toUpperCase().slice(0, 15), 23, 120, green, 17, 'left');
-    label(
-      c,
-      id(f.headingDeg) + '     ' + id(f.tasKt) + '    FL' + id(f.altFt / 100),
-      261,
-      120,
-      green,
-      17,
-      'left',
-    );
-    label(c, f.activeWaypoint.slice(0, 21), 22, 170, green, 16, 'left');
+    for (const [column, value, x] of [
+      ['TRK', id(f.headingDeg), 309],
+      ['SPD', id(f.tasKt), 373],
+      ['ALT', 'FL' + id(f.altFt / 100), 455],
+    ] as const) {
+      label(c, column, x, 84, white, 17);
+      label(c, value, x, 120, green, 17);
+    }
+    const position = f.locationLabel.trim().toUpperCase();
+    const waypoint = f.activeWaypoint.trim().toUpperCase();
+    label(c, 'WAYPOINT', 22, 84, white, 17, 'left');
+    c.fillStyle = green;
+    c.fillText(position, 22, 120, 254);
+    if (waypoint && waypoint !== position) c.fillText(waypoint, 22, 170, 467);
     label(c, 'GPS PRIMARY', 251, 259, green, 21);
-    label(c, '< RETURN', 17, 341, cyan, 18, 'left');
-    label(c, 'DIRECT TO >', 492, 341, purple, 18, 'right');
+    label(c, '< RETURN', 17, 309, cyan, 18, 'left');
+    label(c, 'DIRECT TO >', 492, 309, purple, 18, 'right');
     c.restore();
     const d = fcu.ctx;
     d.fillStyle = '#303944';

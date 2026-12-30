@@ -5,9 +5,13 @@ import { CAMERA_SHOTS } from '@/config/constants';
 import {
   APP_KEYS,
   FLIGHT_KEYS,
+  SPORT_KEYS,
+  SPORT_PAD,
   STANDARD_PAD,
+  appShortcuts,
   flightShortcuts,
   gamepadShortcuts,
+  padLabel,
 } from '@/config/flight-controls';
 
 describe('flight control bindings', () => {
@@ -52,30 +56,56 @@ describe('flight control bindings', () => {
     }
     expect(flightShortcuts(jet)).not.toContainEqual(['J', 'riding.wave']);
     expect(flightShortcuts(mount, null, true)).toContainEqual(['J', 'riding.wave']);
-    expect(flightShortcuts(jet, 'airdrop')).toContainEqual(['V', 'action.airdrop']);
+    expect(flightShortcuts(jet, 'airdrop')).toContainEqual(['F', 'action.airdrop']);
     expect(gamepadShortcuts(jet, 'airdrop')).toContainEqual(['D-pad ↓', 'action.airdrop']);
     expect(gamepadShortcuts(jet)).toContainEqual(['D-pad ↑', 'menu.photograph']);
   });
+
+  it.each([
+    ['standard', 'X', 'B'],
+    ['sony', '□', '○'],
+  ] as const)(
+    'keeps the %s shutter distinct from the activity light and flight systems',
+    (layout, gear, flaps) => {
+      expect(appShortcuts()).toContainEqual(['K', 'menu.photograph']);
+      expect(STANDARD_PAD.photograph.button).toBe(12);
+      expect(SPORT_KEYS.light).toBe('KeyT');
+      expect(SPORT_PAD.light).toBe('gear');
+      expect(padLabel(SPORT_PAD.light, layout)).toBe(gear);
+      const equipped = gamepadShortcuts(jet, 'airdrop', layout);
+      expect(equipped).toContainEqual([gear, 'keys.gear']);
+      expect(equipped).toContainEqual(['D-pad ↓', 'action.airdrop']);
+      expect(equipped).toContainEqual(['D-pad ↑', 'menu.photograph']);
+      const fixed = gamepadShortcuts({ ...jet, retractableGear: false }, null, layout);
+      expect(fixed).toContainEqual([`${flaps} / ${gear}`, 'flight.flaps']);
+      expect(fixed).toContainEqual(['D-pad ↑', 'menu.photograph']);
+    },
+  );
 
   it.each(['README.md', 'README.zh-CN.md'])(
     'pairs the same keyboard and controller actions in %s',
     (file) => {
       const rows = readFileSync(file, 'utf8')
-        .replaceAll(/<\/?kbd>|`|\*|\/|\|/g, ' ')
+        .replaceAll(/<\/?kbd>|`|\*/g, '')
+        .replaceAll('十字键', 'D-pad')
         .split('\n')
-        .map((line) => ` ${line.replaceAll(/\s+/g, ' ')} `);
-      const controller = new Map<string, string>(
-        gamepadShortcuts(jet, 'airdrop').map(([key, action]) => [action, key]),
-      );
-      for (const [keyboard, action] of flightShortcuts(jet, 'airdrop', true)) {
-        const keys = [keyboard, controller.get(action)]
-          .filter(Boolean)
-          .join(' ')
-          .replaceAll(' / ', ' ');
-        expect(
-          rows.some((row) => row.includes(` ${keys} `)),
-          `Missing ${action} (${keys})`,
-        ).toBe(true);
+        .filter((line) => line.startsWith('|'))
+        .map((line) => line.split('|').map((cell) => cell.trim().replaceAll(/\s+/g, ' ')));
+      const shortcuts = [
+        ...flightShortcuts(jet, 'airdrop', true),
+        ...appShortcuts().filter(([, action]) => action === 'menu.photograph'),
+      ];
+      for (const layout of ['standard', 'sony'] as const) {
+        const controller = new Map<string, string>(
+          gamepadShortcuts(jet, 'airdrop', layout).map(([key, action]) => [action, key]),
+        );
+        for (const [keyboard, action] of shortcuts) {
+          const row = rows.find((cells) => cells[2] === keyboard);
+          expect(row, `Missing ${action} (${keyboard})`).toBeDefined();
+          for (const key of controller.get(action)?.split(' / ') ?? []) {
+            expect(` ${row?.[3]} `, `${action} (${layout})`).toContain(` ${key} `);
+          }
+        }
       }
     },
   );

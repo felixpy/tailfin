@@ -12,7 +12,7 @@ interface FlightDeck {
   readonly cushion: XYZ;
   readonly left: Contact;
   readonly right: Contact;
-  readonly pedal: XYZ;
+  readonly pedal: readonly [centre: number, halfPitch: number, height: number, station: number];
   readonly lean?: number;
   readonly scale?: number;
 }
@@ -24,26 +24,26 @@ const stations = {
     scale: 0.885,
     left: { control: 'Yoke_L', at: [0.043, 0.014, 0.142], tilt: [-0.24, 0, -0.436] },
     right: { control: 'Throttle_Lever', at: [0, 0.129, -0.025], tilt: palmDown },
-    pedal: [0.127, -0.952, -0.668],
+    pedal: [-0.003, 0.087, -0.769, -0.54],
   },
   airbus: {
     cushion: [-0.026, -0.85, 0.009],
     left: { at: [-0.585, -0.304, -0.404], tilt: [0.168, -0.3, 0] },
     right: { at: [0.487, -0.528, -0.263], tilt: palmDown },
-    pedal: [0.151, -1.217, -0.701],
+    pedal: [-0.007, 0.122, -1.149, -0.78],
   },
   globemaster: {
-    cushion: [0, -0.794, -0.089],
+    cushion: [0, -0.812, -0.068],
     lean: 0.181,
     left: { control: 'ColumnL', at: [0, 0.602, 0.164], tilt: [-0.023, 0.29, 0] },
     right: { control: 'ThrustLevers', at: [-0.059, 0.189, 0.029], tilt: palmDown },
-    pedal: [0.153, -1.176, -0.782],
+    pedal: [0, 0.153, -1.325, -0.789],
   },
   mriya: {
-    cushion: [-0.006, -0.853, -0.045],
+    cushion: [-0.006, -1.123, -0.045],
     left: { control: 'ColumnL', at: [-0.202, 0.134, 0.029], tilt: [0.256, 0, -0.06] },
     right: { control: 'ColumnL', at: [0.202, 0.134, 0.029], tilt: [0.256, 0, 0.06] },
-    pedal: [0.158, -1.211, -0.779],
+    pedal: [-0.006, 0.158, -1.382, -0.832],
   },
 } as const satisfies Record<string, FlightDeck>;
 
@@ -60,14 +60,14 @@ export function cockpitSeat(root: Object3D, profile: keyof typeof stations): Sea
   }
   const anchor = contact({ at: fit.cushion });
   anchor.scale.setScalar(fit.scale ?? 1);
-  const [x, y, z] = fit.pedal;
+  const [centre, x, y, z] = fit.pedal;
   return {
     anchor,
     fixedSightline: true,
     ...(fit.lean && { forwardLeanRad: fit.lean }),
     leftGrip: contact(fit.left),
     rightGrip: contact(fit.right),
-    leftStep: contact({ at: [fit.cushion[0] - x, y, z] }),
-    rightStep: contact({ at: [fit.cushion[0] + x, y, z] }),
+    leftStep: contact({ at: [centre - x, y, z] }),
+    rightStep: contact({ at: [centre + x, y, z] }),
   };
 }

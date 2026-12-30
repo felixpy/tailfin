@@ -93,6 +93,7 @@ async function main() {
       if (n === 179) throw new Error('Flight controls unavailable');
       await sleep(250);
     }
+    await cdp.eval("window.__STAGE__.call('setTraffic','off',0)");
     await cdp.eval("window.__STAGE__.call('setQuality','ultra')");
     await cdp.eval(`window.__STAGE__.call('setShot', ${Number(plan.initialShot)})`);
     await waitForStageReady(cdp, opts.slug, opts.width, opts.height);
@@ -127,7 +128,15 @@ async function main() {
           (c) =>
             c.shot !== undefined ||
             c.spanMeters !== undefined ||
-            ['overfly', 'teleportToLocation', 'setRegion', 'setAircraft', 'reset'].includes(c.call),
+            [
+              'overfly',
+              'teleportToLocation',
+              'setRegion',
+              'setAircraft',
+              'setFormations',
+              'reset',
+              'watchActor',
+            ].includes(c.call),
         );
       if (cut) await cdp.eval("window.__STAGE__.call('endCaptureTake')");
       await applyFrameDirector(cdp, {

@@ -22,6 +22,7 @@ export interface MotionSpawn {
 }
 
 export interface FlightModel {
+  readonly environment: FlightProfile['environment'];
   readonly pose: Readonly<MotionPose>;
   readonly telemetry: FlightTelemetry;
   readonly autopilot: boolean;

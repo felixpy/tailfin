@@ -11,6 +11,8 @@ import {
   type MotionPose,
 } from '@/plugins/sdk';
 import { createFlightModel } from '@/simulation/flight-model';
+import { createWingman } from '@/simulation/wingman';
+import { cruisePose } from '@/gameplay/airspace/routes';
 import { flightInstruments } from '@/ui/flight-instruments';
 import pack from './fixtures/vector-flight/src/manifest';
 
@@ -32,6 +34,45 @@ const neutral: MotionStep = {
 };
 
 describe('SDK-owned integration', () => {
+  it('preserves the incoming flight unless the new driver opts into a fresh cruise', () => {
+    const jet = createFlightModel(LIGHT_CRUISE, sea);
+    jet.spawn({ label: 'Handoff', altM: 6400, exactAltitude: true, headingDeg: 88 });
+    const requested = jet.setTargetAltitude(4200);
+    jet.step({ ...neutral, rollAxis: 1 });
+    const continuous = createFlightModel(motion, sea, jet);
+    expect(continuous.pose).toEqual(jet.pose);
+    expect(continuous.requestedAltitudeM).toBe(requested);
+    const optedIn = { ...motion, enterAtCruise: true };
+    const cruise = createFlightModel(optedIn, sea, jet);
+    const { x, z, yawRad } = jet.pose;
+    expect(cruise.pose).toMatchObject({
+      x,
+      z,
+      yawRad,
+      y: 30000,
+      vy: 0,
+      pitchRad: 0,
+      bankRightRad: 0,
+    });
+    expect(cruise.telemetry.tasKt).toBeCloseTo(320 * MPS_TO_KT);
+    expect(cruise.requestedAltitudeM).toBeNull();
+    const explicit = createFlightModel(optedIn, { ...sea, initialTargetAltM: 25000 });
+    expect(explicit.pose.y).toBe(25000);
+  });
+
+  it('exposes AI intent so a hovering plugin can fly east while looking north', () => {
+    const agent = createWingman(probe.motion, cruisePose(0, 30000, 0, 0, 0), sea.sampleElevation);
+    agent.step({ headingDeg: -270, speedMps: 900, altitudeM: 32000 }, 0.1, 0.1, 'sky-clear');
+    expect(agent.pose.x).toBeCloseTo(50);
+    expect(agent.pose.z).toBeCloseTo(0);
+    expect(agent.pose.y).toBeCloseTo(30010);
+    expect(agent.pose.yawRad).toBeCloseTo(0);
+    agent.rebase(200, 0);
+    agent.step({ headingDeg: 0, speedMps: 0, altitudeM: 30010 }, 0.1, 0.2, 'sky-clear');
+    expect(agent.pose.x).toBeCloseTo(-150);
+    expect(agent.pose.vx).toBeCloseTo(0);
+  });
+
   it('hovers above the v1 ceiling, slides sideways, and reacquires a rebased hold point', () => {
     const a = createFlightModel(probe.motion, sea);
     const b = createFlightModel(probe.motion, sea);
@@ -198,6 +239,7 @@ describe('SDK-owned integration', () => {
     { envelope: undefined },
     { create: undefined },
     { guidance: 'reverse' },
+    { enterAtCruise: 'false' },
     { altitudeSelector: 2 },
     { flaps: 'auto' },
     { instruments: { speed: 'mph' } },

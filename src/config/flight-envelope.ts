@@ -18,6 +18,7 @@ export interface FlightInstruments {
 }
 
 export interface FlightOptions {
+  readonly environment?: 'orbit';
   readonly envelope?: FlightEnvelope;
   readonly instruments?: FlightInstruments;
   readonly guidance?: 'tour' | 'driver' | 'manual';
@@ -73,6 +74,7 @@ export function validateFlightOptions(profile: FlightOptions): void {
   ))
     throw new RangeError('Invalid flight envelope');
   if (
+    (profile.environment !== undefined && profile.environment !== 'orbit') ||
     (guidance !== undefined && !['tour', 'driver', 'manual'].includes(guidance)) ||
     (altitudeSelector !== undefined && typeof altitudeSelector !== 'boolean') ||
     (profile.flaps !== undefined && typeof profile.flaps !== 'boolean')

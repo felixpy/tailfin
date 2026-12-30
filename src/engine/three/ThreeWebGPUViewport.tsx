@@ -3,6 +3,7 @@ import { useFlightContext } from '@engine/core/FlightContext';
 import type { TelemetryFrameStats } from '@engine/core/telemetry';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three/webgpu';
+import { createViewportRenderer } from './viewport-renderer';
 import { disposeObject3D } from './dispose';
 import { WebGPUInitializationError } from './webgpu-error';
 
@@ -119,12 +120,7 @@ export function ThreeWebGPUViewport({
     let currentHeight = height;
     let currentDpr = getDpr(width, height);
 
-    const renderer = new THREE.WebGPURenderer({
-      antialias,
-      alpha,
-      powerPreference: 'high-performance',
-    });
-
+    const renderer = createViewportRenderer({ antialias, alpha });
     renderer.setPixelRatio(currentDpr);
     renderer.setSize(width, height, false);
     renderer.toneMapping = toneMapping;

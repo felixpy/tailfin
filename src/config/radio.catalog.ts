@@ -1,4 +1,30 @@
-import type { RadioStationId, RadioStationSpec } from '@/contracts';
+export type MusicProgram = 'first-light' | 'salt-air' | 'nocturne' | 'driftwood';
+export type RadioStationId =
+  | MusicProgram
+  | 'off'
+  | 'swiss-jazz'
+  | 'swiss-classic'
+  | 'paradise-mellow'
+  | 'paradise-world'
+  | 'radio-paradise';
+
+export type RadioPlaybackState = 'off' | 'connecting' | 'playing' | 'error';
+
+export interface RadioStationSpec {
+  readonly id: RadioStationId;
+  readonly label: string;
+  readonly callsign: string;
+  readonly freqMhz: string;
+  readonly genre: string;
+  readonly streamUrl: string | null;
+  readonly program?: MusicProgram;
+}
+
+export interface RadioStatus {
+  readonly stationId: RadioStationId;
+  readonly volume: number;
+  readonly state: RadioPlaybackState;
+}
 
 export const RADIO_STATIONS: readonly [RadioStationSpec, ...RadioStationSpec[]] = [
   {

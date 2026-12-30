@@ -1,6 +1,38 @@
 import type { DisposableBag } from '@engine/core/disposable';
 import { createPaint } from '@engine/three/canvas-texture';
 import * as THREE from 'three/webgpu';
+import { isMesh } from '../../mesh';
+
+export function engineFinishes(body: THREE.Object3D, bag: DisposableBag) {
+  body.traverse((mesh) => {
+    if (!isMesh(mesh) || !(mesh.material instanceof THREE.MeshStandardMaterial)) return;
+    const m = mesh.material;
+    if (m.name === 'FanEdge' || m.name === 'FanBlade') {
+      const edge = m.name === 'FanEdge';
+      m.color.set(edge ? 0xa6afb6 : 0x57646e);
+      m.roughness = edge ? 0.335 : 0.446;
+      m.metalness = edge ? 0.665 : 0.539;
+    }
+    if (mesh.parent?.name !== 'Nacelles' || (m.name !== 'Thermal' && m.name !== 'Alloy')) return;
+    const shape = bag.track(mesh.geometry.clone());
+    const color = shape.getAttribute('color');
+    const uv = shape.getAttribute('uv');
+    for (let i = 0; i < color.count; i++) {
+      const station = uv.getX(i) * 4.5;
+      if (station < 4.49) continue;
+      const angle = uv.getY(i) * Math.PI * 2;
+      const heat = 0.8 + 0.093 * Math.cos(17 * angle) + 0.064 * Math.cos(6 * angle + 2 * station);
+      const soot = m.name === 'Alloy' ? 0.48 : 1;
+      color.setXYZ(
+        i,
+        color.getX(i) * heat * soot,
+        color.getY(i) * heat * soot * 0.93,
+        color.getZ(i) * heat * soot * 0.876,
+      );
+    }
+    mesh.geometry = shape;
+  });
+}
 
 export function weatherPanels(bag: DisposableBag, skin: THREE.MeshStandardMaterial) {
   const { texture, ctx: c } = createPaint(2048, 768, bag);

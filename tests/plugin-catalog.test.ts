@@ -1,6 +1,8 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
   compatibleRiders,
+  aircraftName,
+  aircraftModel,
   FLEET,
   isPaintable,
   supportsMarkings,
@@ -10,12 +12,63 @@ import {
   supportsActionCamera,
   vehicleSpec,
 } from '@/config/fleet.catalog';
+import { LOCALES } from '@/i18n/language';
 import { vehicles, riders } from '@/plugins/catalog';
 import { composeRiders } from '@/riders/catalog';
 import { registerPlugins } from '@/plugins/registry';
 import type { TailfinPlugin, VehicleSpec, RiderSpec } from '@/plugins/sdk';
 import { createFlightModel, type MotionStep } from '@/simulation/flight-model';
 import { flightEnvelope } from '@/config/flight-envelope';
+import northern from './fixtures/northern-pass/src/manifest';
+
+it('keeps one model code and four localized craft names across all menu languages', () => {
+  const craft = ['sky-gate', 'corona', 'nadir', 'selene'] as const;
+  for (const locale of LOCALES) {
+    const models = craft.map((id) => aircraftModel(id, locale));
+    expect(new Set(models).size).toBe(4);
+    for (const id of craft) {
+      expect(vehicleSpec(id)?.localizedModel?.[locale]).toBeTruthy();
+      expect(aircraftName(id, locale)).toBe(FLEET[id].tag + ' ' + aircraftModel(id, locale));
+    }
+  }
+  expect(craft.map((id) => aircraftName(id, 'zh-CN'))).toEqual([
+    'G-108 天阙',
+    'R-032 日冕',
+    'V-024 探渊',
+    'O-245 望舒',
+  ]);
+});
+
+describe('Airspace packages', () => {
+  it('merges independent extensions and rejects bad callbacks, IDs and cooling periods', () => {
+    const { airspace } = registerPlugins(northern);
+    expect(Object.isFrozen(airspace.behaviors)).toBe(true);
+    expect(airspace.formations['staircase']).toBe(northern.formations.staircase);
+    expect(() => registerPlugins(northern, { ...northern, id: 'second' })).toThrow(
+      'Duplicate formations',
+    );
+    expect(() =>
+      registerPlugins({
+        ...northern,
+        trafficProviders: { constructor: northern.trafficProviders['south-coast'] },
+      }),
+    ).toThrow('identifier');
+    expect(() =>
+      registerPlugins({
+        ...northern,
+        behaviors: {
+          bad: { create: null } as unknown as (typeof northern.behaviors)['gentle-bank'],
+        },
+      }),
+    ).toThrow('Missing create');
+    expect(() =>
+      registerPlugins({
+        ...northern,
+        worldEvents: { bad: { ...northern.worldEvents['north-patrol'], cooldownS: Infinity } },
+      }),
+    ).toThrow('cooldown');
+  });
+});
 
 function pack() {
   const vehicle = {
@@ -168,8 +221,10 @@ describe('vehicle and rider catalogs', () => {
     expect(supportsRiders('sr22t')).toBe(true);
     for (const id of ['sr22t', 'a350-1000', 'c-17', 'an-225'] as const) {
       expect(ridersEnabled(id)).toBe(true);
-      expect(compatibleRiders(id)).toEqual(['robot', 'pilot']);
-      expect(resolveRider(id, undefined)).toBe('robot');
+      expect(compatibleRiders(id)).toEqual(['pilot', 'robot']);
+      expect(resolveRider(id, undefined)).toBeNull();
+      expect(resolveRider(id, 'unknown')).toBeNull();
+      expect(resolveRider(id, 'robot')).toBe('robot');
       expect(resolveRider(id, null)).toBeNull();
       expect(resolveRider(id, 'pilot')).toBe('pilot');
     }

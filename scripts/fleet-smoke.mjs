@@ -6,13 +6,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { catalogModule } from './catalog-module.mjs';
+import { actionProbe, checkFleetAction } from './playtest-flight.mjs';
 import { launchChrome, connectCDP, CHROME_BIN } from './record-showcase/browser-recorder.mjs';
 
 if (process.argv.includes('--help')) {
   console.log(
     'Run from the Tailfin root after pnpm build and pnpm preview.\n' +
       'pnpm playtest:fleet [http://127.0.0.1:4173/]\n' +
-      'Uses CHROME_BIN and PREVIEW_BASE_URL when set. Tests every registered aircraft and camera.',
+      'Uses CHROME_BIN and PREVIEW_BASE_URL when set. Tests every registered aircraft and camera,\n' +
+      'including the V activity menu, experience controls and a complete jump when installed.',
   );
   process.exit(0);
 }
@@ -199,6 +201,22 @@ async function inspect(cdp) {
   assert(start.isWebGPU, 'The scene did not start on WebGPU.');
   assert.equal(start.aircraft, DEFAULT_AIRCRAFT, 'Incorrect default aircraft');
   checkStartup(start.aircraft);
+  const commands = await run('window.__STAGE__.actions()');
+  for (const key of [
+    'setShot',
+    'setAutopilot',
+    'setActionCamera',
+    'getTelemetry',
+    'teleportToLocation',
+    'getAircraftAction',
+    'triggerAircraftAction',
+    'selectActionOption',
+    'startExperience',
+    'endExperience',
+    'selectExperienceView',
+  ])
+    assert(commands.includes(key), 'Missing stage command ' + key);
+  const probe = actionProbe(cdp, waitFor);
   await run('window.__STAGE__.setControlsOpen(true)');
   await waitFor(
     () => run("!!document.querySelector('[data-destination-tab=hangar]')"),
@@ -243,41 +261,25 @@ async function inspect(cdp) {
         );
       }
       console.log('PASS', id, shots.length, 'camera checks');
-      const action = FLEET[id].action;
-      if (!action) {
-        assert.equal(await run("window.__STAGE__.call('getAircraftAction')"), null);
-        assert.equal(await run("window.__STAGE__.call('triggerAircraftAction')"), false);
-        return;
-      }
-      const result = await run(`(async()=>{
-        const stage=window.__STAGE__;
-        const state=()=>stage.call('getAircraftAction');
-        stage.call('setAutopilot',true);
-        stage.call('setActionCamera',true);
-        const started=stage.call('triggerAircraftAction');
-        await stage.stepFrame(1/60);
-        const active=state();
-        const repeated=stage.call('triggerAircraftAction');
-        await stage.stepFrame(0);
-        const paused=state();
-        stage.call('setShot',${JSON.stringify(shots[0].id)});
-        await stage.stepFrame(1/60);
-        return {started,active,repeated,paused,override:state()};
-      })()`);
-      assert.equal(result.started, true);
-      assert.equal(result.repeated, false);
-      assert.equal(result.active.following, vehicleSpec(id)?.primary?.follow ?? true);
-      assert(result.active.busy && result.active.elapsedSeconds > 0);
-      assert.deepEqual(result.paused, result.active);
-      assert(!result.override.following && result.override.busy);
-      assert(result.override.elapsedSeconds > result.active.elapsedSeconds);
-      console.log('PASS', id, action, 'trigger, lockout, pause and camera override');
+      await checkFleetAction(probe, {
+        id,
+        shot: shots[0].id,
+        action: FLEET[id].action,
+        primary: vehicleSpec(id)?.primary,
+        category: FLEET[id].category,
+      });
     } catch (error) {
       const after = await run("window.__STAGE__?.call('getMetrics')?.aircraft").catch(
         () => undefined,
       );
-      const reason = String(error.message).split('\n')[0];
+      const reason = String(error.message).slice(0, 1200);
       errors.push([id, reason, 'selection ' + before + ' -> ' + after].join(' | '));
+      await run(`(() => {
+        document.querySelector('dialog.tf-debrief[open] .tf-return')?.click();
+        const stage = window.__STAGE__;
+        stage.setControlsOpen(false);
+        stage.call('endExperience');
+      })()`);
     }
   }
   let pairs = 0;
@@ -336,6 +338,21 @@ async function inspect(cdp) {
       75000,
     );
     checkStartup(other, choice);
+    const maps = [...requested].filter((path) => path.startsWith('orbit/'));
+    if (FLEET[other].motion.environment === 'orbit') {
+      assert.deepEqual(maps.toSorted(), [
+        'orbit/clouds.webp',
+        'orbit/day.webp',
+        'orbit/night.webp',
+      ]);
+      const stats = await run("window.__STAGE__.call('getMetrics').tileStats");
+      assert.equal(stats.baseTilesTotal, 0, 'Orbital startup requested a terrain preload');
+      assert.equal(stats.detailTilesPending, 0, 'Orbital startup requested detail tiles');
+      assert.equal(supportsCamera(other, 'cockpit'), false);
+      console.log('PASS', other, 'local globe, no streamed terrain or cockpit');
+    } else {
+      assert.deepEqual(maps, [], 'Atmospheric startup requested orbital maps');
+    }
     assert.equal(
       await run("window.__STAGE__.call('getRider'," + JSON.stringify(other) + ')'),
       resolveRider(other, choice),

@@ -41,7 +41,7 @@ export function Album({
   snap: () => Promise<void>;
   close: () => void;
 }) {
-  const { t, format } = useUi();
+  const { t, format, locale } = useUi();
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [composing, setComposing] = useState(false);
   const [currentId, setId] = useState<string>();
@@ -126,7 +126,7 @@ export function Album({
             {formatLatLon(current.lat, current.lon)} · {format.number(Math.round(current.altM))} m
           </p>
           <p>
-            {aircraftName(current.aircraft)} · {t(`weather.${current.weather}`)}
+            {aircraftName(current.aircraft, locale)} · {t(`weather.${current.weather}`)}
           </p>
           <p>
             {current.width} × {current.height} PNG

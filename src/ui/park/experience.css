@@ -1,0 +1,291 @@
+.tf-picker {
+  --tf-padx: clamp(28px, 4.65vw, 119px);
+  --tf-pady: clamp(17px, 3.5dvh, 52px);
+  --park-space: clamp(13px, 2.3dvh, 34px);
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: none;
+  padding: max(env(safe-area-inset-top), var(--tf-pady))
+    max(env(safe-area-inset-right), var(--tf-padx)) max(env(safe-area-inset-bottom), var(--tf-pady))
+    max(env(safe-area-inset-left), var(--tf-padx));
+  background:
+    linear-gradient(110deg, #050e1ceb, #0b1a2dc4 57%, #09172ba3),
+    linear-gradient(0deg, #06101ef7, transparent 60%);
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+  user-select: none;
+}
+.tf-picker[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1710px);
+  grid-template-rows: auto minmax(205px, 1fr);
+  justify-content: center;
+  gap: var(--park-space);
+}
+.tf-picker::backdrop {
+  background: #0915254a;
+  backdrop-filter: blur(16px) saturate(1.18);
+}
+.tf-picker-top {
+  display: flex;
+  gap: clamp(16px, 1.7vw, 29px);
+  align-items: center;
+}
+.tf-picker-top button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 4px;
+  padding-inline: 12px;
+  background: #e3efff0e;
+  border: 1px solid #dce8ff38;
+}
+.tf-picker-top button:hover {
+  color: var(--tf-glow);
+  background: #ffe1ae15;
+  border-color: #ffca8470;
+}
+.tf-picker .tf-picker-top kbd {
+  padding: 0;
+  min-width: 0;
+  font-size: 12px;
+  background: none;
+  border: none;
+  color: inherit;
+}
+.tf-picker-top div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: clamp(27px, min(3vw, 5dvh), 52px);
+  line-height: 1.08;
+  font-weight: 770;
+  letter-spacing: -0.035em;
+}
+.tf-picker-top div:lang(zh) {
+  letter-spacing: 0.01em;
+}
+.tf-picker-top div svg {
+  display: none;
+}
+.tf-picker-top span {
+  margin-inline-start: auto;
+  min-width: 0;
+  font-size: clamp(14px, 1.23vw, 21px);
+  font-weight: 590;
+  color: #d3e3f0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tf-park {
+  container: park / size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--park-space);
+}
+.tf-park-filters {
+  display: flex;
+  flex: none;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: clamp(21px, 2.85cqw, 48px);
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  box-shadow: inset 0 -1px var(--tf-hair);
+}
+.tf-park-filters button {
+  flex: none;
+  position: relative;
+  padding: 0 1px clamp(7px, 1.2cqh, 16px);
+  min-width: 40px;
+  min-height: 40px;
+  font-size: clamp(14px, 1.12cqw, 18px);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--tf-muted);
+}
+.tf-park-filters button:hover {
+  color: white;
+}
+.tf-park-filters button[aria-pressed='true'] {
+  color: var(--tf-accent);
+  box-shadow: inset 0 -3px currentColor;
+}
+.tf-park-filters kbd {
+  align-self: center;
+  margin-bottom: 8px;
+}
+.tf-park-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  gap: clamp(24px, 3cqw, 60px);
+  min-height: clamp(64px, max(9cqh, 5.15cqw), 108px);
+}
+.tf-park-details {
+  max-width: 74ch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tf-park-details span {
+  display: block;
+  color: var(--tf-accent);
+  font-size: clamp(12px, 1cqw, 16px);
+  font-weight: 700;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+.tf-park-details h2 {
+  font-size: clamp(25px, 3cqw, 50px);
+  font-weight: 720;
+  letter-spacing: -0.02em;
+}
+.tf-park-list + .tf-park-preview h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.tf-park-details p {
+  margin-top: 5px;
+  font-size: clamp(14px, 1.17cqw, 18px);
+  line-height: 1.45;
+  text-wrap: pretty;
+  color: #e2eaf2;
+}
+.tf-park-actions {
+  flex: none;
+  display: flex;
+  gap: 11px;
+}
+.tf-park-actions button {
+  gap: 12px;
+  min-height: clamp(48px, 7cqh, 68px);
+  padding-inline: clamp(16px, 1.7cqw, 32px);
+  font-size: clamp(14px, 1.14cqw, 18px);
+  border-radius: 4px;
+  height: auto;
+}
+.tf-park-actions .tf-primary {
+  font-weight: 720;
+}
+.tf-picker .tf-park-actions kbd {
+  font-size: 12px;
+  font-weight: 750;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  padding: 4px 6px;
+}
+.tf-park[data-controller] .tf-park-actions kbd {
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+}
+@media (max-width: 820px), (max-height: 535px) {
+  .tf-picker {
+    --tf-padx: clamp(15px, 3.6vw, 28px);
+    --tf-pady: clamp(8px, 2dvh, 18px);
+    --park-space: clamp(9px, 1.7dvh, 14px);
+  }
+  .tf-picker-top {
+    gap: 12px;
+  }
+  .tf-picker-top div {
+    font-size: clamp(21px, 4.7vw, 26px);
+  }
+  .tf-picker-top button {
+    padding-inline: 8px;
+  }
+}
+@media (pointer: coarse), (max-width: 560px) {
+  .tf-picker .tf-picker-top kbd,
+  .tf-park:not([data-controller]) kbd {
+    display: none;
+  }
+}
+@container park (width < 840px) or (height < 460px) {
+  .tf-park-filters button {
+    min-height: 37px;
+    font-size: 13px;
+  }
+  .tf-park-preview {
+    gap: 14px;
+    min-height: 48px;
+  }
+  .tf-park-details p {
+    font-size: 13px;
+    line-height: 1.38;
+  }
+  .tf-park-actions {
+    gap: 8px;
+  }
+  .tf-park-actions button {
+    min-height: 44px;
+    padding: 7px 13px;
+    font-size: 13px;
+    gap: 7px;
+  }
+  .tf-park-list + .tf-park-preview .tf-park-details span {
+    display: none;
+  }
+}
+@container park (width < 640px) and (height >= 390px) {
+  .tf-park-preview {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .tf-park-details p {
+    display: flex;
+    align-items: center;
+    margin-top: 0;
+    font-size: 14px;
+    min-height: 2.76em;
+  }
+  .tf-park-actions button {
+    flex: 1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@container park (width < 400px) {
+  .tf-park-filters {
+    gap: 3.25cqw;
+    justify-content: space-between;
+  }
+  .tf-park-filters button {
+    min-width: min(38px, 10cqw);
+  }
+}
+@container park (height < 390px) {
+  .tf-park-actions button {
+    white-space: normal;
+    max-width: 22cqw;
+    padding-inline: 9px;
+  }
+  .tf-park-filters button {
+    min-height: 32px;
+    padding-bottom: 5px;
+  }
+  .tf-park-details p {
+    margin-top: 0;
+    max-height: 5.52em;
+    overflow: auto;
+  }
+}

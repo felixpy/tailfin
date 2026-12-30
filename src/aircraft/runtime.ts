@@ -1,4 +1,11 @@
-import type { ActionController, Vehicle, VehiclePose, VehicleSound } from '@/plugins/sdk';
+import type {
+  ActionController,
+  RiderContext,
+  Vehicle,
+  VehiclePose,
+  VehicleContext,
+  VehicleSound,
+} from '@/plugins/sdk';
 import type { RiderSlot } from './riders';
 import type { AircraftActionSound, AircraftActionStatus } from '@/gameplay/aircraft-action';
 import type { DisposableBag } from '@engine/core/disposable';
@@ -18,10 +25,16 @@ import type { AircraftFinish } from '@/config/liveries.catalog';
 import type { PaintRig } from './flight-livery';
 
 export interface AircraftEnvironment {
+  readonly airflow?: VehicleContext['airflow'];
+  readonly outfit?: () => import('@/gameplay/aircraft-action').Outfit;
+  readonly character?: () => import('@/gameplay/characters').CharacterId | undefined;
+  readonly exteriorOnly?: boolean;
+  readonly loadAsset?: typeof import('@engine/three/asset-loader').loadCompressedGLB;
+  readonly loadTexture?: import('./model-library').FlightTextureLoader;
   readonly params: Readonly<FlightSettings>;
   readonly sampleElevation: (x: number, z: number) => number;
   readonly sampleCloudDensity: AtmosphereCloudsHandle['sampleCloudDensityCPU'];
-  readonly reflectSky?: AtmosphereCloudsHandle['reflectSky'];
+  readonly reflectSky?: RiderContext['reflectSky'];
   readonly getSatelliteMapSource: () => SatelliteMapSource | null;
 }
 
@@ -34,13 +47,18 @@ interface AssetContext<Assets extends AircraftDefinition['assets']> extends Airc
 export type AssemblyContext<Id extends AircraftId> = AssetContext<(typeof FLEET)[Id]['assets']>;
 
 export interface AircraftAction extends ActionController {
+  readonly holdCarrier?: boolean;
+  readonly manualView?: boolean;
   readonly id: AircraftActionId;
   readonly sound?: AircraftActionSound | undefined;
   paint?(finish: AircraftFinish): void;
   status(): AircraftActionStatus;
 }
 
-export interface Airframe extends Pick<Vehicle, 'seat' | 'eye' | 'soloPortrait' | 'bindLivery'> {
+export interface Airframe extends Pick<
+  Vehicle,
+  'seat' | 'eye' | 'feed' | 'soloPortrait' | 'bindLivery'
+> {
   readonly root: THREE.Object3D;
   readonly exterior: THREE.Object3D;
   readonly rig?: PaintRig;

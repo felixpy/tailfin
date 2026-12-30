@@ -1,6 +1,8 @@
 import { runInNewContext } from 'node:vm';
 import { lockFlight } from '../scripts/record-showcase/flight-capture.mjs';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { compileFormations } from '@/gameplay/airspace/formations';
+import { airspace } from '@/plugins/catalog';
 import { describe, expect, it } from 'vitest';
 import {
   buildPlan,
@@ -21,6 +23,61 @@ import {
   supportsCamera,
 } from '@/config/fleet.catalog';
 import { REGION_SPAWNS } from '@/config/regions.catalog';
+
+describe('Formation director', () => {
+  it('resolves every guest, action and lens in the mixed formation example', () => {
+    const plan = parsePlan(JSON.parse(readFileSync('examples/formation.json', 'utf8')));
+    const [vehicle] = plan.cues.find((c) => c.call === 'setAircraft').args;
+    const [groups] = plan.cues.find((c) => c.call === 'setFormations').args;
+    const cast = compileFormations(groups, vehicle, airspace);
+    expect(cast.filter((c) => c.vehicle === 'c-17')).toHaveLength(5);
+    expect(cast.filter((c) => c.vehicle === vehicle)).toHaveLength(2);
+    for (const { call, args } of plan.cues) {
+      if (!['actorCommand', 'watchActor'].includes(call) || args[0] === null) continue;
+      const actor = cast.find((c) => c.id === args[0]);
+      expect(actor).toBeDefined();
+      const lens = call === 'watchActor' && args[1] !== 'group' ? args[1] : 'chase';
+      expect(supportsCamera(actor.vehicle, lens)).toBe(true);
+      expect(args[1] !== 'trigger' || FLEET[actor.vehicle].action).toBeTruthy();
+    }
+  });
+  const group = { id: 'a', vehicle: 'sr22t', count: 2 };
+  it('accepts an optional reproducible traffic seed', () => {
+    const cue = { at: 0, call: 'setTraffic', args: ['high', 42] };
+    expect(parsePlan({ duration: 1, cues: [cue] }).cues).toContainEqual(cue);
+  });
+  it('resolves actor IDs in frame order and rejects stale IDs before capture', () => {
+    const cast = { at: 1, call: 'setFormations', args: [[{ ...group, includePlayer: true }]] };
+    const watch = { at: 2, call: 'watchActor', args: ['a/2'] };
+    const tracks = (...cues) => compilePlanTracks(parsePlan({ cues }), 30);
+    expect(() => tracks(watch, cast)).not.toThrow();
+    expect(() => tracks(cast, { ...watch, args: ['a/1'] })).toThrow('Unknown actor a/1');
+    expect(() => tracks(cast, { at: 1.99, call: 'reset' }, watch)).toThrow('Unknown actor a/2');
+    expect(() => tracks(cast, { at: 1.5, call: 'setAircraft', args: ['vesper'] }, watch)).toThrow(
+      'Unknown actor a/2',
+    );
+    expect(() => tracks({ at: 0, call: 'setAircraft', args: ['c-17'] }, cast)).toThrow(
+      'Unexpected player',
+    );
+  });
+  it.each([
+    ['watchActor', ['a/0', 'cockpit']],
+    ['watchActor', ['a/3', 'free']],
+    ['actorCommand', ['a/2', 'takeover']],
+    ['setTraffic', ['constant']],
+    ['setTraffic', ['high', -1]],
+    ['setTraffic', ['low', 0.5]],
+    ['setTraffic', ['normal', 0x100000000]],
+    ['setFormations', [[group, group]]],
+    ['setFormations', [[{ ...group, parent: 'a' }]]],
+    ['setFormations', [[{ ...group, members: [{ offset: [0, 1] }] }]]],
+    ['setFormations', [[{ ...group, includePlayer: true, members: [{ rider: null }] }]]],
+  ])('rejects invalid %s arguments before launching Chrome', (call, args) => {
+    expect(() => parsePlan({ duration: 1, cues: [{ at: 0, call, args }] })).toThrow(
+      /Invalid flight plan/,
+    );
+  });
+});
 
 describe('Flight plans', () => {
   const examples = readdirSync('examples').filter((file) => file.endsWith('.json'));
@@ -191,6 +248,23 @@ describe('Flight plans', () => {
       ),
     ).toThrow(/overlap/);
   });
+  it('requires complete day, night and cloud maps for an orbital take', async () => {
+    const proof = {
+      source: 'orbit',
+      imagery: 3,
+      atlasVersion: 'earth-orbit-v1',
+      dem: 0,
+      surface: 0,
+    };
+    const cdp = { eval: async () => proof };
+    expect(await lockFlight(cdp, 8000)).toEqual(proof);
+    proof.imagery = 2;
+    await expect(lockFlight(cdp, 8000)).rejects.toThrow('Orbital maps failed');
+    proof.imagery = 3;
+    proof.source = 'terrain';
+    await expect(lockFlight(cdp, 8000)).rejects.toThrow('Flight map failed');
+  });
+
   it('locks a new view during a held input without consuming extra simulation time', async () => {
     const steps = [];
     const stage = {

@@ -5,6 +5,11 @@ export async function lockFlight(cdp, spanMeters) {
     await s.stepFrame(0);
     return s.call('beginCaptureTake', ${spanMeters});
   })()`);
+  if (proof?.source === 'orbit') {
+    if (!proof.atlasVersion || proof.imagery !== 3) throw new Error('Orbital maps failed to load');
+    console.log('[capture] Locked orbital day, night and cloud maps');
+    return proof;
+  }
   if (!proof?.atlasVersion || !proof.imagery || !proof.dem || !proof.surface) {
     throw new Error('Flight map failed to load');
   }

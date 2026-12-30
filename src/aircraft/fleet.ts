@@ -1,5 +1,11 @@
-import { isPaintable, isLiveryChoice, ridersEnabled, type RiderId } from '@/config/fleet.catalog';
-import type { DisposableBag } from '@engine/core/disposable';
+import {
+  FLEET,
+  isPaintable,
+  isLiveryChoice,
+  ridersEnabled,
+  type RiderId,
+} from '@/config/fleet.catalog';
+import { DisposableBag } from '@engine/core/disposable';
 import * as THREE from 'three/webgpu';
 import type { VehicleFinish } from '@/config/liveries.catalog';
 import type {
@@ -11,6 +17,8 @@ import type {
 } from '@/contracts';
 import { preferences } from '@/platform/storage/preferences';
 import { createAirframeCache } from './airframe-cache';
+import { createCockpitLights } from './cockpit-lights';
+import { cockpitRooms, createCockpitWarmup } from './cockpit-warmup';
 import { paintFinish, readFinish } from './finish';
 import { bindPaint } from './flight-livery';
 import { createInspection } from './inspection';
@@ -68,6 +76,8 @@ export function createFleet({ disposables, renderer, initialRider, ...environmen
     bag.add(() => covers.delete(id));
     return { ...aircraft, paint };
   });
+  const lights = createCockpitLights(disposables);
+  const cockpit = createCockpitWarmup(renderer, disposables);
 
   function applyFinish(id: AircraftId, value: VehicleFinish, persist = true) {
     const finish = readFinish(id, value);
@@ -76,6 +86,38 @@ export function createFleet({ disposables, renderer, initialRider, ...environmen
     finishes.set(id, finish);
     return !persist || preferences.finish(id).write(finish);
   }
+
+  let fitting: DisposableBag | undefined;
+  disposables.add(() => fitting?.dispose());
+  const inspectGear: NonNullable<
+    import('./hangar-controls').HangarControls['inspectGear']
+  > = async (kit, canvas, signal) => {
+    const { createGearPreview } = await import('./gear-preview');
+    if (signal.aborted || disposables.isDisposed) return;
+    fitting?.dispose();
+    const life = new DisposableBag();
+    fitting = life;
+    const close = () => life.dispose();
+    signal.addEventListener('abort', close, { once: true });
+    life.add(() => {
+      signal.removeEventListener('abort', close);
+      if (fitting === life) fitting = undefined;
+    });
+    try {
+      return await createGearPreview(
+        renderer,
+        canvas,
+        kit,
+        life,
+        environment.loadAsset,
+        environment.character?.(),
+      );
+    } catch (error) {
+      life.dispose();
+      if (!signal.aborted) throw error;
+      return;
+    }
+  };
 
   function getLivery(id: AircraftId) {
     return isPaintable(id) ? getFinish(id).livery : undefined;
@@ -137,14 +179,36 @@ export function createFleet({ disposables, renderer, initialRider, ...environmen
     }
   }
 
-  async function select(id: AircraftId, flight: Pick<FlightDynamicsHandle, 'attachAircraft'>) {
+  async function mountExterior(id: AircraftId, mount: THREE.Object3D) {
+    const lease = cache.acquire(id);
+    try {
+      const { frame } = await lease.ready;
+      const exterior = frame.exterior.clone();
+      exterior.visible = true;
+      mount.add(exterior);
+      return () => {
+        exterior.removeFromParent();
+        lease.release();
+      };
+    } catch (error) {
+      lease.release();
+      throw error;
+    }
+  }
+
+  async function select(
+    id: AircraftId,
+    flight: Pick<FlightDynamicsHandle, 'attachAircraft'>,
+    canCommit?: () => boolean,
+  ) {
     if (disposables.isDisposed) return false;
+    cockpit.pause();
     const lease = cache.acquire(id);
     selecting?.release();
     selecting = lease;
     try {
       const { frame, id: modelId } = await lease.ready;
-      if (selecting !== lease) return false;
+      if (selecting !== lease || (canCommit && !canCommit())) return false;
       if (active?.id === modelId) return true;
       frame.activate?.();
       flight.attachAircraft(frame.root, modelId);
@@ -153,6 +217,10 @@ export function createFleet({ disposables, renderer, initialRider, ...environmen
       active?.frame.root.removeFromParent();
       group.add(frame.root);
       if (frame.action) group.add(frame.action.world);
+      const card = FLEET[modelId];
+      const rooms = card.camera.cockpit ? cockpitRooms(frame) : [];
+      lights.bind(frame, rooms);
+      cockpit.bind(frame, rooms, card.span, () => cache.acquire(modelId).release);
       active?.lease.release();
       active = { id: modelId, frame, lease };
       return true;
@@ -166,12 +234,8 @@ export function createFleet({ disposables, renderer, initialRider, ...environmen
   }
 
   function inspect(id: AircraftId, frame: Airframe, canvas: HTMLCanvasElement) {
-    return createInspection(
-      renderer,
-      canvas,
-      frame,
-      id,
-      isPaintable(id) ? getFinish(id) : undefined,
+    return lights.inspect(() =>
+      createInspection(renderer, canvas, frame, id, isPaintable(id) ? getFinish(id) : undefined),
     );
   }
 
@@ -253,11 +317,18 @@ export function createFleet({ disposables, renderer, initialRider, ...environmen
     get sound() {
       return active?.frame.sound ?? active?.frame.action?.sound;
     },
+    get feed() {
+      return active?.frame.feed;
+    },
     get action() {
       return active?.frame.action;
     },
     preload,
+    mountExterior,
     select,
+    afterPresent(scene: THREE.Scene, camera: THREE.Camera) {
+      if (!selecting) cockpit.afterPresent(scene, camera);
+    },
     hangar: {
       getRider,
       setRider,
@@ -266,10 +337,13 @@ export function createFleet({ disposables, renderer, initialRider, ...environmen
       getLivery,
       setLivery,
       inspectAircraft,
+      inspectGear,
       getAircraftCover,
     },
     update(f: FlightTelemetry, dt: number, elapsed: number, wetness: number, rain: number) {
       active?.frame.update?.(f, dt, elapsed, wetness, rain);
+      lights.update();
+      if (environment.params.cameraMode === 'cockpit') cockpit.pause();
     },
   };
 }

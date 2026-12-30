@@ -8,7 +8,7 @@ export function playThunderBurst(
   pan: number,
   cabin: boolean,
 ) {
-  const { ctx, compressor, brownBuffer, pinkBuffer } = graph;
+  const { ctx, flightBus, brownBuffer, pinkBuffer } = graph;
   const now = ctx.currentTime;
   const level = (0.49 + 0.9 * proximity) * (cabin ? 0.78 : 1);
   function peal(
@@ -36,7 +36,7 @@ export function playThunderBurst(
     env.gain.exponentialRampToValueAtTime(0.0001, t + duration);
     const source = ctx.createStereoPanner();
     source.pan.value = Math.max(-0.78, Math.min(0.78, position));
-    wave.connect(color).connect(env).connect(source).connect(compressor);
+    wave.connect(color).connect(env).connect(source).connect(flightBus);
     wave.addEventListener('ended', () => source.disconnect(), { once: true });
     wave.start(t, 0.4 + Math.random() * 3.48);
     wave.stop(t + duration + 0.024);

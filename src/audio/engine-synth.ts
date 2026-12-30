@@ -1,3 +1,4 @@
+import { outputStage } from './output-stage';
 import { airframeLayers, dropletTexture } from './airframe';
 import type { AirframeMix } from './listener-mix';
 import type { FlightTelemetry } from '@/contracts';
@@ -88,8 +89,10 @@ function createSoftClipCurve(drive = 2.2): Float32Array<ArrayBuffer> {
 export interface AudioGraph {
   readonly ctx: AudioContext;
   readonly output: DynamicsCompressorNode;
+  readonly ceiling: WaveShaperNode;
   readonly airframe: ReturnType<typeof airframeLayers>;
   readonly masterGain: GainNode;
+  readonly flightBus: GainNode;
   readonly compressor: DynamicsCompressorNode;
   readonly isolationFilter: BiquadFilterNode;
   readonly cabinResonance: BiquadFilterNode;
@@ -163,13 +166,11 @@ export function createAudioGraph(
     const masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime(0.0001, now);
 
-    const output = ctx.createDynamicsCompressor();
-    output.threshold.value = -4;
-    output.knee.value = 4;
-    output.ratio.value = 18;
-    output.attack.value = 0.003;
-    output.release.value = 0.16;
-    compressor.connect(airShelf).connect(masterGain).connect(output).connect(ctx.destination);
+    const { output, ceiling } = outputStage(ctx);
+    compressor.connect(airShelf).connect(masterGain).connect(output);
+
+    const flightBus = ctx.createGain();
+    flightBus.connect(compressor);
 
     const isolationFilter = ctx.createBiquadFilter();
     isolationFilter.type = 'lowpass';
@@ -182,7 +183,7 @@ export function createAudioGraph(
     cabinResonance.Q.value = 1.4;
     cabinResonance.gain.setValueAtTime(0, now);
 
-    isolationFilter.connect(cabinResonance).connect(compressor);
+    isolationFilter.connect(cabinResonance).connect(flightBus);
 
     const sources: AudioScheduledSourceNode[] = [];
 
@@ -284,7 +285,7 @@ export function createAudioGraph(
     rainFilter.Q.value = 1.1;
     const rainGain = ctx.createGain();
     rainGain.gain.setValueAtTime(0.0001, now);
-    rainSrc.connect(rainFilter).connect(rainGain).connect(compressor);
+    rainSrc.connect(rainFilter).connect(rainGain).connect(flightBus);
 
     const stallOsc1 = ctx.createOscillator();
     stallOsc1.type = 'square';
@@ -300,14 +301,14 @@ export function createAudioGraph(
     stallGain.gain.setValueAtTime(0.0001, now);
     stallOsc1.connect(stallFilter);
     stallOsc2.connect(stallFilter);
-    stallFilter.connect(stallGain).connect(compressor);
+    stallFilter.connect(stallGain).connect(flightBus);
 
     const avionicsFanOsc = ctx.createOscillator();
     avionicsFanOsc.type = 'sine';
     avionicsFanOsc.frequency.setValueAtTime(242, now);
     const avionicsFanGain = ctx.createGain();
     avionicsFanGain.gain.setValueAtTime(0.0001, now);
-    avionicsFanOsc.connect(avionicsFanGain).connect(compressor);
+    avionicsFanOsc.connect(avionicsFanGain).connect(flightBus);
 
     crankOsc.start(now);
     firingOsc.start(now);
@@ -338,7 +339,7 @@ export function createAudioGraph(
     const airframe = airframeLayers(
       ctx,
       isolationFilter,
-      compressor,
+      flightBus,
       pinkBuffer,
       brownBuffer,
       droplets,
@@ -347,8 +348,10 @@ export function createAudioGraph(
     return {
       ctx,
       output,
+      ceiling,
       airframe,
       masterGain,
+      flightBus,
       compressor,
       isolationFilter,
       cabinResonance,
@@ -405,7 +408,7 @@ export function updateAudioGraphParams(
     0.08,
   );
   g.avionicsFanGain.gain.setTargetAtTime(
-    cabin ? (isImcStorm ? 0.011 : 0.006) : profile ? 0.0001 : 0,
+    cabin ? (isImcStorm ? 0.011 : 0.006) : profile && mix.atmosphere ? 0.0001 : 0,
     now,
     0.12,
   );
@@ -437,7 +440,7 @@ export function updateAudioGraphParams(
   );
   const windVol =
     (0.089 + speedNorm * speedNorm * mix.windGain) * stormWindBoost * (cabin ? 0.88 : 1.0);
-  g.windGain.gain.setTargetAtTime(windVol, now, 0.07);
+  g.windGain.gain.setTargetAtTime(mix.atmosphere ? windVol : 0, now, 0.07);
 
   const cloudNorm = clamp(Math.max(telemetry.inCloud, isImcStorm ? 0.92 : 0), 0, 1);
   g.cloudFilter.frequency.setTargetAtTime(
@@ -445,7 +448,11 @@ export function updateAudioGraphParams(
     now,
     0.09,
   );
-  g.cloudGain.gain.setTargetAtTime(0.0001 + cloudNorm * (isImcStorm ? 0.28 : 0.19), now, 0.1);
+  g.cloudGain.gain.setTargetAtTime(
+    mix.atmosphere ? 0.0001 + cloudNorm * (isImcStorm ? 0.28 : 0.19) : 0,
+    now,
+    0.1,
+  );
 
   g.rainFilter.frequency.setTargetAtTime(
     cabin ? (isImcStorm ? 2260 : 1980) : isImcStorm ? 1360 : 1180,
@@ -454,14 +461,20 @@ export function updateAudioGraphParams(
   );
   g.rainFilter.Q.setTargetAtTime(cabin ? 1.55 : 0.85, now, 0.08);
   g.rainGain.gain.setTargetAtTime(
-    0.0001 + rainNorm * (cabin ? (isImcStorm ? 0.3 : 0.22) : isImcStorm ? 0.2 : 0.14),
+    mix.atmosphere
+      ? 0.0001 + rainNorm * (cabin ? (isImcStorm ? 0.3 : 0.22) : isImcStorm ? 0.2 : 0.14)
+      : 0,
     now,
     0.09,
   );
 
   g.airframe.update(now, mix, telemetry, selectedFlaps);
   const stallBeep =
-    mix.stall && Math.sin(stallPhase * Math.PI * 2) > 0 ? 0.14 : profile ? 0.0001 : 0;
+    mix.stall && Math.sin(stallPhase * Math.PI * 2) > 0
+      ? 0.14
+      : profile && mix.atmosphere
+        ? 0.0001
+        : 0;
   g.stallGain.gain.setTargetAtTime(stallBeep, now, 0.015);
 }
 
@@ -477,7 +490,9 @@ export function disposeAudioGraph(g: AudioGraph): void {
   }
   try {
     g.output.disconnect();
+    g.ceiling.disconnect();
     g.masterGain.disconnect();
+    g.flightBus.disconnect();
     g.compressor.disconnect();
     g.isolationFilter.disconnect();
     g.cabinResonance.disconnect();

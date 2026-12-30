@@ -14,7 +14,9 @@ import {
   smoothstep,
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
+import { reflection } from '@/plugins/sdk/surface';
 import { isMesh } from '../../mesh';
+import type { AircraftEnvironment } from '../../runtime';
 import { AIRCRAFT_MATERIALS, AIRCRAFT_NODES } from '@/config/cirrus-nodes';
 import {
   createCockpitAtlasHandle,
@@ -38,8 +40,8 @@ export interface AircraftMaterialTextures {
   cockpitNormal?: THREE.Texture | null;
   cockpitArm?: THREE.Texture | null;
   propBlur: THREE.Texture;
-  pfdTexture: THREE.CanvasTexture;
-  mfdTexture: THREE.CanvasTexture;
+  pfdTexture: THREE.CanvasTexture | null;
+  mfdTexture: THREE.CanvasTexture | null;
 }
 
 export interface ConfiguredAircraftMaterials {
@@ -80,7 +82,9 @@ function computeScaleRelativeToRoot(obj: THREE.Object3D, root: THREE.Object3D): 
   return scale;
 }
 
-function createCanopyGlass(): THREE.MeshPhysicalNodeMaterial {
+function createCanopyGlass(
+  reflectSky: AircraftEnvironment['reflectSky'],
+): THREE.MeshPhysicalNodeMaterial {
   const glass = new THREE.MeshPhysicalNodeMaterial({
     name: AIRCRAFT_MATERIALS.Mat_CanopyGlass,
     transparent: true,
@@ -98,6 +102,10 @@ function createCanopyGlass(): THREE.MeshPhysicalNodeMaterial {
   glass.colorNode = mix(color(0x1e3544), color(0x0b2330), tint);
   const absorption = materialOpacity.mul(tint.mul(0.54).add(1));
   glass.opacityNode = mix(absorption, float(0.86), grazing);
+  if (reflectSky) {
+    const exterior = smoothstep(0.09, 0.29, materialOpacity);
+    glass.emissiveNode = reflection(reflectSky, [0.081, 0.105, 0.121]).mul(exterior);
+  }
   return glass;
 }
 
@@ -105,6 +113,7 @@ export function configureAircraftMaterials(
   aircraftRoot: THREE.Object3D,
   textures: AircraftMaterialTextures,
   disposables?: DisposableBag,
+  reflectSky?: AircraftEnvironment['reflectSky'],
 ): ConfiguredAircraftMaterials {
   const canopyGlassMaterials: THREE.MeshPhysicalNodeMaterial[] = [];
   const displays: THREE.MeshStandardMaterial[] = [];
@@ -155,7 +164,10 @@ export function configureAircraftMaterials(
 
       const surfaceKind = resolveCockpitSurfaceKind(mat.name, obj);
       if (surfaceKind) {
-        if (surfaceKind === 'metal') {
+        if (!textures.pfdTexture) continue;
+        if (surfaceKind === 'metal' && !obj.geometry.hasAttribute('tangent')) {
+          obj.geometry = obj.geometry.clone();
+          disposables?.track(obj.geometry);
           ensureBrushedMetalTangents(obj.geometry);
         }
         const hasVertexColor = Boolean(obj.geometry.getAttribute('color'));
@@ -170,6 +182,7 @@ export function configureAircraftMaterials(
             name: `${mat.name}_${surfaceKind}`,
           });
           cockpitMaterialCache.set(cacheKey, nodeMat);
+          disposables?.track(nodeMat);
           cockpitPbrMaterials.push(nodeMat);
         }
         nextMats[i] = nodeMat;
@@ -187,6 +200,7 @@ export function configureAircraftMaterials(
         let satin = cabinChrome.get(mat);
         if (!satin) {
           satin = mat.clone();
+          disposables?.track(satin);
           satin.color.setHex(0xa2a4a6);
           satin.metalness = 0.83;
           satin.roughness = 0.27;
@@ -247,7 +261,8 @@ export function configureAircraftMaterials(
         matName === AIRCRAFT_MATERIALS.Mat_CanopyGlass ||
         obj.name === AIRCRAFT_NODES.Canopy_Glass
       ) {
-        const glass = createCanopyGlass();
+        const glass = createCanopyGlass(reflectSky);
+        disposables?.track(glass);
         nextMats[i] = glass;
         replacedAny = true;
         replacedOriginals.add(mat);
@@ -263,8 +278,8 @@ export function configureAircraftMaterials(
           obj.name === AIRCRAFT_NODES.MFD_PFD_Screen;
         mat.color.setHex(0x080b11);
         mat.map = null;
-        mat.emissive.setHex(0xffffff);
         mat.emissiveMap = isPfd ? textures.pfdTexture : textures.mfdTexture;
+        mat.emissive.setHex(mat.emissiveMap ? 0xffffff : 0);
         mat.roughness = 0.29;
         mat.metalness = 0;
         mat.envMapIntensity = 0.16;
@@ -316,7 +331,7 @@ export function configureAircraftMaterials(
   const panelBounce = new THREE.PointLight(0xb8d7ff, 0.02, 0.86, 2);
   panelBounce.position.set(-0.07, 0.08, -0.51);
   panelBounce.name = 'FlightDisplayBounce';
-  aircraftRoot.add(mapLight, mapLight.target, panelBounce);
+  if (textures.pfdTexture) aircraftRoot.add(mapLight, mapLight.target, panelBounce);
   disposables?.add(() => panelBounce.dispose());
   disposables?.add(() => mapLight.dispose());
   return {

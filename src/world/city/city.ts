@@ -1,3 +1,4 @@
+import { createBlockVisibility, nearbyRadius, type Block } from './city-lod';
 import { waitForLayer } from '../streaming/capture-coverage';
 import { sitesNear, type Site } from '../landmarks/landmark-sites';
 import { SITE_BUILDERS } from '../landmarks/landmark-models';
@@ -27,8 +28,12 @@ export function createCity(params: CityLighting, surface: SurfaceMap) {
   const monuments = new Map<Site, THREE.Mesh>();
   let sites: ReturnType<typeof sitesNear> = [];
   const pending = new Map<string, BlockTile>();
-  const blocks = new Map<string, THREE.Mesh | null>();
+  const blocks = new Map<string, Block | null>();
   const retryAt = new Map<string, number>();
+  const visibility = createBlockVisibility(
+    scene,
+    (data) => new THREE.Mesh(geometryFromCity(data), material),
+  );
   let worker: Worker | null = null;
   let projection: ReturnType<typeof cityProjection> = null;
   let x0 = Infinity,
@@ -37,20 +42,36 @@ export function createCity(params: CityLighting, surface: SurfaceMap) {
   let failed = false;
   let budget = 13;
 
-  function received({ data: { key, meters, mesh } }: MessageEvent<BlockResult>) {
+  function received({ data: { key, meters, mesh, infill, detailed } }: MessageEvent<BlockResult>) {
     const tile = pending.get(key);
-    if (!tile || blocks.has(key)) return;
+    if (!tile) return;
     pending.delete(key);
     if (!mesh) {
       retryAt.set(key, performance.now() + 20_000);
+      return;
+    }
+    const existing = blocks.get(key);
+    if (existing) {
+      if (detailed) {
+        existing.detailed = true;
+        if (infill) existing.infill = infill;
+        shadows.invalidate();
+      }
       return;
     }
     if (!mesh.indices.length) {
       blocks.set(key, null);
       return;
     }
-    const object = new THREE.Mesh(geometryFromCity(mesh), material);
+    const object: Block = new THREE.Mesh(geometryFromCity(mesh), material);
+    if (infill) object.infill = infill;
+    object.detailed = !!detailed;
     object.name = 'Buildings ' + key;
+    const pad = meters * 0.04;
+    object.geometry.boundingBox = new THREE.Box3(
+      new THREE.Vector3(-pad, -13, -pad),
+      new THREE.Vector3(meters + pad, 1010, meters + pad),
+    );
     object.position.set(tile.x, 0, tile.z);
     object.scale.set(tile.meters / meters, 1, tile.meters / meters);
     object.frustumCulled = false;
@@ -67,12 +88,17 @@ export function createCity(params: CityLighting, surface: SurfaceMap) {
       if (wanted.has(key)) continue;
       blocks.delete(key);
       if (object) {
+        visibility.remove(object);
         scene.remove(object);
         object.geometry.dispose();
         shadows.invalidate();
       }
     }
-    const work = tiles.filter((tile) => !blocks.has(tile.key) && !retryAt.has(tile.key));
+    const work = tiles.filter((tile) => {
+      if (retryAt.has(tile.key)) return false;
+      const block = blocks.get(tile.key);
+      return block === undefined || (budget >= 13 && block?.detailed === false);
+    });
     const unchanged = pending.size === work.length && work.every((tile) => pending.has(tile.key));
     pending.clear();
     for (const tile of work) pending.set(tile.key, tile);
@@ -85,7 +111,16 @@ export function createCity(params: CityLighting, surface: SurfaceMap) {
         failed = true;
       }
     }
-    worker?.postMessage(work, []);
+    worker?.postMessage(
+      budget >= 13
+        ? work.map((tile) => ({
+            ...tile,
+            meters: tile.meters / (blocks.get(tile.key)?.scale.x ?? 1),
+            detailed: true,
+          }))
+        : work,
+      [],
+    );
   }
   function updateMonuments(x: number, z: number) {
     for (const site of sites) {
@@ -155,11 +190,13 @@ export function createCity(params: CityLighting, surface: SurfaceMap) {
     }
     const { meters } = projection;
     const t = params.uniforms.uElapsed.value;
-    if (!force && t < nextReview && Math.hypot(x - x0, z - z0) < meters * 0.28) return;
+    if (!force && t < nextReview && Math.hypot(x - x0, z - z0) < meters * 0.28) {
+      if (pending.size || blocks.size || retryAt.size || !surface.developedAt(x, z)) return;
+    }
     nextReview = t + 0.8;
     x0 = x;
     z0 = z;
-    shadows.radius.value = meters * (budget >= 13 ? 1.91 : 1.35);
+    shadows.radius.value = meters * (budget >= 13 ? 1.91 : budget >= 7 ? 1.35 : 1);
     const tiles = cityWindow(projection, x, z);
     request(
       tiles
@@ -195,6 +232,8 @@ export function createCity(params: CityLighting, surface: SurfaceMap) {
       return blocks.size;
     },
     setBudget(count: number) {
+      if (count === budget) return;
+      shadows.invalidate();
       budget = count;
       nextReview = 0;
     },
@@ -206,13 +245,11 @@ export function createCity(params: CityLighting, surface: SurfaceMap) {
       elevation: (x: number, z: number) => number,
     ) {
       const p = shadows.focus.value;
-      shadows.render(
-        renderer,
-        scene,
-        material,
-        scene.children.length ? Math.max(0, elevation(p.x, p.y)) : 0,
-        camera.position,
-      );
+      const ground = scene.children.length ? Math.max(0, elevation(p.x, p.y)) : 0;
+      const range = budget >= 13 ? nearbyRadius(camera.position.y - ground) : 0;
+      shadows.closeRadius.value = Math.max(1, range);
+      for (const block of blocks.values()) if (block) visibility.prepare(block, p, range);
+      shadows.render(renderer, scene, material, ground, camera.position);
       reflections.render(
         renderer,
         scene,
@@ -220,6 +257,7 @@ export function createCity(params: CityLighting, surface: SurfaceMap) {
         params.uniforms.uElapsed.value,
         budget >= 13 && surface.hasWater(),
       );
+      if (blocks.size) visibility.cull(camera, blocks.values());
     },
   };
 }

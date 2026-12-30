@@ -1,0 +1,135 @@
+{
+  "initialShot": 1,
+  "duration": 18,
+  "cues": [
+    {
+      "at": 0,
+      "call": "setAircraft",
+      "args": ["vesper"]
+    },
+    {
+      "at": 0,
+      "call": "setRider",
+      "args": ["vesper", null]
+    },
+    {
+      "at": 0,
+      "call": "teleportToLocation",
+      "args": [
+        {
+          "label": "South coast of Iceland",
+          "lat": 63.4985,
+          "lon": -19.063,
+          "headingDeg": 276,
+          "recommendedAltM": 8000
+        }
+      ],
+      "spanMeters": 21200
+    },
+    {
+      "at": 0,
+      "call": "setWeather",
+      "args": ["golden-cumulus"]
+    },
+    {
+      "at": 0,
+      "call": "setFormations",
+      "args": [
+        [
+          {
+            "id": "flight",
+            "vehicle": "vesper",
+            "count": 3,
+            "includePlayer": true,
+            "pattern": "wedge",
+            "mode": "track",
+            "spacingM": 123,
+            "members": [
+              {},
+              {
+                "livery": "rime",
+                "rider": "robot"
+              },
+              {
+                "livery": "verdigris"
+              }
+            ]
+          },
+          {
+            "id": "transport",
+            "vehicle": "c-17",
+            "count": 5,
+            "pattern": "wedge",
+            "parent": "flight",
+            "offset": [4, -37, 345],
+            "spacingM": 108,
+            "mode": "track",
+            "livery": "ash",
+            "rider": "robot"
+          }
+        ]
+      ]
+    },
+    {
+      "at": 0,
+      "call": "watchActor",
+      "args": ["transport/5", "group"]
+    },
+    {
+      "at": 0,
+      "duration": 3.9,
+      "orbit": [-57, 29]
+    },
+    {
+      "at": 4,
+      "call": "watchActor",
+      "args": ["transport/1", "cockpit"]
+    },
+    {
+      "at": 4,
+      "call": "setCockpitLook",
+      "args": [0, 5]
+    },
+    {
+      "at": 7,
+      "call": "watchActor",
+      "args": ["flight/2", "chase"]
+    },
+    {
+      "at": 7,
+      "duration": 2.4,
+      "orbit": [192, 70],
+      "zoom": 118
+    },
+    {
+      "at": 7.9,
+      "call": "actorCommand",
+      "args": ["flight/2", "trigger"]
+    },
+    {
+      "at": 10,
+      "call": "actorCommand",
+      "args": ["flight/2", "dive"]
+    },
+    {
+      "at": 13,
+      "call": "watchActor",
+      "args": ["transport/1", "group"]
+    },
+    {
+      "at": 13,
+      "duration": 3.9,
+      "orbit": [70, -32]
+    },
+    {
+      "at": 14,
+      "call": "actorCommand",
+      "args": ["flight/2", "rejoin"]
+    },
+    {
+      "at": 17,
+      "call": "watchActor",
+      "args": [null]
+    }
+  ]
+}

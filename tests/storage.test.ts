@@ -27,6 +27,19 @@ function device() {
 }
 
 describe('Device settings', () => {
+  it('stores encounter density separately and falls back for invalid levels', () => {
+    const { data } = device();
+    const [key] = storageCatalog.settings.traffic;
+    expect(preferences.traffic.read()).toBe('normal');
+    for (const level of ['off', 'low', 'normal', 'high'] as const) {
+      preferences.traffic.write(level);
+      expect(data.get(key)).toBe(JSON.stringify(level));
+      expect(preferences.traffic.read()).toBe(level);
+    }
+    data.set(key, JSON.stringify('loud'));
+    expect(preferences.traffic.read()).toBe('normal');
+  });
+
   it('isolates finish drafts by model and preserves session changes if storage fills up', () => {
     const { data, store } = device();
     const local = preferences.finish('sr22t');

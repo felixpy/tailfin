@@ -57,7 +57,7 @@ describe('Flight photography', () => {
   });
 });
 
-function flightRecording() {
+function flightRecording(orbit?: Parameters<typeof createFlightCapture>[3]) {
   const proof = {
     dem: 5,
     imagery: 10,
@@ -80,11 +80,39 @@ function flightRecording() {
       typeof createFlightCapture
     >[1],
     draw,
+    orbit,
   );
   return { api, proof, prepareCapture, release, draw, submit };
 }
 
 describe('Fixed-step flight recording', () => {
+  it('locks the local globe without requesting aerial imagery and refuses a mid-take mode change', async () => {
+    const globe = {
+      source: 'orbit' as const,
+      imagery: 3,
+      atlasVersion: 'earth-orbit-v1',
+      dem: 0,
+      surface: 0,
+      lights: 0,
+      buildings: 0,
+      detailZoom: 0,
+      detailMeters: 0,
+    };
+    let inOrbit = true;
+    const { api, prepareCapture, draw } = flightRecording(() =>
+      inOrbit ? Promise.resolve(globe) : undefined,
+    );
+    expect(await api.beginCaptureTake(50_000)).toEqual(globe);
+    expect(await api.prepareCaptureFrame()).toEqual(globe);
+    expect(prepareCapture).not.toHaveBeenCalled();
+    inOrbit = false;
+    await expect(api.prepareCaptureFrame()).rejects.toThrow('Map changed');
+    expect(draw).toHaveBeenCalledTimes(2);
+    api.endCaptureTake();
+    await api.prepareCaptureFrame();
+    expect(prepareCapture).toHaveBeenCalledTimes(2);
+  });
+
   it('waits for the GPU at a cut and keeps one map for subsequent frames', async () => {
     const { api, proof, prepareCapture, draw, submit, release } = flightRecording();
     await expect(api.beginCaptureTake(NaN)).rejects.toThrow('Missing map span');

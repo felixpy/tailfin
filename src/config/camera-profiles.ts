@@ -2,6 +2,25 @@ import type { CameraMode } from '@/contracts';
 
 export const CHASE_ZOOM = { min: 0.18, max: 4 } as const;
 export const CHASE_PAN_LIMIT = 0.56;
+export const INSPECTION = { minM: 3.2, maxSpans: 2, pivotSpans: 0.65 } as const;
+
+export function validInspection(
+  profile: CameraProfile,
+  x: unknown,
+  y: unknown,
+  z: unknown,
+  zoom: number,
+) {
+  return (
+    !!profile.inspectExterior &&
+    typeof x === 'number' &&
+    typeof y === 'number' &&
+    typeof z === 'number' &&
+    Math.hypot(x, y, z) <= profile.formationSpanM * INSPECTION.pivotSpans + 0.001 &&
+    zoom * profile.formationSpanM >= INSPECTION.minM - 0.001 &&
+    zoom <= INSPECTION.maxSpans
+  );
+}
 
 type Offset = readonly [rightM: number, upM: number, aftM: number];
 type WingMount =
@@ -9,6 +28,7 @@ type WingMount =
       readonly kind: 'wing' | 'portrait';
       readonly fStop?: number;
       readonly zoomLiftM?: number;
+      readonly opticalZoom?: boolean;
       readonly eyeM: Offset;
       readonly targetM: Offset;
       readonly fov: number;
@@ -23,6 +43,8 @@ type WingMount =
     };
 
 export interface CameraProfile {
+  readonly landmarks?: boolean;
+  readonly inspectExterior?: boolean;
   readonly formationSpanM: number;
   readonly exterior: Readonly<
     Record<
@@ -31,6 +53,7 @@ export interface CameraProfile {
         readonly distance: number;
         readonly lead: number;
         readonly minAspect?: number;
+        readonly verticalFovDeg?: number;
         readonly yawOffset?: number;
         readonly pitchOffset?: number;
       }
@@ -99,6 +122,7 @@ export const SUPER_HEAVY_CAMERA: CameraProfile = {
 };
 
 export function resolveCamera(profile: CameraProfile, mode: CameraMode): CameraMode {
+  if (profile.landmarks === false && (mode === 'survey' || mode === 'formation')) return 'chase';
   if ((mode === 'cockpit' || mode === 'wing') && !profile[mode]) return 'chase';
   return mode;
 }

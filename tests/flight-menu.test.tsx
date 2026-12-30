@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
+import { noteGamepad } from '@/simulation/input-source';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createAgent, type AgentStep } from '@ui-sdk/react/agent';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { factoryFinish } from '@/aircraft/finish';
 import { FLEET, flightSystems } from '@/config/fleet.catalog';
@@ -22,8 +23,10 @@ import { preferences } from '@/platform/storage/preferences';
 import { Range } from '@/ui/Controls';
 import { FlightHub } from '@/ui/FlightHub';
 import { FlightOptions } from '@/ui/menu/FlightOptions';
+import { AltitudeSelector } from '@/ui/menu/AltitudeSelector';
 import { FlightShortcuts } from '@/ui/menu/FlightShortcuts';
 import { ReleaseMenu } from '@/ui/menu/ReleaseMenu';
+import { Settings, type Setting } from '@/ui/menu/Settings';
 import { Hangar } from '@/ui/hangar/Hangar';
 import { LiveryStudio } from '@/ui/hangar/LiveryStudio';
 import { PhotoCollage } from '@/ui/album/PhotoCollage';
@@ -57,7 +60,10 @@ afterEach(() => {
   approve = false;
 });
 
-async function show(children: ReactNode, role: 'dialog' | 'searchbox' | 'button' = 'dialog') {
+async function show(
+  children: ReactNode,
+  role: 'dialog' | 'searchbox' | 'button' | 'tablist' = 'dialog',
+) {
   const session = await createLanguageSession({ saved: 'en', languages: ['en'], save: () => true });
   render(<LanguageProvider session={session}>{children}</LanguageProvider>);
   await screen.findByRole(role);
@@ -256,6 +262,7 @@ describe('Manual flight handling', () => {
     };
     const handle: Partial<FlightRuntime> = {
       setHandling: vi.fn<FlightRuntime['setHandling']>(),
+      getTraffic: () => 'normal',
       getAircraftAction: () => null,
       getGamepadConnected: () => false,
       getAltitudeState: () => ({
@@ -338,6 +345,70 @@ describe('Manual flight handling', () => {
 });
 
 describe('Flight menu controls', () => {
+  it('keeps focus and selection when the settings rail becomes a touch strip', async () => {
+    const media = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal('matchMedia', () => media);
+    function Layout() {
+      const [category, change] = useState<Setting>('flight');
+      return (
+        <Settings value={category} onChange={change}>
+          {category}
+        </Settings>
+      );
+    }
+    const user = userEvent.setup();
+    await show(<Layout />, 'tablist');
+    const nav = within(screen.getByRole('tablist', { name: 'Settings' }));
+    nav.getByRole('tab', { name: 'Flight', selected: true }).focus();
+    await user.keyboard('{ArrowDown}');
+    const sky = nav.getByRole('tab', { name: 'Weather & time', selected: true });
+    expect(document.activeElement).toBe(sky);
+    act(() => {
+      media.matches = false;
+      media.dispatchEvent(new Event('change'));
+    });
+    expect(document.activeElement).toBe(sky);
+    await user.keyboard('{ArrowRight}');
+    expect(nav.getByRole('tab', { name: 'Audio', selected: true })).toBe(document.activeElement);
+    await user.pointer({ keys: '[TouchA]', target: nav.getByRole('tab', { name: 'Graphics' }) });
+    expect(screen.getByRole('tabpanel', { name: 'Graphics' }).textContent).toBe('graphics');
+  });
+
+  it('updates minimum, cruise and maximum shortcuts and slider units on vehicle changes', async () => {
+    const session = await createLanguageSession({
+      saved: 'en',
+      languages: ['en'],
+      save: () => true,
+    });
+    const onSelect = vi.fn<(meters: number) => void>();
+    const panel = (aircraft: keyof typeof FLEET, targetM: number) => (
+      <LanguageProvider session={session}>
+        <AltitudeSelector profile={FLEET[aircraft].motion} targetM={targetM} onSelect={onSelect} />
+      </LanguageProvider>
+    );
+    const view = render(panel('corona', 10_500));
+    const read = () =>
+      screen.getByRole('slider', { name: 'Selected altitude' }).getAttribute('aria-valuetext');
+    const select = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+    expect(read()).toBe('10,500 m');
+    select(/Minimum 1,000 m/);
+    expect(onSelect).toHaveBeenLastCalledWith(1000);
+    select(/Maximum 12,500 m/);
+    expect(onSelect).toHaveBeenLastCalledWith(12_500);
+    view.rerender(panel('sky-gate', 12_500));
+    expect(read()).toBe('12,500 m');
+    select(/Cruise 12,000 m/);
+    expect(onSelect).toHaveBeenLastCalledWith(12_000);
+    view.rerender(panel('selene', 380_000));
+    expect(read()).toBe('380 km');
+    select(/Maximum 650 km/);
+    expect(onSelect).toHaveBeenLastCalledWith(650_000);
+    view.rerender(panel('sr22t', 650_000));
+    expect(read()).toContain('7,620 m');
+    select(/Cruise 5,486 m/);
+    expect(onSelect.mock.calls.at(-1)![0]).toBeCloseTo(5486.4, 6);
+  });
+
   it('exposes the displayed altitude and unit at each selector stop', () => {
     const slider = (index: number, display: string) => (
       <Range
@@ -356,6 +427,18 @@ describe('Flight menu controls', () => {
     expect(read()).toBe('10,668 m · FL350');
     rerender(slider(29, '12,634 m · 41,450 FT'));
     expect(read()).toBe('12,634 m · 41,450 FT');
+  });
+
+  it('keeps keyboard focus on the selected card when the switch button is disabled', async () => {
+    const { user, handle } = await openHangar();
+    const card = screen.getByRole('region', { name: /SR22T/i });
+    const change = deferred<void>();
+    handle.setAircraft.mockReturnValueOnce(change.promise);
+    await user.click(within(card).getByRole('button', { name: 'Fly' }));
+    expect(handle.setAircraft).toHaveBeenCalledWith('sr22t');
+    expect(document.activeElement).toBe(card);
+    await act(async () => change.resolve());
+    expect(document.activeElement).toBe(card);
   });
 
   it('combines aircraft categories and search without changing the flight', async () => {
@@ -614,7 +697,14 @@ describe('Flight menu controls', () => {
     const keyboard = screen.getByRole('tab', { name: 'Keyboard & mouse', selected: true });
     await waitFor(() => expect(document.activeElement).toBe(keyboard));
     const panel = () => within(screen.getByRole('tabpanel'));
-    expect(panel().getByText('1 3')).toBeDefined();
+    const caps = (selector: string) =>
+      Array.from(screen.getByRole('tabpanel').querySelectorAll(selector), (key) => key.textContent);
+    expect(caps('[data-layout="vertical"] kbd')).toEqual(['W', 'S', 'W', 'S']);
+    expect(caps('[data-layout="horizontal"] kbd')).toEqual(['A', 'D']);
+    expect(caps('[data-layout="floors"] kbd')).toEqual(['↑', '↓']);
+    expect(caps('[data-layout="lateralArrows"] kbd')).toEqual(['←', '→']);
+    expect(caps('[data-layout="yaw"] kbd')).toEqual(['Q', 'E']);
+    expect(caps('kbd').filter((label) => /^\d+$/.test(label ?? ''))).toEqual(['1', '3']);
     expect(panel().getByText('Wave').nextElementSibling?.textContent).toBe(
       keycap(FLIGHT_KEYS.wave),
     );
@@ -627,6 +717,9 @@ describe('Flight menu controls', () => {
     expect(keyboard.getAttribute('aria-selected')).toBe('true');
     await user.keyboard('{ArrowRight}');
     expect(panel().getByRole('status').textContent).toBe('Connected');
+    expect(caps('.tf-keys [data-shape="trigger"]')).toEqual(['RT', 'LT']);
+    expect(caps('.tf-keys [data-shape="stick"]')).toContain('RS');
+    expect(caps('.tf-keys [data-shape="dpad"]')).toContain('←');
     expect(panel().queryByText('Airdrop supplies')).toBeNull();
     expect(panel().getByText('Landing gear').nextElementSibling?.textContent).toBe(
       STANDARD_PAD.gear.name,
@@ -642,6 +735,7 @@ describe('Flight menu controls', () => {
     ['restore', 'Restore Buran'],
   ] as const)('lists the %s command with the right input on each tab', async (command, label) => {
     const user = userEvent.setup();
+    noteGamepad({ index: 0, id: 'Xbox', axes: [0, 0.8], buttons: [] } as unknown as Gamepad);
     await show(
       <FlightShortcuts
         canWave={false}
@@ -662,6 +756,7 @@ describe('Flight menu controls', () => {
 
   it('routes both bindings to flaps on fixed-gear aircraft', async () => {
     const user = userEvent.setup();
+    noteGamepad({ index: 0, id: 'Xbox', axes: [0, 0.8], buttons: [] } as unknown as Gamepad);
     await show(
       <FlightShortcuts
         canWave={false}
@@ -981,6 +1076,12 @@ describe('Flight menu controls', () => {
     await press('Cancel');
     expect(dismiss).toHaveBeenCalledWith();
     expect(handle.applyFinish).not.toHaveBeenCalled();
+  });
+
+  it('labels a shared sky park cockpit view as the control room', async () => {
+    const view = { ...frame, aircraft: 'nadir', shotId: 2 } as const;
+    await show(<FlybyDialog {...flyby()} frame={view} />);
+    expect(screen.getByText('Deepneedle · Control room')).toBeDefined();
   });
 
   it('shares a tagged flight and imports the entire caption', async () => {

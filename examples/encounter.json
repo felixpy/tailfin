@@ -1,0 +1,24 @@
+{
+  "initialShot": 1,
+  "duration": 28,
+  "cues": [
+    { "at": 0, "call": "setAircraft", "args": ["vesper"] },
+    { "at": 0, "call": "setRider", "args": ["vesper", null] },
+    {
+      "at": 0,
+      "call": "teleportToLocation",
+      "args": [
+        {
+          "label": "South coast of Iceland",
+          "lat": 63.4985,
+          "lon": -19.063,
+          "headingDeg": 276,
+          "recommendedAltM": 8000
+        }
+      ],
+      "spanMeters": 21200
+    },
+    { "at": 0, "call": "setWeather", "args": ["golden-cumulus"] },
+    { "at": 0, "call": "setTraffic", "args": ["high", 27] }
+  ]
+}

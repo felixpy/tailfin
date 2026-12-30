@@ -6,6 +6,8 @@ import {
   type GeoTransform,
 } from '../geo-math';
 import { RetryHints, TileRetryCache } from './tile-retry';
+import { LruMap } from './tile-cache';
+import { isDeepWater, pendingDepth } from './tile-layout';
 import { mapCache } from '@/platform/storage/tiles';
 import {
   COLOR_CACHE_MAX_ENTRIES,
@@ -16,62 +18,10 @@ import {
   TERRARIUM_DEM_URL,
   TERRARIUM_ALT_URL,
   TILE_PX,
+  VIIRS_NIGHT_LIGHTS_URL,
 } from '../world-constants';
 
 export type ColorTileImage = ImageBitmap | HTMLCanvasElement;
-
-class LruMap<K, V> {
-  private readonly map = new Map<K, V>();
-  private readonly maxSize: number;
-  private readonly onEvict: ((val: V) => void) | undefined;
-
-  constructor(maxSize: number, onEvict?: (val: V) => void) {
-    this.maxSize = maxSize;
-    this.onEvict = onEvict;
-  }
-
-  get(key: K): V | undefined {
-    const val = this.map.get(key);
-    if (val !== undefined) {
-      this.map.delete(key);
-      this.map.set(key, val);
-    }
-    return val;
-  }
-
-  peek(key: K): V | undefined {
-    return this.map.get(key);
-  }
-
-  set(key: K, val: V): void {
-    const prev = this.map.get(key);
-    if (prev !== undefined) {
-      this.map.delete(key);
-      if (prev !== val) {
-        this.onEvict?.(prev);
-      }
-    }
-    this.map.set(key, val);
-    while (this.map.size > this.maxSize) {
-      const oldestKey = this.map.keys().next().value;
-      if (oldestKey === undefined) break;
-      const oldestVal = this.map.get(oldestKey);
-      this.map.delete(oldestKey);
-      if (oldestVal !== undefined) {
-        this.onEvict?.(oldestVal);
-      }
-    }
-  }
-
-  clear(): void {
-    if (this.onEvict) {
-      for (const val of this.map.values()) {
-        this.onEvict(val);
-      }
-    }
-    this.map.clear();
-  }
-}
 
 function closeColorTileImage(img: ColorTileImage): void {
   if (typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap) {
@@ -96,7 +46,7 @@ export class RealEarthTileLoader {
   private readonly inFlightDem = new Map<string, Promise<Float32Array | null>>();
   private readonly inFlightColor = new Map<string, Promise<ColorTileImage | null>>();
 
-  private readonly queue: Array<{ run: () => void; cancel: () => void }> = [];
+  private readonly queue: Array<{ key: string; run: () => void; cancel: () => void }> = [];
   private activeRequests = 0;
   private disposed = false;
 
@@ -160,6 +110,20 @@ export class RealEarthTileLoader {
     return this.inFlightColor.has(key) ? Infinity : this.colorRetries.retryAt(key);
   }
 
+  recenterCache() {
+    return {
+      getDemCached: this.getDemCached.bind(this),
+      getColorCached: this.getColorCached.bind(this),
+      isDeepWater: this.isDeepWater.bind(this),
+      retryAt: (kind: 'dem' | 'color', key: string) =>
+        (kind === 'dem' ? this.demRetries : this.colorRetries).retryAt(key),
+    };
+  }
+
+  isDeepWater(z: number, x: number, y: number): boolean {
+    return isDeepWater(this, z, x, y);
+  }
+
   getDemCached(z: number, x: number, y: number): Float32Array | undefined {
     if (!isValidTileY(y, z)) return undefined;
     return this.demCache.get(`${z}/${wrapTileX(x, z)}/${y}`);
@@ -205,7 +169,20 @@ export class RealEarthTileLoader {
     }
   }
 
-  private schedule<T>(reqEpoch: number, task: () => Promise<T | null>): Promise<T | null> {
+  prioritize(tiles: readonly { z: number; x: number; y: number }[]) {
+    if (this.queue.length < 2 || !tiles.length) return;
+    const count = Math.floor(MAX_CONCURRENT_REQUESTS / 4);
+    const priority = new Map(
+      tiles.slice(0, count).map(({ z, x, y }, index) => [`${z}/${wrapTileX(x, z)}/${y}`, index]),
+    );
+    this.queue.sort((a, b) => (priority.get(a.key) ?? count) - (priority.get(b.key) ?? count));
+  }
+
+  private schedule<T>(
+    reqEpoch: number,
+    key: string,
+    task: () => Promise<T | null>,
+  ): Promise<T | null> {
     return new Promise<T | null>((resolve) => {
       const run = () => {
         if (this.disposed || reqEpoch !== this.epoch) {
@@ -230,7 +207,7 @@ export class RealEarthTileLoader {
       if (this.activeRequests < MAX_CONCURRENT_REQUESTS) {
         run();
       } else {
-        this.queue.push({ run, cancel });
+        this.queue.push({ key, run, cancel });
       }
     });
   }
@@ -239,7 +216,7 @@ export class RealEarthTileLoader {
     url: string,
     timeoutMs: number,
     epochSignal: AbortSignal,
-    hints: RetryHints,
+    hints?: RetryHints,
   ): Promise<Blob> {
     const reqAbort = new AbortController();
     const onCancel = () => reqAbort.abort();
@@ -253,7 +230,7 @@ export class RealEarthTileLoader {
         signal: reqAbort.signal,
       });
       if (!response.ok) {
-        hints.observe(response);
+        hints?.observe(response);
         throw new Error(`HTTP ${response.status} for ${url}`);
       }
       const blob = await response.blob();
@@ -302,7 +279,7 @@ export class RealEarthTileLoader {
     const reqEpoch = this.epoch;
     const epochSignal = this.epochAbort.signal;
 
-    const promise = this.schedule(reqEpoch, async () => {
+    const promise = this.schedule(reqEpoch, key, async () => {
       const hints = new RetryHints();
       try {
         let blob = await mapCache.getBlob('dem', z, wx, y);
@@ -379,6 +356,58 @@ export class RealEarthTileLoader {
     return promise;
   }
 
+  private requestColor(
+    key: string,
+    task: () => Promise<ColorTileImage | null>,
+    depth?: Promise<unknown>,
+  ) {
+    const existing = this.inFlightColor.get(key);
+    if (existing) return existing;
+    const epoch = this.epoch;
+    const start = () => this.schedule(epoch, key, task);
+    const promise = (depth ? depth.then(start) : start()).finally(() => {
+      if (this.inFlightColor.get(key) === promise) this.inFlightColor.delete(key);
+    });
+    this.inFlightColor.set(key, promise);
+    return promise;
+  }
+
+  loadNightTile(
+    z: number,
+    x: number,
+    y: number,
+    timeoutMs: number,
+  ): Promise<ColorTileImage | null> {
+    if (
+      !Number.isInteger(z) ||
+      z < 6 ||
+      z > 8 ||
+      !Number.isInteger(x) ||
+      !Number.isInteger(y) ||
+      !isValidTileY(y, z)
+    )
+      return Promise.resolve(null);
+    const wx = wrapTileX(x, z);
+    const key = `viirs:${z}/${wx}/${y}`;
+    const cached = this.colorCache.get(key);
+    if (cached) return Promise.resolve(cached);
+    const signal = this.epochAbort.signal;
+    return this.requestColor(key, async () => {
+      const blob = await this.fetchBlobWithTimeout(
+        VIIRS_NIGHT_LIGHTS_URL(z, wx, y),
+        timeoutMs,
+        signal,
+      );
+      const bitmap = await this.decodeBlob(blob);
+      if (signal.aborted || bitmap.width !== TILE_PX || bitmap.height !== TILE_PX) {
+        bitmap.close();
+        return null;
+      }
+      this.colorCache.set(key, bitmap);
+      return bitmap;
+    });
+  }
+
   loadColorTile(
     geo: GeoTransform,
     z: number,
@@ -396,74 +425,69 @@ export class RealEarthTileLoader {
     if (!allowProceduralFallback && this.colorRetries.retryAt(key, requireReal) > performance.now())
       return Promise.resolve(null);
 
-    const existing = this.inFlightColor.get(key);
-    if (existing) return existing;
-
     const reqEpoch = this.epoch;
     const epochSignal = this.epochAbort.signal;
 
-    const promise = this.schedule(reqEpoch, async () => {
-      const hints = new RetryHints();
-      try {
-        let blob = await mapCache.getBlob('sat', z, wx, y);
-        if (!blob) {
-          if (this.disposed || reqEpoch !== this.epoch) return null;
-          try {
-            blob = await this.fetchBlobWithTimeout(
-              ESRI_IMAGERY_URL(z, wx, y),
-              timeoutMs,
-              epochSignal,
-              hints,
-            );
-          } catch {
+    return this.requestColor(
+      key,
+      async () => {
+        const hints = new RetryHints();
+        try {
+          let blob = await mapCache.getBlob('sat', z, wx, y);
+          if (!blob) {
             if (this.disposed || reqEpoch !== this.epoch) return null;
-            if (z <= 14) {
+            if (!requireReal && this.isDeepWater(z, wx, y)) return null;
+            try {
               blob = await this.fetchBlobWithTimeout(
-                EOX_FALLBACK_IMAGERY_URL(z, wx, y),
+                ESRI_IMAGERY_URL(z, wx, y),
                 timeoutMs,
                 epochSignal,
                 hints,
               );
-            } else {
-              throw new Error(`Z${z} imagery unavailable`);
+            } catch {
+              if (this.disposed || reqEpoch !== this.epoch) return null;
+              if (z <= 14) {
+                blob = await this.fetchBlobWithTimeout(
+                  EOX_FALLBACK_IMAGERY_URL(z, wx, y),
+                  timeoutMs,
+                  epochSignal,
+                  hints,
+                );
+              } else {
+                throw new Error(`Z${z} imagery unavailable`);
+              }
             }
+            mapCache.putBlob('sat', z, wx, y, blob);
           }
-          mapCache.putBlob('sat', z, wx, y, blob);
-        }
 
-        if (this.disposed || reqEpoch !== this.epoch) return null;
-        const bitmap = await this.decodeBlob(blob, 'premultiply');
-        if (this.disposed || reqEpoch !== this.epoch) {
-          bitmap.close();
+          if (this.disposed || reqEpoch !== this.epoch) return null;
+          const bitmap = await this.decodeBlob(blob, 'premultiply');
+          if (this.disposed || reqEpoch !== this.epoch) {
+            bitmap.close();
+            return null;
+          }
+          this.realTilesLoaded++;
+          this.colorRetries.delete(key);
+          this.colorCache.set(key, bitmap);
+          return bitmap;
+        } catch {
+          if (this.disposed || reqEpoch !== this.epoch) return null;
+          this.failedTiles++;
+          if (!allowProceduralFallback) {
+            this.colorRetries.defer(key, hints, requireReal);
+            return null;
+          }
+          if (allowProceduralFallback && z <= 10) {
+            const fallback = createFallbackColorTile(geo, z, x, y);
+            this.fallbackColorImages.add(fallback);
+            this.colorCache.set(key, fallback);
+            return fallback;
+          }
           return null;
         }
-        this.realTilesLoaded++;
-        this.colorRetries.delete(key);
-        this.colorCache.set(key, bitmap);
-        return bitmap;
-      } catch {
-        if (this.disposed || reqEpoch !== this.epoch) return null;
-        this.failedTiles++;
-        if (!allowProceduralFallback) {
-          this.colorRetries.defer(key, hints, requireReal);
-          return null;
-        }
-        if (allowProceduralFallback && z <= 10) {
-          const fallback = createFallbackColorTile(geo, z, x, y);
-          this.fallbackColorImages.add(fallback);
-          this.colorCache.set(key, fallback);
-          return fallback;
-        }
-        return null;
-      }
-    }).finally(() => {
-      if (this.inFlightColor.get(key) === promise) {
-        this.inFlightColor.delete(key);
-      }
-    });
-
-    this.inFlightColor.set(key, promise);
-    return promise;
+      },
+      requireReal ? undefined : pendingDepth(this.inFlightDem, z, wx, y),
+    );
   }
 
   dispose(): void {

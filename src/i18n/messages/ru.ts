@@ -1,7 +1,10 @@
 import type { Messages } from './en';
+import { park } from '../park/ru';
+import { records } from '../records/ru';
 export { places } from '../places/ru';
 
 export const messages = {
+  records,
   space: {
     title: 'Хранилище',
     total: 'Примерный объём',
@@ -82,7 +85,10 @@ export const messages = {
     brand: 'Авиасимулятор всего мира',
     photograph: 'Сделать снимок',
   },
+  park,
   tabs: {
+    park: 'Занятия',
+    wardrobe: 'Персонаж',
     atlas: 'Атлас мира',
     hangar: 'Самолёты',
     flight: 'Полёт',
@@ -92,6 +98,8 @@ export const messages = {
     album: 'Альбом',
   },
   compact: {
+    park: 'Занятия',
+    wardrobe: 'Персонаж',
     atlas: 'Карта',
     hangar: 'Парк',
     flight: 'Полёт',
@@ -131,6 +139,7 @@ export const messages = {
     open: 'Открыть меню полёта',
     album: 'Открыть альбом',
     toggle: 'Показать или скрыть HUD',
+    interface: 'Показать или скрыть интерфейс',
     fullscreen: 'Сменить режим экрана',
     shutter: 'Съёмка молнии',
     cancelFlash: 'Отменить съёмку молнии',
@@ -149,6 +158,13 @@ export const messages = {
     waiting: 'В ожидании молнии',
     cancel: 'Shift + {{key}} для отмены',
     floor: 'Минимальная безопасная высота {{height}}',
+  },
+  traffic: {
+    title: 'Воздушный трафик',
+    off: 'Выкл.',
+    low: 'Редкий',
+    normal: 'Обычный',
+    high: 'Частый',
   },
   flight: {
     controls: 'Управление полётом',
@@ -170,6 +186,9 @@ export const messages = {
     release: 'Отпустите управление для выравнивания',
     hold: 'Отпустите управление, чтобы сохранить крен и тангаж',
     selected: 'Заданная высота',
+    minimum: 'Минимум',
+    cruise: 'Крейсерская',
+    maximum: 'Максимум',
     clearance: 'Из-за рельефа сохраняется высота {{height}}',
     flaps: 'Закрылки',
     gearUp: 'Убрано',
@@ -182,15 +201,8 @@ export const messages = {
     hud: 'Полётный HUD',
     hudHelp: 'Курс, высота, скорость и навигация',
   },
-  handling: {
-    assisted: 'С помощью',
-    advanced: 'Продвинутое',
-  },
-  response: {
-    gentle: 'Плавный',
-    standard: 'Обычный',
-    quick: 'Быстрый',
-  },
+  handling: { assisted: 'С помощью', advanced: 'Продвинутое' },
+  response: { gentle: 'Плавный', standard: 'Обычный', quick: 'Быстрый' },
   flaps: {
     up: 'Убраны',
     half: 'Половина',
@@ -201,6 +213,7 @@ export const messages = {
     portrait: 'Портрет',
     chase: 'Сзади',
     cockpit: 'Кабина',
+    controlRoom: 'Пункт управления',
     wing: 'Законцовка крыла',
     window: 'У иллюминатора',
     airToAir: 'Сопровождение',
@@ -224,7 +237,12 @@ export const messages = {
     gamepad: 'Геймпад',
     connected: 'Подключён',
     disconnected: 'Не подключён',
+    activityPhoto: 'Остановить кадр, затем нажать ещё раз для снимка',
     sticks: 'LS — левый стик · RS — правый стик',
+    doubleClick: 'Двойной щелчок',
+    inspectHull: 'Приблизить корпус в виде 1',
+    rightDrag: 'Тянуть правой кнопкой',
+    panHull: 'Сдвинуть камеру в виде 1',
     drag: 'Тянуть',
     look: 'Осмотр',
     scroll: 'Колесо',
@@ -232,11 +250,12 @@ export const messages = {
     bank: 'Крен влево / вправо',
     pitch: 'Поднять / опустить нос',
     rapidPitch: 'Резкий набор / пикирование',
-    level: 'Выровнять самолёт',
+    level: 'Выровнять полёт',
     rudder: 'Рыскание влево / вправо',
     throttle: 'Увеличить / уменьшить тягу',
     gear: 'Шасси',
     views: 'Виды',
+    monitorFeed: 'Сменить канал монитора',
     radio: 'Радио',
     hud: 'Показать HUD',
     pause: 'Пауза',
@@ -315,7 +334,8 @@ export const messages = {
     mix: 'Микшер',
     unmute: 'Включить звук',
     mute: 'Выключить звук',
-    effects: 'Самолёт и погода',
+    effects: 'Звуковые эффекты',
+    reactions: 'Голос персонажа',
     music: 'Музыка',
     localFallback: 'Включить First Light с устройства',
     retry: 'Повторить',
@@ -351,6 +371,8 @@ export const messages = {
     error: 'Недоступно. Повторите попытку.',
   },
   aircraftTypes: {
+    space: 'Космические корабли',
+    skypark: 'Аэропарки',
     mount: 'Верховые',
     general: 'Лёгкие',
     airliner: 'Пассажирские',

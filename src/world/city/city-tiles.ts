@@ -3,12 +3,19 @@ import type { CityMesh } from './city-geometry';
 
 export const CITY_ZOOM = 14;
 export interface BlockTile {
+  detailed?: boolean;
   key: string;
   meters: number;
   x: number;
   z: number;
 }
-export type BlockResult = { key: string; meters: number; mesh: CityMesh | null };
+export type BlockResult = {
+  key: string;
+  meters: number;
+  mesh: CityMesh | null;
+  detailed?: boolean;
+  infill?: CityMesh;
+};
 
 export function cityProjection(lat: number, lon: number) {
   if (isPolarLatitude(lat) || Math.abs(lat) > 74) return null;

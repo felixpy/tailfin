@@ -4,7 +4,10 @@ import { FLEET, type AircraftId } from '@/config/fleet.catalog';
 import { createRiderSlot } from './riders';
 import type { Airframe, AircraftEnvironment } from './runtime';
 
-const stations = new WeakMap<Object3D, Pick<Airframe, 'eye' | 'soloPortrait' | 'riders'>>();
+const stations = new WeakMap<
+  Object3D,
+  Pick<Airframe, 'eye' | 'soloPortrait' | 'riders' | 'exterior'>
+>();
 
 export function stationFor(root: Object3D) {
   return stations.get(root);
@@ -15,6 +18,7 @@ export function bindStation(
   frame: Airframe,
   lifetime: DisposableBag,
   reflectSky: AircraftEnvironment['reflectSky'],
+  loadAsset?: AircraftEnvironment['loadAsset'],
 ): Airframe {
   const definition = FLEET[id].seat;
   if (frame.seat && !definition) throw new Error('Undeclared seat on ' + id);
@@ -33,10 +37,11 @@ export function bindStation(
     }
     seat.anchor.name ||= 'RiderSeat';
     seat.anchor.userData['tailfinSeat'] = true;
-    riders = createRiderSlot(id, seat, lifetime, reflectSky);
+    riders = createRiderSlot(id, seat, lifetime, reflectSky, loadAsset);
   }
-  if (riders || frame.eye || soloPortrait) {
+  if (riders || frame.eye || soloPortrait || FLEET[id].camera.inspectExterior) {
     stations.set(frame.root, {
+      exterior: frame.exterior,
       ...(eye && { eye }),
       ...(riders && { riders }),
       ...(soloPortrait && { soloPortrait }),

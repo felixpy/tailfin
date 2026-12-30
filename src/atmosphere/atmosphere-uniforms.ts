@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import type {
   AtmosphereCloudsHandle,
   CameraMode,
+  FlightMapCoverage,
   RegionPreset,
   WeatherPreset,
   WeatherStyle,
@@ -108,6 +109,8 @@ export interface AtmosphereUniforms {
 }
 
 export interface ExtendedAtmosphereCloudsHandle extends AtmosphereCloudsHandle {
+  prepareOrbitCapture(span?: number): Promise<FlightMapCoverage> | undefined;
+  endOrbitCapture(): void;
   readonly uniforms: AtmosphereUniforms;
 }
 

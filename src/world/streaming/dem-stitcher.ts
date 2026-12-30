@@ -6,6 +6,7 @@ import {
   isPolarLatitude,
   isValidTileY,
   mixCPU,
+  smoothstepCPU,
   worldToTileFrac,
   type GeoTransform,
   type AtlasRect,
@@ -41,7 +42,8 @@ function getHalfFloatLuts(): { heightLut: Uint16Array; normLut: Uint16Array } {
   return { heightLut: cachedHeightHalfLut, normLut: cachedNormHalfLut };
 }
 
-type DemCache = Pick<RealEarthTileLoader, 'peekDemCached'>;
+type DemCache = Pick<RealEarthTileLoader, 'peekDemCached'> &
+  Partial<Pick<RealEarthTileLoader, 'isFallbackDem'>>;
 
 function samplePixel(
   cache: DemCache,
@@ -55,7 +57,11 @@ function samplePixel(
   const dx = Math.floor(x / TILE_PX);
   const dy = Math.floor(y / TILE_PX);
   const adjacent = dx || dy ? cache.peekDemCached(z, tx + dx, ty + dy) : tile;
-  if (adjacent) return adjacent[(y - dy * TILE_PX) * TILE_PX + x - dx * TILE_PX]!;
+  if (
+    adjacent &&
+    (!cache.isFallbackDem || cache.isFallbackDem(tile) === cache.isFallbackDem(adjacent))
+  )
+    return adjacent[(y - dy * TILE_PX) * TILE_PX + x - dx * TILE_PX]!;
   return tile[clampCPU(y, 0, TILE_PX - 1) * TILE_PX + clampCPU(x, 0, TILE_PX - 1)]!;
 }
 
@@ -109,7 +115,7 @@ export function sampleGlobalDemFromCache(
       return evaluatePolarElevation(iy < 0 ? 86.0 : -86.0, wx, wz);
     }
     const tile = loader.peekDemCached(z, ix, iy);
-    if (tile) {
+    if (tile && !loader.isFallbackDem?.(tile)) {
       return sampleTile(
         loader,
         z,
@@ -142,14 +148,81 @@ export function createDemGridSampler(
         const top = Math.floor(ty) - 1;
         const width = Math.floor(tx + step * (size - 1)) - left + 2;
         const height = Math.floor(ty + step * (size - 1)) - top + 2;
-        const tiles = Array.from({ length: width * height }, (_, i) =>
-          loader.peekDemCached(z, left + (i % width), top + Math.floor(i / width)),
-        );
+        const coarsest = z === preferredZooms.at(-1);
+        const tiles = Array.from({ length: width * height }, (_, i) => {
+          const tile = loader.peekDemCached(z, left + (i % width), top + Math.floor(i / width));
+          return tile && !coarsest && loader.isFallbackDem?.(tile) ? undefined : tile;
+        });
         const cache: DemCache = {
           peekDemCached: (_zoom, x, y) => tiles[(y - top) * width + x - left],
+          ...(coarsest &&
+            loader.isFallbackDem && {
+              isFallbackDem: (value: Float32Array) => loader.isFallbackDem!(value),
+            }),
         };
-        return { z, tx, ty, step, cache };
+        const gaps = tiles.map((tile, i) => {
+          if (
+            coarsest &&
+            (i < width || i >= tiles.length - width || i % width === 0 || i % width === width - 1)
+          )
+            return false;
+          return !tile || !!loader.isFallbackDem?.(tile);
+        });
+        const missing = tiles.map((tile, i) => {
+          if (!tile || gaps[i]) return 0;
+          return (
+            Number(gaps[i - 1]) |
+            (Number(gaps[i + 1]) << 1) |
+            (Number(gaps[i - width]) << 2) |
+            (Number(gaps[i + width]) << 3) |
+            (Number(gaps[i - width - 1]) << 4) |
+            (Number(gaps[i - width + 1]) << 5) |
+            (Number(gaps[i + width - 1]) << 6) |
+            (Number(gaps[i + width + 1]) << 7)
+          );
+        });
+        const uncovered = (x: number, y: number) => missing[(y - top) * width + x - left]!;
+        return { z, tx, ty, step, cache, uncovered, band: TILE_PX / (coarsest ? 8 : 16) };
       });
+
+  const edgeWeight = (mask: number, fx: number, fy: number, band: number) => {
+    const x = fx + 0.5,
+      y = fy + 0.5,
+      right = TILE_PX - x,
+      bottom = TILE_PX - y;
+    let d = band;
+    if (mask & 1) d = Math.min(d, x);
+    if (mask & 2) d = Math.min(d, right);
+    if (mask & 4) d = Math.min(d, y);
+    if (mask & 8) d = Math.min(d, bottom);
+    if (mask & 16) d = Math.min(d, x + y);
+    if (mask & 32) d = Math.min(d, right + y);
+    if (mask & 64) d = Math.min(d, x + bottom);
+    if (mask & 128) d = Math.min(d, right + bottom);
+    return d < band ? smoothstepCPU(0, band, d) : 1;
+  };
+  const resolveEdge = (level: number, px: number, py: number, h: number, w: number): number => {
+    for (let i = level + 1; i < layers.length; i++) {
+      const { z, tx, ty, step, cache, uncovered, band } = layers[i]!;
+      const x = tx + px * step,
+        y = ty + py * step;
+      const ix = Math.floor(x),
+        iy = Math.floor(y);
+      const tile = cache.peekDemCached(z, ix, iy);
+      if (!tile) continue;
+      const fx = (x - ix) * TILE_PX - 0.5,
+        fy = (y - iy) * TILE_PX - 0.5;
+      let parent = sampleTile(cache, z, ix, iy, tile, fx, fy);
+      const mask = uncovered(ix, iy);
+      if (mask) {
+        const coverage = edgeWeight(mask, fx, fy, band);
+        if (coverage < 1) parent = resolveEdge(i, px, py, parent, coverage);
+      }
+      return mixCPU(parent, h, w);
+    }
+    const relief = fallbackGeoElevation(geo, rect.minX + px * cell, rect.minZ + py * cell);
+    return mixCPU(clampCPU(relief, HEIGHT_LUT_MIN, HEIGHT_LUT_MAX), h, w);
+  };
 
   return (out: Float32Array, firstRow: number, endRow: number) => {
     for (let py = firstRow; py < endRow; py++) {
@@ -159,7 +232,8 @@ export function createDemGridSampler(
         const start = px;
         let polarLatitude = polar ? geo.latDeg : 0;
         let stop = size;
-        for (const { z, tx, ty, step, cache } of layers) {
+        for (let level = 0; level < layers.length; level++) {
+          const { z, tx, ty, step, cache, uncovered, band } = layers[level]!;
           const ix = Math.floor(tx + px * step);
           const iy = Math.floor(ty + py * step);
           if (!isValidTileY(iy, z)) {
@@ -170,9 +244,12 @@ export function createDemGridSampler(
           const tile = cache.peekDemCached(z, ix, iy);
           if (!tile) continue;
           const fy = (ty + py * step - iy) * TILE_PX - 0.5;
+          const mask = uncovered(ix, iy);
           for (; px < stop; px++) {
             const fx = (tx + px * step - ix) * TILE_PX - 0.5;
-            out[row + px] = sampleTile(cache, z, ix, iy, tile, fx, fy);
+            const h = sampleTile(cache, z, ix, iy, tile, fx, fy);
+            const weight = mask ? edgeWeight(mask, fx, fy, band) : 1;
+            out[row + px] = weight < 1 ? resolveEdge(level, px, py, h, weight) : h;
           }
           break;
         }

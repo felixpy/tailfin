@@ -1,7 +1,10 @@
 import type { Messages } from './en';
+import { park } from '../park/zh-tw';
+import { records } from '../records/zh-tw';
 export { places } from '../places/zh-tw';
 
 export const messages = {
+  records,
   space: {
     title: '本機儲存空間',
     total: '預估用量',
@@ -80,7 +83,10 @@ export const messages = {
     brand: '環球飛行模擬器',
     photograph: '拍照',
   },
+  park,
   tabs: {
+    park: '玩法',
+    wardrobe: '角色',
     atlas: '世界地圖',
     hangar: '機庫',
     flight: '飛行',
@@ -90,6 +96,8 @@ export const messages = {
     album: '相簿',
   },
   compact: {
+    park: '項目',
+    wardrobe: '角色',
     atlas: '地圖',
     hangar: '機庫',
     flight: '飛行',
@@ -128,6 +136,7 @@ export const messages = {
     open: '開啟飛行選單',
     album: '開啟相簿',
     toggle: '顯示或隱藏飛行資訊',
+    interface: '顯示或隱藏介面',
     fullscreen: '切換全螢幕',
     shutter: '閃電快拍',
     cancelFlash: '取消閃電快拍',
@@ -147,6 +156,7 @@ export const messages = {
     cancel: '按 Shift + {{key}} 取消',
     floor: '最低安全高度 {{height}}',
   },
+  traffic: { title: '空中偶遇', off: '關閉', low: '偶爾', normal: '一般', high: '頻繁' },
   flight: {
     controls: '飛行控制',
     manual: '手動',
@@ -166,6 +176,9 @@ export const messages = {
     release: '放開後自動恢復水平飛行',
     hold: '放開後保持目前的傾角與俯仰角',
     selected: '目標高度',
+    minimum: '最低',
+    cruise: '巡航',
+    maximum: '最高',
     clearance: '為避開地形，維持 {{height}}',
     flaps: '襟翼',
     gearUp: '已收起',
@@ -178,15 +191,8 @@ export const messages = {
     hud: '飛行資訊列',
     hudHelp: '顯示航向、高度、速度與飛行引導',
   },
-  handling: {
-    assisted: '輔助',
-    advanced: '進階',
-  },
-  response: {
-    gentle: '柔和',
-    standard: '標準',
-    quick: '靈敏',
-  },
+  handling: { assisted: '輔助', advanced: '進階' },
+  response: { gentle: '柔和', standard: '標準', quick: '靈敏' },
   flaps: {
     up: '收起',
     half: '半放',
@@ -197,6 +203,7 @@ export const messages = {
     portrait: '特寫',
     chase: '尾隨',
     cockpit: '駕駛艙',
+    controlRoom: '控制室',
     wing: '翼尖',
     window: '舷窗',
     airToAir: '空中伴飛',
@@ -220,7 +227,12 @@ export const messages = {
     gamepad: '遊戲手把',
     connected: '已連線',
     disconnected: '未連線',
+    activityPhoto: '定格，再按一次拍照',
     sticks: 'LS 為左搖桿，RS 為右搖桿',
+    doubleClick: '按兩下船身',
+    inspectHull: '1 號視角看細節',
+    rightDrag: '按住右鍵拖曳',
+    panHull: '1 號視角平移',
     drag: '拖曳',
     look: '環顧四周',
     scroll: '滾輪',
@@ -233,6 +245,7 @@ export const messages = {
     throttle: '加油門 / 收油門',
     gear: '起落架',
     views: '切換視角',
+    monitorFeed: '切換監控畫面',
     radio: '切換電台',
     hud: '顯示飛行資訊',
     pause: '暫停',
@@ -310,7 +323,8 @@ export const messages = {
     mix: '混音',
     unmute: '取消靜音',
     mute: '全部靜音',
-    effects: '飛機與環境',
+    effects: '遊戲音效',
+    reactions: '角色反應聲',
     music: '音樂電台',
     localFallback: '播放本機曲目 First Light',
     retry: '重試',
@@ -346,6 +360,8 @@ export const messages = {
     error: '暫時無法載入，請重試。',
   },
   aircraftTypes: {
+    space: '太空飛行器',
+    skypark: '空中樂園',
     mount: '坐騎',
     general: '通用飛機',
     airliner: '客機',

@@ -1,9 +1,15 @@
+import type { RadioStationId, RadioStatus, RadioPlaybackState } from '@/config/radio.catalog';
+import type { PhotoCapture } from '@/capture/activity-camera';
+import type { OrbitView } from '@/config/celestial';
 import type { AircraftId, RiderId } from '@/config/fleet.catalog';
+import type { AirspaceControls, TrafficLevel } from '@/config/airspace';
 import type { AircraftActionControls, AircraftActionSound } from '@/gameplay/aircraft-action';
 import type { HangarControls } from '@/aircraft/hangar-controls';
 import type { CloudBudget, QualityMode, QualityStatus } from '@engine/core/flight-quality';
 import type { ThreeWebGPUController } from '@engine/three/ThreeWebGPUViewport';
 import type * as THREE from 'three/webgpu';
+
+export type { WaterVolume } from '@/camera/water-volume';
 
 export type WeatherPreset =
   | 'sky-clear'
@@ -64,33 +70,13 @@ export type RegionPreset = 'swiss-alps' | 'norwegian-fjords' | 'sf-bay' | 'open-
 
 export type RealEarthLandRegionId = 'swiss-alps' | 'norwegian-fjords' | 'sf-bay';
 
-export type MusicProgram = 'first-light' | 'salt-air' | 'nocturne' | 'driftwood';
-export type RadioStationId =
-  | MusicProgram
-  | 'off'
-  | 'swiss-jazz'
-  | 'swiss-classic'
-  | 'paradise-mellow'
-  | 'paradise-world'
-  | 'radio-paradise';
-
-export type RadioPlaybackState = 'off' | 'connecting' | 'playing' | 'error';
-
-export interface RadioStationSpec {
-  readonly id: RadioStationId;
-  readonly label: string;
-  readonly callsign: string;
-  readonly freqMhz: string;
-  readonly genre: string;
-  readonly streamUrl: string | null;
-  readonly program?: MusicProgram;
-}
-
-export interface RadioStatus {
-  readonly stationId: RadioStationId;
-  readonly volume: number;
-  readonly state: RadioPlaybackState;
-}
+export type {
+  RadioStationId,
+  RadioStatus,
+  RadioPlaybackState,
+  MusicProgram,
+  RadioStationSpec,
+} from '@/config/radio.catalog';
 
 export type AltitudeMode = 'ALT' | 'CLB' | 'DES';
 
@@ -115,6 +101,7 @@ export interface FlightView {
   readonly pitch: number;
   readonly zoom: number;
   readonly pan?: { readonly x: number; readonly y: number };
+  readonly pivot?: { readonly x: number; readonly y: number; readonly z: number };
   readonly target?: SurveyTarget;
 }
 
@@ -149,6 +136,7 @@ export interface FlightSettings {
   atlasWeather: boolean;
   reduceFlashes: boolean;
   effectsVolume: number;
+  reactionVolume: number;
   aircraft: AircraftId;
   weather: WeatherPreset;
   sunElevation: number;
@@ -239,29 +227,28 @@ export interface CameraShotSpec {
   readonly label: string;
 }
 
-export type AerialPerspectiveApplyFn = (
-  surfaceColor: THREE.Node<'vec3'>,
-  worldPos: THREE.Node<'vec3'>,
-) => THREE.Node<'vec3'>;
+type V3 = THREE.Node<'vec3'>;
+type CloudPassFn<T> = (color: T, depth: T, camera: THREE.PerspectiveCamera) => THREE.Node<'vec4'>;
+export type AerialPerspectiveApplyFn = (surfaceColor: V3, worldPos: V3) => V3;
 
-export type CloudReflectionSampleFn = (
-  position: THREE.Node<'vec3'>,
-  direction: THREE.Node<'vec3'>,
-  sky: THREE.Node<'vec3'>,
-) => THREE.Node<'vec3'>;
+export type CloudReflectionSampleFn = (position: V3, direction: V3, sky: V3) => V3;
 
 export type CloudShadowSampleFn = (
   worldPosXZ: THREE.Node<'vec2'>,
   groundHeight?: THREE.Node<'float'>,
 ) => THREE.Node<'float'>;
 
+export type { OrbitImagerySource } from '@/config/celestial';
+
 export interface AtmosphereUpdateInput {
   aircraft: AircraftId | null;
+  orbit?: OrbitView | undefined;
   dt: number;
   elapsed: number;
   camera: THREE.PerspectiveCamera;
   aircraftPos: THREE.Vector3;
   shadowFocus?: THREE.Vector3 | undefined;
+  shadowHalfExtentM?: number | undefined;
   aircraftVel: THREE.Vector3;
   attitude: THREE.Quaternion;
   cameraMode: CameraMode;
@@ -283,12 +270,11 @@ export interface AtmosphereCloudsHandle {
   readonly applyAerialPerspective: AerialPerspectiveApplyFn;
   readonly sampleCloudShadow: CloudShadowSampleFn;
   readonly sampleCloudReflection: CloudReflectionSampleFn;
-  readonly reflectSky: (at: THREE.Node<'vec3'>, ray: THREE.Node<'vec3'>) => THREE.Node<'vec3'>;
-  createVolumetricCloudCompositeNode(
-    sceneColorNode: THREE.Node<'vec4'>,
-    sceneDepthNode: THREE.TextureNode,
-    camera: THREE.PerspectiveCamera,
-  ): THREE.Node<'vec4'>;
+  readonly reflectSky: (at: V3, ray: V3, ground?: THREE.Node<'vec4'>) => V3;
+  reflectGlazing?(ray: V3): V3;
+  orbitalRadiance(ray: V3): V3;
+  createMonitorNode: CloudPassFn<THREE.Texture>;
+  createVolumetricCloudCompositeNode: CloudPassFn<THREE.TextureNode>;
   updateCloudPass?(
     renderer: THREE.WebGPURenderer,
     camera: THREE.PerspectiveCamera,
@@ -420,6 +406,8 @@ export interface FlightAudioHandle {
     front: number,
     selectedFlaps: number,
     action?: AircraftActionSound,
+    rhythm?: import('@/gameplay/challenges/rhythm').RhythmView,
+    timeScale?: number,
   ): void;
   dispose(): void;
 }
@@ -445,7 +433,10 @@ export interface GearState {
   readonly position: number;
 }
 
-export interface FlightCommands {
+export interface FlightCommands extends Pick<
+  FlightDynamicsHandle,
+  'setRegion' | 'setAutopilot' | 'setFlaps' | 'setCockpitLook'
+> {
   getGearState(): GearState;
   toggleGear(): void;
   getGamepadConnected(): boolean;
@@ -455,12 +446,8 @@ export interface FlightCommands {
   setShot(shotId: number): void;
   setWeather(weather: WeatherPreset): void;
   setAtlasWeather(enabled: boolean): void;
-  setRegion(region: RegionPreset): void;
   setTimeOfDay(sunElevation: number, sunAzimuth?: number): void;
   setCloudCoverage(coverage: number): void;
-  setAutopilot(enabled: boolean): void;
-  setFlaps(flaps: number): void;
-  setCockpitLook(yawDeg: number, pitchDeg: number): void;
   setRadio(stationId: RadioStationId): void;
   setRadioVolume(volume: number): void;
   teleportToLocation(loc: TeleportLocationInput): void;
@@ -473,6 +460,7 @@ export interface FlightCommands {
 }
 
 export interface FlightMapCoverage {
+  readonly source?: 'orbit' | 'terrain';
   dem: number;
   imagery: number;
   detailZoom: number;
@@ -485,12 +473,14 @@ export interface FlightMapCoverage {
 
 export type {
   FinishPreview,
+  GearPreview,
   InspectionView,
   HangarControls,
   RiderSelectionOptions,
 } from '@/aircraft/hangar-controls';
 
-export interface FlightRuntime extends FlightCommands, AircraftActionControls, HangarControls {
+export interface FlightRuntime
+  extends PhotoCapture, FlightCommands, AircraftActionControls, HangarControls, AirspaceControls {
   canWave(): boolean;
   wave(): boolean;
   startCourse(course: import('@/gameplay/timed-course').TimedCourse): void;
@@ -501,10 +491,9 @@ export interface FlightRuntime extends FlightCommands, AircraftActionControls, H
   prepareCaptureFrame(): Promise<FlightMapCoverage>;
   setReducedFlashes(value: boolean): void;
   setEffectsVolume(value: number): void;
+  setReactionVolume(value: number): void;
   setQuality(mode: QualityMode): void;
   getQuality(): QualityStatus;
-  onLightningFrame(trigger: () => void): () => void;
-  capturePhoto(): Promise<Blob>;
   getView(): FlightView;
   getLivery(id: AircraftId): string | undefined;
   setLivery(id: AircraftId, livery: string): void;
@@ -530,6 +519,7 @@ export type CockpitToastEvent =
   | { type: 'radio'; station: RadioStationId };
 
 export interface FlightEvents {
+  initialTraffic?: TrafficLevel;
   onRadioState?: (status: RadioStatus) => void;
   initialQuality?: QualityMode;
   initialRider?: RiderId | null;
