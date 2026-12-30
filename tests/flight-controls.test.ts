@@ -54,6 +54,7 @@ describe('flight control bindings', () => {
     expect(flightShortcuts(mount, null, true)).toContainEqual(['J', 'riding.wave']);
     expect(flightShortcuts(jet, 'airdrop')).toContainEqual(['V', 'action.airdrop']);
     expect(gamepadShortcuts(jet, 'airdrop')).toContainEqual(['D-pad ↓', 'action.airdrop']);
+    expect(gamepadShortcuts(jet)).toContainEqual(['D-pad ↑', 'menu.photograph']);
   });
 
   it.each(['README.md', 'README.zh-CN.md'])(

@@ -112,10 +112,11 @@ interface HubProps extends OptionProps {
   radio: RadioStatus;
   toast: FlightNotice | null;
   notify: (toast: FlightNotice) => void;
+  photographRef?: { current: (() => void) | null };
 }
 export function FlightHub(props: HubProps) {
   const { t, format } = useUi();
-  const { handle, params, quality, radio, nav, toast, notify } = props;
+  const { handle, params, quality, radio, nav, toast, notify, photographRef } = props;
   const { chrome, viewportControls } = useFlightContext();
   const vp = useViewportControls(viewportControls);
   const [page, setPage] = useState<Page>('atlas');
@@ -198,6 +199,15 @@ export function FlightHub(props: HubProps) {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [snap, toggleFlash, open, chrome?.cleanCaptureMode]);
+  useEffect(() => {
+    if (!photographRef) return;
+    photographRef.current = () => {
+      if (!open && !chrome?.cleanCaptureMode) void snap();
+    };
+    return () => {
+      photographRef.current = null;
+    };
+  }, [photographRef, snap, open, chrome?.cleanCaptureMode]);
   if (!chrome || chrome.cleanCaptureMode) return null;
   const close = () => chrome.setControlsOpen(false);
   function menu(next?: Page) {

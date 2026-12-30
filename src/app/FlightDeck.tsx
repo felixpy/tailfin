@@ -47,6 +47,7 @@ export default function FlightDeck() {
   const [settings, updateSettings] = useState({ ...params });
   const [ready, setReady] = useState<FlightRuntime | null>(null);
   const handleRef = useRef<FlightRuntime | null>(null);
+  const photographRef = useRef<(() => void) | null>(null);
   const [telemetry, setTelemetry] = useState<FlightTelemetry | null>(null);
   const [quality, setQuality] = useState<QualityStatus>({
     mode: 'auto',
@@ -133,6 +134,7 @@ export default function FlightDeck() {
         },
         onTelemetry: setTelemetry,
         onCockpitToast: notify,
+        onPhotograph: () => photographRef.current?.(),
         onNavigationState: setNav,
         initialQuality: preferences.quality.read(),
         ...(shared?.kind === 'view' &&
@@ -183,6 +185,7 @@ export default function FlightDeck() {
           radio={radio}
           toast={toast}
           notify={notify}
+          photographRef={photographRef}
         />
       ) : (
         <LoadingFlight />

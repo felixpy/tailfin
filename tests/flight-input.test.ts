@@ -25,6 +25,7 @@ function controls() {
     onToggleAutopilot: vi.fn<Bindings['onToggleAutopilot']>(),
     onCycleFlaps: vi.fn<Bindings['onCycleFlaps']>(),
     onAircraftAction: vi.fn<NonNullable<Bindings['onAircraftAction']>>(),
+    onPhotograph: vi.fn<NonNullable<Bindings['onPhotograph']>>(),
     onWave: vi.fn<NonNullable<Bindings['onWave']>>(),
     onPointerDrag: vi.fn<Bindings['onPointerDrag']>(),
     onPointerPan: vi.fn<NonNullable<Bindings['onPointerPan']>>(),
@@ -143,6 +144,44 @@ describe('flight input sampling', () => {
     sample();
     sample(13);
     expect(actions.onAircraftAction).toHaveBeenCalledTimes(2);
+    input.dispose();
+  });
+
+  it('photographs once per D-pad up press and rejects held, paused and diagonal wake-ups', () => {
+    const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
+    const device = {
+      index: 0,
+      connected: true,
+      mapping: 'standard',
+      axes: [0, 0, 0.8, 0],
+      buttons,
+    };
+    vi.stubGlobal('navigator', { getGamepads: () => [device] });
+    const { input, actions, pause } = controls();
+    const sample = (...pressed: number[]) => {
+      buttons.forEach((button, i) => {
+        button.pressed = pressed.includes(i);
+      });
+      return input.sampleGamepad();
+    };
+    expect(sample(12).lookX).toBeGreaterThan(0);
+    sample(12);
+    sample(12);
+    sample();
+    expect(sample(12, 15).rudderAxis).toBe(1);
+    sample(12);
+    sample();
+    pause(true);
+    sample(12);
+    pause(false);
+    sample(12);
+    sample();
+    expect(actions.onPhotograph).not.toHaveBeenCalled();
+    sample(12);
+    sample(12);
+    sample();
+    sample(12);
+    expect(actions.onPhotograph).toHaveBeenCalledTimes(2);
     input.dispose();
   });
 

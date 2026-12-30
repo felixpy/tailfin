@@ -18,6 +18,7 @@ const NO_GAMEPAD_STATE: GamepadState = {
   flaps: false,
   gear: false,
   views: false,
+  photograph: false,
   aircraftAction: false,
   dpadYaw: false,
 };
@@ -93,6 +94,7 @@ export function bindFlightInputListeners(params: {
   onCycleFlaps: () => void;
   onToggleGear?: () => void;
   onAircraftAction?: () => void;
+  onPhotograph?: () => void;
   onWave?: () => void;
   hasRetractableGear?: () => boolean;
   onCycleCameraMode?: () => void;
@@ -158,6 +160,7 @@ export function bindFlightInputListeners(params: {
     if (state.flaps && !last.flaps) onCycleFlaps();
     if (state.gear && !last.gear) gearOrFlaps();
     if (state.aircraftAction && !last.aircraftAction && !state.dpadYaw) params.onAircraftAction?.();
+    if (state.photograph && !last.photograph && !state.dpadYaw) params.onPhotograph?.();
     if (state.views && !last.views) onCycleCameraMode?.();
     return state;
   };

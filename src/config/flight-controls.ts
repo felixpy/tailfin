@@ -41,6 +41,7 @@ export const STANDARD_PAD = {
   yawRight: { name: 'RB', button: 5 },
   decrease: { name: 'LT', button: 6 },
   increase: { name: 'RT', button: 7 },
+  photograph: { name: 'D-pad ↑', button: 12 },
   aircraftAction: { name: 'D-pad ↓', button: 13 },
   dpadLeft: { name: '←', button: 14 },
   dpadRight: { name: '→', button: 15 },
@@ -109,6 +110,7 @@ export function gamepadShortcuts(equipment: FlightSystems, action: AircraftComma
     ...actionShortcut(action, p.aircraftAction.name),
     [p.look.name, 'keys.look'],
     [p.views.name, 'keys.views'],
+    [p.photograph.name, 'menu.photograph'],
   ] as const;
 }
 

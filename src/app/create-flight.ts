@@ -157,6 +157,7 @@ export async function createFlight(
     {
       domElement: canvas,
       onAircraftAction: triggerAircraftAction,
+      onPhotograph: () => callbacks?.onPhotograph?.(),
       onWave: fleet.wave,
       getActionClimbM: () => fleet.action?.climbM ?? 0,
       onSelectView: releaseView,

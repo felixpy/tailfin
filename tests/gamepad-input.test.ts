@@ -112,4 +112,14 @@ describe('Xbox / standard gamepad input', () => {
     buttons[5] = { pressed: false, value: 0 };
     expect(readGamepadState([pad({ buttons })])!.rudderAxis).toBe(-1);
   });
+
+  it('maps D-pad up to photograph without touching yaw', () => {
+    const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
+    expect(readGamepadState([pad({ buttons })])!.photograph).toBe(false);
+    buttons[12] = { pressed: true, value: 1 };
+    const state = readGamepadState([pad({ buttons })])!;
+    expect(state.photograph).toBe(true);
+    expect(state.rudderAxis).toBe(0);
+    expect(state.dpadYaw).toBe(false);
+  });
 });

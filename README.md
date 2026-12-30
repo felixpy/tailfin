@@ -103,6 +103,7 @@ Tap for small corrections. Hold <kbd>L</kbd> to level the wings. In Advanced, yo
 | Aircraft-specific animation  | <kbd>V</kbd>                                          | <kbd>D-pad</kbd> <kbd>↓</kbd>                           |
 | Wave                         | <kbd>J</kbd>                                          | —                                                       |
 | Change view                  | <kbd>1–7</kbd>                                        | <kbd>Y</kbd>                                            |
+| Photograph                   | <kbd>K</kbd>                                          | <kbd>D-pad</kbd> <kbd>↑</kbd>                           |
 | Look around                  | <kbd>Drag</kbd>                                       | <kbd>RS</kbd>                                           |
 | Reset                        | <kbd>R</kbd>                                          | —                                                       |
 
@@ -127,7 +128,7 @@ On autopilot, the camera follows the action and returns to your view. Press <kbd
 
 ## Photography
 
-Press <kbd>K</kbd> for a clean frame. In a storm, <kbd>Shift</kbd> + <kbd>K</kbd> arms or cancels the lightning shutter. Open **Album** to revisit a view, download originals or make a four-photo collage. **Esc → Local storage** shows estimated sizes and lets you clear map tiles independently. Export photos before clearing browser data.
+Press <kbd>K</kbd> or D-pad up for a clean frame. In a storm, <kbd>Shift</kbd> + <kbd>K</kbd> arms or cancels the lightning shutter. Open **Album** to revisit a view, download originals or make a four-photo collage. **Esc → Local storage** shows estimated sizes and lets you clear map tiles independently. Export photos before clearing browser data.
 
 To recreate a shot, try a [camera plan](docs/recording.md#camera-plans). Each example sets the aircraft, light and camera movement. The recorder checks map coverage before saving each frame.
 

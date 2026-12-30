@@ -44,6 +44,7 @@ export interface CreateFlightDynamicsOptions {
   initialAutopilot?: boolean;
   initialTargetAltM?: number;
   onAircraftAction?: () => void;
+  onPhotograph?: () => void;
   onWave?: () => void;
   getActionClimbM?: () => number;
   isActionView?: () => boolean;
@@ -264,6 +265,7 @@ export function createFlightDynamics(
     getCameraMode: () => (options.isActionView?.() ? 'action' : cameraMode),
     onSelectCameraMode: selectView,
     onAircraftAction: () => options.onAircraftAction?.(),
+    onPhotograph: () => options.onPhotograph?.(),
     onWave: () => options.onWave?.(),
     onToggleAutopilot: () => setAutopilot(!model.autopilot),
     onCycleFlaps: () => setFlaps(model.flapsTarget < 0.25 ? 0.5 : model.flapsTarget < 0.75 ? 1 : 0),

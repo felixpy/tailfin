@@ -537,6 +537,7 @@ export interface FlightEvents {
   onParamsSync?: (patch: Partial<FlightSettings>) => void;
   onTelemetry?: (telemetry: FlightTelemetry) => void;
   onCockpitToast?: (toast: CockpitToastEvent) => void;
+  onPhotograph?: () => void;
   onNavigationState?: (nav: NavigationStatusEvent) => void;
   onAudioMuteChange?: (muted: boolean) => void;
 }
