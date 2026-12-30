@@ -3,7 +3,7 @@ import { LocateFixed } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { destinationArt } from '@/navigation/flight-previews';
 import type { GlobalLocationResult } from '@/navigation';
-import { ESRI_IMAGERY_URL, imageryZoom } from '@/world/world-constants';
+import { DETAIL_FETCH_TIMEOUT_MS, ESRI_IMAGERY_URL, imageryZoom } from '@/world/world-constants';
 import { artwork } from '../Controls';
 
 function tiles(place: GlobalLocationResult) {
@@ -48,6 +48,7 @@ function SatellitePreview({ place, hero }: { place: GlobalLocationResult; hero: 
   const [visible, setVisible] = useState(hero);
   const [ready, setReady] = useState(0);
   const [failed, setFailed] = useState(false);
+  const complete = ready === 4;
   useEffect(() => {
     const el = ref.current;
     if (!el || visible) return;
@@ -60,6 +61,11 @@ function SatellitePreview({ place, hero }: { place: GlobalLocationResult; hero: 
     observer.observe(el);
     return () => observer.disconnect();
   }, [visible]);
+  useEffect(() => {
+    if (!visible || failed || complete) return;
+    const timer = window.setTimeout(() => setFailed(true), DETAIL_FETCH_TIMEOUT_MS);
+    return () => window.clearTimeout(timer);
+  }, [visible, failed, complete]);
   return (
     <div className="tf-satellite" ref={ref} aria-hidden="true">
       <div className="tf-fix">
@@ -77,7 +83,7 @@ function SatellitePreview({ place, hero }: { place: GlobalLocationResult; hero: 
             src={src}
             onLoad={() => setReady((last) => last + 1)}
             onError={() => setFailed(true)}
-            style={{ left, top, opacity: ready === 4 ? 1 : 0 }}
+            style={{ left, top, opacity: complete ? 1 : 0 }}
           />
         ))}
     </div>
