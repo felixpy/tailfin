@@ -18,6 +18,7 @@ import { poolBerths, depthBerths } from '@/plugins/builtin/skypark/pool-berths';
 import { roomPlans, roomBounds } from '@/plugins/builtin/skypark/corona-room-plans';
 import type { ShipContext } from '@/plugins/builtin/skypark/spec';
 import type { Model } from '@/plugins/sdk';
+import { indexStaticRaycasts } from './static-raycasts';
 
 describe('Corona exterior glazing', () => {
   const bag = new DisposableBag();
@@ -48,6 +49,7 @@ describe('Corona exterior glazing', () => {
     const { exterior } = buildShip(ctx);
     ship = exterior;
     exterior.updateMatrixWorld(true);
+    indexStaticRaycasts(exterior);
     const surface = (name: string) => {
       const skin = exterior.children.find((x) => x.name === 'Corona · ' + name);
       if (!skin) throw new Error('Missing ' + name);

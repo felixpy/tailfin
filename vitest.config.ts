@@ -12,6 +12,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     maxWorkers: Math.min(3, availableParallelism()),
+    ...(process.env.CI ? { testTimeout: 30_000, hookTimeout: 45_000 } : {}),
     include: ['tests/**/*.{test,spec}.{ts,tsx,mjs}'],
     allowOnly: false,
     coverage: {
