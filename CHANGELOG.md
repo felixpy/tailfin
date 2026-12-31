@@ -6,6 +6,23 @@
 
 <!-- commits:end -->
 
+## 0.2.0
+
+### Highlights
+
+- Fly three new sky parks. Press F to explore the decks, step onto a glass walkway or relax by the pool.
+- Chain tricks on the giant swing and trampoline, then take a wingsuit flight or skydive through the clouds.
+- Ride the space elevator to Moonwake, 380 km above Earth, and try the 10 m diving platform.
+- Double-click a sky park in chase view to inspect its hull. Press 1 to return to the wide shot.
+- Press K or D-pad up during an activity to freeze the action. Frame your shot and press again to save it to Album.
+- Choose from ten A350-1000 liveries, including six new designs.
+
+### Updating from 0.1.x
+
+Close Tailfin and [replace the app or EXE](https://tailfin.felixpy.com/#installers). Use the same browser profile to keep your photos and settings. Before switching browsers, download any photos you want to keep from Album.
+
+Playing requires WebGPU and hardware acceleration. Windows builds are unsigned. Mac builds use an ad hoc signature and are not notarized. See the [installation guide](https://github.com/felixpy/tailfin/blob/v0.2.0/docs/releases.md#installation) to verify your download.
+
 ## 0.1.1
 
 ### Highlights
