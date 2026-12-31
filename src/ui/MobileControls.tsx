@@ -1,80 +1,114 @@
-import { CAMERA_SHOTS } from '@/config/constants';
+import { Slider, SliderControl, SliderThumb, SliderTrack } from '@ui-sdk/react/slider';
+import { Minus, Plane, Plus } from 'lucide-react';
+import { useCallback, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import type { FlightRuntime } from '@/contracts';
 import { useUi } from '@/i18n/LanguageProvider';
-import { touchFlightInput } from '@/platform/touch-input';
-import {
-  Slider,
-  SliderControl,
-  SliderIndicator,
-  SliderThumb,
-  SliderTrack,
-} from '@ui-sdk/react/slider';
-import { Button } from '@ui-sdk/react/button';
-import { Camera, Crosshair, Gauge, Plane } from 'lucide-react';
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import type { FlightRuntime, FlightSettings } from '@/contracts';
+import { activityInput } from '@/platform/activity-input';
 import './mobile.css';
 
-function Joystick({ onStart }: { onStart: () => void }) {
-  const { t } = useUi();
-  const base = useRef<HTMLDivElement>(null);
+interface Props {
+  setAxes: FlightRuntime['setTouchAxes'];
+}
+
+function useFlightPointer(update: (x: number, y: number) => void) {
   const pointer = useRef<number | null>(null);
-  const [knob, setKnob] = useState({ x: 0, y: 0 });
-  const move = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (pointer.current !== event.pointerId || !base.current) return;
-    const rect = base.current.getBoundingClientRect();
-    const radius = rect.width * 0.32;
-    let x = event.clientX - (rect.left + rect.width / 2);
-    let y = event.clientY - (rect.top + rect.height / 2);
-    const length = Math.hypot(x, y);
-    if (length > radius) {
-      x = (x / length) * radius;
-      y = (y / length) * radius;
-    }
-    setKnob({ x, y });
-    touchFlightInput.set({ roll: x / radius, pitch: -y / radius });
-  };
-  const end = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (pointer.current !== event.pointerId) return;
+  const reset = useCallback(() => {
     pointer.current = null;
-    setKnob({ x: 0, y: 0 });
-    touchFlightInput.set({ roll: 0, pitch: 0 });
+    update(0, 0);
+  }, [update]);
+  useLayoutEffect(() => {
+    window.addEventListener('blur', reset);
+    window.addEventListener('pagehide', reset);
+    window.addEventListener(activityInput.release, reset);
+    document.addEventListener('visibilitychange', reset);
+    return () => {
+      window.removeEventListener('blur', reset);
+      window.removeEventListener('pagehide', reset);
+      window.removeEventListener(activityInput.release, reset);
+      document.removeEventListener('visibilitychange', reset);
+      reset();
+    };
+  }, [reset]);
+
+  const move = (event: PointerEvent<HTMLElement>) => {
+    if (pointer.current !== event.pointerId) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    update(
+      ((event.clientX - rect.left) / rect.width - 0.5) / 0.32,
+      ((event.clientY - rect.top) / rect.height - 0.5) / 0.32,
+    );
   };
+  const end = (event: PointerEvent<HTMLElement>) => {
+    if (pointer.current === event.pointerId) reset();
+  };
+  return {
+    onPointerDownCapture(event: PointerEvent<HTMLElement>) {
+      event.preventDefault();
+      if (event.button !== 0 || pointer.current !== null) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      pointer.current = event.pointerId;
+      move(event);
+    },
+    onPointerMove: move,
+    onPointerUp: end,
+    onPointerCancel: end,
+    onLostPointerCapture: end,
+  };
+}
+
+function Joystick({ setAxes }: Props) {
+  const { t } = useUi();
+  const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const move = useCallback(
+    (x: number, y: number) => {
+      const length = Math.hypot(x, y);
+      const scale = 1 / Math.max(1, length);
+      const rollAxis = length < 0.1 ? 0 : x * scale;
+      const pitchAxis = length < 0.1 ? 0 : y * scale;
+      setKnob({ x: rollAxis, y: pitchAxis });
+      setAxes({ rollAxis, pitchAxis });
+    },
+    [setAxes],
+  );
+  const pointer = useFlightPointer(move);
   return (
-    <div
-      ref={base}
+    <fieldset
       className="tf-joystick"
-      role="application"
-      aria-label={t('keys.touchStick')}
-      onPointerDown={(event) => {
-        event.preventDefault();
-        pointer.current = event.pointerId;
-        event.currentTarget.setPointerCapture(event.pointerId);
-        onStart();
-        move(event);
-      }}
-      onPointerMove={move}
-      onPointerUp={end}
-      onPointerCancel={end}
-      onLostPointerCapture={end}
+      aria-label={t('keys.bank') + ' · ' + t('keys.pitch')}
+      {...pointer}
     >
       <span className="tf-joystick-ring" />
       <span
         className="tf-joystick-knob"
-        style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
+        style={{ left: 50 + knob.x * 32 + '%', top: 50 + knob.y * 32 + '%' }}
       >
-        <Plane size={22} />
+        <Plane size={21} aria-hidden="true" />
       </span>
-      <small>{t('keys.pitchRoll')}</small>
-    </div>
+    </fieldset>
   );
 }
 
-function Throttle({ onStart }: { onStart: () => void }) {
+function Throttle({ setAxes }: Props) {
   const { t } = useUi();
   const [value, setValue] = useState(0);
+  const change = useCallback(
+    (throttleAxis: number) => {
+      setValue(throttleAxis);
+      setAxes({ throttleAxis });
+    },
+    [setAxes],
+  );
+  const move = useCallback(
+    (_: number, y: number) => {
+      change(Math.abs(y) < 0.05 ? 0 : Math.max(-1, Math.min(1, Math.round(-y * 20) / 20)));
+    },
+    [change],
+  );
+  const pointer = useFlightPointer(move);
   return (
-    <label className="tf-throttle">
-      <Gauge size={17} />
+    <div className="tf-throttle" {...pointer}>
+      <Plus size={15} aria-hidden="true" />
       <Slider
         className="tf-throttle-slider"
         orientation="vertical"
@@ -82,73 +116,27 @@ function Throttle({ onStart }: { onStart: () => void }) {
         max={1}
         step={0.05}
         value={value}
-        aria-label={t('keys.touchThrottle')}
-        onPointerDown={onStart}
-        onValueChange={(next) => {
-          const throttle = typeof next === 'number' ? next : (next[0] ?? value);
-          setValue(throttle);
-          touchFlightInput.set({ throttle });
-        }}
-        onPointerUp={() => touchFlightInput.set({ throttle: 0 })}
-        onPointerCancel={() => touchFlightInput.set({ throttle: 0 })}
-        onBlur={() => {
-          setValue(0);
-          touchFlightInput.set({ throttle: 0 });
-        }}
+        aria-label={t('keys.throttle')}
+        onValueChange={(next) => change(typeof next === 'number' ? next : (next[0] ?? 0))}
+        onValueCommit={() => change(0)}
+        onBlur={() => change(0)}
       >
         <SliderControl className="tf-throttle-rail">
           <SliderTrack className="tf-throttle-track">
-            <SliderIndicator className="tf-throttle-meter" />
-            <SliderThumb className="tf-throttle-knob" aria-label={t('keys.touchThrottle')} />
+            <SliderThumb className="tf-throttle-knob" aria-label={t('flight.throttle')} />
           </SliderTrack>
         </SliderControl>
       </Slider>
-      <small>{t('keys.throttle')}</small>
-    </label>
+      <Minus size={15} aria-hidden="true" />
+    </div>
   );
 }
 
-export function MobileControls({
-  handle,
-  params,
-  snap,
-}: {
-  handle: FlightRuntime;
-  params: FlightSettings;
-  snap: () => void;
-}) {
-  const { t } = useUi();
-  const takeManual = () => handle.setAutopilot(false);
-  const shot = useRef(1);
+export function MobileControls(props: Props) {
   return (
-    <div className="tf-mobile-controls" aria-label={t('keys.touchControls')}>
-      <Joystick onStart={takeManual} />
-      <div className="tf-mobile-actions">
-        <Button
-          className={params.autopilot ? 'is-active' : ''}
-          aria-label={t(params.autopilot ? 'keys.autopilotOn' : 'keys.autopilotOff')}
-          aria-pressed={params.autopilot}
-          onClick={() => handle.setAutopilot(!params.autopilot)}
-        >
-          <Crosshair size={20} />
-          <small>{t('flight.auto')}</small>
-        </Button>
-        <Button
-          aria-label={t('keys.views')}
-          onClick={() => {
-            shot.current = (shot.current % CAMERA_SHOTS.length) + 1;
-            handle.setShot(shot.current);
-          }}
-        >
-          <Camera size={20} />
-          <small>{t('keys.views')}</small>
-        </Button>
-        <Button aria-label={t('album.take')} onClick={snap}>
-          <Camera size={20} />
-          <small>{t('album.take')}</small>
-        </Button>
-      </div>
-      <Throttle onStart={takeManual} />
+    <div className="tf-mobile-controls">
+      <Joystick {...props} />
+      <Throttle {...props} />
     </div>
   );
 }

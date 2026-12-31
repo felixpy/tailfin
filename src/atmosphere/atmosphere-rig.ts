@@ -1,5 +1,5 @@
 import { DisposableBag } from '@engine/core/disposable';
-import { float, mix, normalize, positionLocal, smoothstep, uniform } from 'three/tsl';
+import { float, mix, normalize, positionLocal, smoothstep, uniform, vec3 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type {
   AtmosphereCloudsHandle,
@@ -7,7 +7,13 @@ import type {
   WeatherPreset,
   WeatherStyle,
 } from '@/contracts';
-import type { AtmosphereUniforms, SkyRadianceEvalFn } from './atmosphere-uniforms';
+import {
+  EARTH_RADIUS_M,
+  type AtmosphereUniforms,
+  type SkyRadianceEvalFn,
+} from './atmosphere-uniforms';
+import { installSolarFilter } from './solar-penumbra';
+import { createOrbitalSky } from './orbital-sky';
 import { cockpitView, FLEET } from '@/config/fleet.catalog';
 import { MOON_DIRECTION } from '@/config/celestial';
 import type { SkyPalette } from './sky-shader';
@@ -15,7 +21,66 @@ import { aircraftLightTransmission } from './weather-lighting';
 
 const SHADOW_HALF_EXTENT = 7;
 
+type ShadowView = Pick<
+  AtmosphereUpdateInput,
+  | 'aircraft'
+  | 'aircraftPos'
+  | 'camera'
+  | 'cameraMode'
+  | 'orbit'
+  | 'shadowFocus'
+  | 'shadowHalfExtentM'
+>;
+
+export function fitSunShadow(
+  sunLight: THREE.DirectionalLight,
+  input: ShadowView,
+  keyDir: THREE.Vector3,
+) {
+  const interior = cockpitView(input.aircraft, input.cameraMode);
+  const requested = input.shadowHalfExtentM;
+  const extent =
+    requested !== undefined && Number.isFinite(requested) && requested > 0 ? requested : undefined;
+  const half =
+    extent ??
+    (input.orbit?.interior
+      ? SHADOW_HALF_EXTENT
+      : (interior?.shadowHalfExtentM ??
+        (input.aircraft === null
+          ? SHADOW_HALF_EXTENT
+          : FLEET[input.aircraft].effects.shadowHalfExtentM)));
+  const anchor =
+    extent === undefined && (interior || input.orbit?.interior)
+      ? input.camera.position
+      : (input.shadowFocus ?? input.aircraftPos);
+  const shadow = sunLight.shadow;
+  const distance = extent !== undefined || half > 100 ? Math.max(42, half * 1.65) : 42;
+  if (shadow.camera.right !== half || shadow.camera.far !== 2 * distance + 1) {
+    shadow.camera.far = 2 * distance + 1;
+    shadow.camera.left = shadow.camera.bottom = -half;
+    shadow.camera.right = shadow.camera.top = half;
+    shadow.camera.updateProjectionMatrix();
+  }
+  const texelWorld = (half * 2) / shadow.mapSize.x;
+  const local = (extent !== undefined && half <= 24) || !!interior || !!input.orbit?.interior;
+  shadow.normalBias = texelWorld * (local ? 0.78 : 1.7);
+  shadow.bias = -(texelWorld * (local ? 0.52 : 1)) / (shadow.camera.far - shadow.camera.near);
+  shadow.radius = 1.6;
+  sunLight.target.position.set(
+    Math.round(anchor.x / texelWorld) * texelWorld,
+    Math.round(anchor.y / texelWorld) * texelWorld,
+    Math.round(anchor.z / texelWorld) * texelWorld,
+  );
+  if (local && extent !== undefined) sunLight.target.position.copy(anchor);
+  sunLight.position.copy(sunLight.target.position).addScaledVector(keyDir, distance);
+  sunLight.target.updateMatrixWorld();
+  return local;
+}
+
 export interface AtmosphereLightingRig {
+  readonly orbitalRadiance: ReturnType<typeof createOrbitalSky>['radiance'];
+  readonly prepareOrbitCapture: ReturnType<typeof createOrbitalSky>['prepareCapture'];
+  readonly endOrbitCapture: () => void;
   readonly skyDome: THREE.Mesh;
   readonly sunLight: THREE.DirectionalLight;
   readonly hemiLight: THREE.HemisphereLight;
@@ -57,10 +122,14 @@ export function createAtmosphereLightingRig(params: {
   skyDome.frustumCulled = false;
   skyDome.renderOrder = -100;
   group.add(skyDome);
+  const orbitalSky = createOrbitalSky(scene, disposables);
 
   const sunLight = new THREE.DirectionalLight(palette.sunColor, palette.sunLightIntensity);
   sunLight.name = 'SunDirectionalLight';
   sunLight.castShadow = true;
+  const updateFilter = renderer.reversedDepthBuffer
+    ? installSolarFilter(sunLight.shadow)
+    : undefined;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.left = -SHADOW_HALF_EXTENT;
   sunLight.shadow.camera.right = SHADOW_HALF_EXTENT;
@@ -101,9 +170,18 @@ export function createAtmosphereLightingRig(params: {
   const dir = normalize(positionLocal);
   const sky = evalSkyRadiance(dir, float(0), float(1));
   envMat.colorNode = mix(ground, sky, smoothstep(float(-0.4), float(0.04), dir.y));
-  environmentScene.add(new THREE.Mesh(skyGeo, envMat));
+  const orbitMat = disposables.track(new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide }));
+  const horizon = uniform(-0.33);
+  orbitMat.colorNode = mix(
+    vec3(0.002, 0.004, 0.01),
+    vec3(0.23, 0.39, 0.65),
+    smoothstep(horizon.sub(0.03), horizon.add(0.03), dir.y).oneMinus(),
+  );
+  const envDome = new THREE.Mesh(skyGeo, envMat);
+  environmentScene.add(envDome);
   let environment: ReturnType<typeof pmrem.fromScene> | null = null;
   let lastPmremWeather: WeatherPreset | null = null;
+  let lastHorizon = horizon.value;
   let lastPmremSunEl = -999;
   let lastPmremSunAz = -999;
   let lastPmremTime = -10;
@@ -114,11 +192,13 @@ export function createAtmosphereLightingRig(params: {
     sunAz: number,
     nowSec: number,
   ) => {
+    envDome.material = orbitalSky.visible ? orbitMat : envMat;
     environment = pmrem.fromScene(environmentScene, 0, 0.1, 10, {
       size: 128,
       renderTarget: environment,
     });
     scene.environment = environment.texture;
+    lastHorizon = horizon.value;
     lastPmremWeather = weather;
     lastPmremSunEl = sunEl;
     lastPmremSunAz = sunAz;
@@ -140,6 +220,12 @@ export function createAtmosphereLightingRig(params: {
     sunAz: number,
     nowSec: number,
   ) => {
+    const horizonShifted = orbitalSky.visible && Math.abs(horizon.value - lastHorizon) > 0.01;
+    if (orbitalSky.visible !== (envDome.material === orbitMat) || horizonShifted) {
+      rebuildSkyPMREM(weather, sunEl, sunAz, nowSec);
+      return;
+    }
+    if (orbitalSky.visible) return;
     const elevationDelta = Math.abs(sunEl - lastPmremSunEl);
     const changed = elevationDelta >= (sunEl < 8 ? 0.5 : 2) || Math.abs(sunAz - lastPmremSunAz) > 4;
     const weatherChanged = weather !== lastPmremWeather;
@@ -159,6 +245,22 @@ export function createAtmosphereLightingRig(params: {
     currentStyle,
     density,
   ) => {
+    const orbit = input.orbit;
+    skyDome.visible = !orbit;
+    orbitalSky.visible = Boolean(orbit);
+    if (orbit) {
+      orbitalSky.update(
+        input.camera,
+        input.aircraftPos,
+        orbit.lat,
+        orbit.lon,
+        sunDirection,
+        input.elapsed,
+        orbit.local ?? orbit.interior,
+        orbit.imagery,
+        renderer.domElement.height,
+      );
+    }
     const localInCloud = uniforms.uLocalInCloud.value;
     uniforms.uSunColor.value.copy(palette.sunColor);
     uniforms.uZenithColor.value.copy(palette.zenithColor);
@@ -169,29 +271,7 @@ export function createAtmosphereLightingRig(params: {
     uniforms.uCloudBaseAmbient.value.copy(palette.cloudBaseAmbient);
     uniforms.uGroundBounceColor.value.copy(palette.groundBounceColor);
 
-    const interior = cockpitView(input.aircraft, input.cameraMode);
-    const half =
-      interior?.shadowHalfExtentM ??
-      (input.aircraft === null
-        ? SHADOW_HALF_EXTENT
-        : FLEET[input.aircraft].effects.shadowHalfExtentM);
-    const anchor = interior ? input.camera.position : (input.shadowFocus ?? input.aircraftPos);
-    const shadow = sunLight.shadow;
-    if (shadow.camera.right !== half) {
-      shadow.camera.left = shadow.camera.bottom = -half;
-      shadow.camera.right = shadow.camera.top = half;
-      shadow.camera.updateProjectionMatrix();
-    }
-    const texelWorld = (half * 2) / shadow.mapSize.x;
-    shadow.normalBias = texelWorld * 1.7;
-    shadow.bias = -texelWorld / (shadow.camera.far - shadow.camera.near);
-    shadow.radius = 1.6;
-    sunLight.target.position.set(
-      Math.round(anchor.x / texelWorld) * texelWorld,
-      Math.round(anchor.y / texelWorld) * texelWorld,
-      Math.round(anchor.z / texelWorld) * texelWorld,
-    );
-    const moonlight = 1 - THREE.MathUtils.smoothstep(input.sunElevation, -11, -4);
+    const moonlight = orbit ? 0 : 1 - THREE.MathUtils.smoothstep(input.sunElevation, -11, -4);
     const keyDir = moonlight > 0 ? MOON_DIRECTION : sunDirection;
     uniforms.uLightDir.value.copy(keyDir);
     if (moonlight > 0) {
@@ -199,8 +279,27 @@ export function createAtmosphereLightingRig(params: {
     } else {
       uniforms.uLightColor.value.copy(palette.sunColor);
     }
-    sunLight.position.copy(sunLight.target.position).addScaledVector(keyDir, 42);
-    sunLight.target.updateMatrixWorld();
+    const localShadow = fitSunShadow(sunLight, input, keyDir);
+    updateFilter?.(localShadow);
+    if (orbit) {
+      const ratio = EARTH_RADIUS_M / (EARTH_RADIUS_M + Math.max(0, input.aircraftPos.y));
+      horizon.value = -Math.sqrt(1 - ratio * ratio);
+      const sunlight = THREE.MathUtils.smoothstep(sunDirection.y - horizon.value, -0.005, 0.005);
+      const earthshine = THREE.MathUtils.smoothstep(input.sunElevation, -18, 26);
+      sunLight.color.setRGB(1, 0.967, 0.92);
+      sunLight.intensity = orbit.interior ? 0 : 4.35 * sunlight;
+      uniforms.uLightColor.value.copy(sunLight.color).multiplyScalar(orbit.interior ? 0 : sunlight);
+      uniforms.uSunColor.value.copy(uniforms.uLightColor.value);
+      hemiLight.color.setRGB(0.09, 0.13, 0.21);
+      hemiLight.groundColor.setRGB(0.37, 0.54, 0.81);
+      hemiLight.intensity = orbit.interior ? 0.25 : 0.24 + 0.55 * earthshine;
+      scene.environmentIntensity = orbit.interior ? 0.035 : 0.23 + 0.65 * earthshine;
+      renderer.toneMappingExposure = orbit.interior
+        ? 1.1
+        : THREE.MathUtils.lerp(1.48, 1, THREE.MathUtils.smoothstep(input.sunElevation, -19, -1));
+      lightningLight.intensity = 0;
+      return;
+    }
     sunLight.color.copy(palette.sunColor);
     const transmission =
       uniforms.uCloudsEnabled.value > 0.5
@@ -238,11 +337,14 @@ export function createAtmosphereLightingRig(params: {
     const ceilingCompensation =
       uniforms.uSkyCover.value * THREE.MathUtils.smoothstep(input.sunElevation, -5, 11);
     renderer.toneMappingExposure =
-      (interior ? 1.15 : 1) *
+      (cockpitView(input.aircraft, input.cameraMode) ? 1.15 : 1) *
       (1 + 0.68 * (1 - THREE.MathUtils.smoothstep(input.sunElevation, -11, 4))) *
       (1 + 0.2 * localInCloud + 0.27 * ceilingCompensation);
   };
   return {
+    orbitalRadiance: orbitalSky.radiance,
+    prepareOrbitCapture: orbitalSky.prepareCapture,
+    endOrbitCapture: orbitalSky.endCapture,
     updateLighting,
     skyDome,
     sunLight,

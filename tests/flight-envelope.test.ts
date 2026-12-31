@@ -4,6 +4,8 @@ import { FLEET, flightDefaults, motionFor } from '@/config/fleet.catalog';
 import { altitudeScale, flightEnvelope, type FlightEnvelope } from '@/config/flight-envelope';
 import { HEAVY_CRUISE, LIGHT_CRUISE, SUPER_HEAVY_CRUISE } from '@/config/flight-profiles';
 import { FEET_TO_METERS } from '@/config/units';
+import { decodeFlightCode, flightCode } from '@/navigation/flight-code';
+import { describeFrame } from '@/navigation/flight-frame';
 import { createFlightModel, type MotionStep } from '@/simulation/flight-model';
 import { computeMsaFloorM, snapTargetAltitudeM } from '@/simulation/flight-atmosphere';
 import { flightInstruments } from '@/ui/flight-instruments';
@@ -25,6 +27,38 @@ const neutral: MotionStep = {
 const format = (n: number) => n.toLocaleString('en-US');
 
 describe('vehicle altitude envelopes', () => {
+  it.each([
+    ['sr22t', 8000 * FEET_TO_METERS],
+    ['a350-1000', 13_000 * FEET_TO_METERS],
+    ['c-17', 10_000 * FEET_TO_METERS],
+    ['an-225', 10_000 * FEET_TO_METERS],
+    ['vesper', 1000],
+    ['sky-gate', 2000],
+    ['corona', 1000],
+    ['nadir', 1750],
+    ['selene', 250_000],
+  ] as const)(
+    'restores %s selector endpoints and cruise through v1 flight codes',
+    (id, minimum) => {
+      const profile = motionFor(id);
+      const e = flightEnvelope(profile);
+      const model = createFlightModel(profile, sea);
+      expect(model.getAltitudeState().selectedAltM).toBe(e.cruiseM);
+      expect(model.setTargetAltitude(0)).toBe(minimum);
+      for (const altM of [minimum, e.cruiseM, e.maximumM]) {
+        model.spawn({ altM, headingDeg: 0, label: 'Open water' });
+        const frame = describeFrame({ ...DEFAULT_FLIGHT_SETTINGS, aircraft: id }, model.telemetry);
+        const token = flightCode({ kind: 'view', frame });
+        const link = decodeFlightCode(token);
+        if (link?.kind !== 'view') throw new Error('Invalid flight code');
+        expect(link.frame.altM).toBe(Math.round(altM));
+        model.spawn({ ...link.frame, label: 'Replay', exactAltitude: true });
+        expect(model.getAltitudeState().selectedAltM).toBeCloseTo(altM, 6);
+        expect(model.pose.y).toBeCloseTo(Math.round(altM), 6);
+      }
+    },
+  );
+
   it.each([
     ['sr22t', 18_000 * FEET_TO_METERS, 25_000 * FEET_TO_METERS, 8763],
     ['a350-1000', 35_000 * FEET_TO_METERS, 41_450 * FEET_TO_METERS, 14529.054],

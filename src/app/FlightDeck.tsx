@@ -1,3 +1,4 @@
+import type { AirspaceControls } from '@/config/airspace';
 import { useFlightContext } from '@engine/core/FlightContext';
 import { type ThreeWebGPUContext, ThreeWebGPUViewport } from '@engine/three/ThreeWebGPUViewport';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -25,7 +26,6 @@ import type {
 import type { FlightNotice } from '@/ui/FlightToast';
 import { FlightHub, LoadingFlight } from '@/ui/FlightHub';
 import { preferences } from '@/platform/storage/preferences';
-import { isTouchDevice } from '@/platform/touch-input';
 
 function flyOver(handle: FlightRuntime, site: ReturnType<typeof findLandmarkById>, lens?: 6 | 7) {
   if (!site) return;
@@ -48,6 +48,7 @@ export default function FlightDeck() {
   const [settings, updateSettings] = useState({ ...params });
   const [ready, setReady] = useState<FlightRuntime | null>(null);
   const handleRef = useRef<FlightRuntime | null>(null);
+  const photographRef = useRef<(() => void) | null>(null);
   const [telemetry, setTelemetry] = useState<FlightTelemetry | null>(null);
   const [quality, setQuality] = useState<QualityStatus>({
     mode: 'auto',
@@ -97,8 +98,18 @@ export default function FlightDeck() {
       flyToRandomLandmark: () => handleRef.current?.flyToRandomLandmark(),
       setTargetAltitude: (meters: number) => handleRef.current?.setTargetAltitude(meters),
       triggerAircraftAction: () => handleRef.current?.triggerAircraftAction(),
+      selectActionOption: (...args: Parameters<FlightRuntime['selectActionOption']>) =>
+        handleRef.current?.selectActionOption(...args),
       wave: () => handleRef.current?.wave(),
       getAircraftAction: () => handleRef.current?.getAircraftAction(),
+      startExperience: (id: string) => handleRef.current?.startExperience?.(id),
+      endExperience: () => handleRef.current?.endExperience?.(),
+      characterButton: (...args: Parameters<NonNullable<FlightRuntime['characterButton']>>) =>
+        handleRef.current?.characterButton?.(...args) ?? false,
+      chooseDestination: (id: string) => handleRef.current?.chooseDestination?.(id),
+      selectExperienceView: (id: number) => handleRef.current?.selectExperienceView?.(id),
+      getOutfit: () => handleRef.current?.getOutfit?.(),
+      getProfile: () => handleRef.current?.getProfile?.(),
       setActionCamera: (enabled: boolean) => handleRef.current?.setActionCamera(enabled),
       getGearState: () => handleRef.current?.getGearState(),
       toggleGear: () => handleRef.current?.toggleGear(),
@@ -118,6 +129,16 @@ export default function FlightDeck() {
       endCaptureTake: () => handleRef.current?.endCaptureTake(),
       prepareCaptureFrame: () => handleRef.current?.prepareCaptureFrame(),
       getMetrics: () => handleRef.current?.getMetrics(),
+      getAirspace: () => handleRef.current?.getAirspace(),
+      getTraffic: () => handleRef.current?.getTraffic(),
+      setTraffic: (...args: Parameters<AirspaceControls['setTraffic']>) =>
+        handleRef.current?.setTraffic(...args),
+      setFormations: (...args: Parameters<AirspaceControls['setFormations']>) =>
+        handleRef.current?.setFormations(...args),
+      actorCommand: (...args: Parameters<AirspaceControls['actorCommand']>) =>
+        handleRef.current?.actorCommand(...args),
+      watchActor: (...args: Parameters<AirspaceControls['watchActor']>) =>
+        handleRef.current?.watchActor(...args),
       startCourse: (course: TimedCourse) => handleRef.current?.startCourse(course),
       getActivity: () => handleRef.current?.getActivity(),
       endActivity: () => handleRef.current?.endActivity(),
@@ -128,17 +149,23 @@ export default function FlightDeck() {
   const setup = useCallback(
     async (ctx: ThreeWebGPUContext) => {
       const handle = await createFlight(ctx, params, viewportControls, {
+        ...(shared && { initialFlyby: shared }),
         onParamsSync: (patch) => {
           if (patch.aircraft) setToast((old) => (old?.type === 'altitude' ? null : old));
           updateSettings({ ...params });
         },
         onTelemetry: setTelemetry,
         onCockpitToast: notify,
+        onPhotograph: () => {
+          const shutter = photographRef.current;
+          if (shutter)
+            queueMicrotask(() => {
+              if (photographRef.current === shutter) shutter();
+            });
+        },
         onNavigationState: setNav,
-        initialQuality:
-          isTouchDevice() && preferences.quality.read() === 'auto'
-            ? 'performance'
-            : preferences.quality.read(),
+        initialQuality: preferences.quality.read(),
+        initialTraffic: preferences.traffic.read(),
         ...(shared?.kind === 'view' &&
           shared.frame.rider !== undefined && { initialRider: shared.frame.rider }),
         onQuality: setQuality,
@@ -151,11 +178,21 @@ export default function FlightDeck() {
           shared?.kind === 'view' &&
           handle.getMetrics().aircraft !== shared.frame.aircraft
         ) {
+          handle.reset();
           notify({ type: 'flyby', reason: 'failed' });
         } else if (shared) {
           try {
-            if (shared.kind === 'view') restoreView(handle, shared.frame);
-            else await applyFlyby(handle, shared);
+            if (shared.kind === 'view') {
+              restoreView(handle, shared.frame);
+              const [activity, duplicate] = new URLSearchParams(location.search).getAll('activity');
+              if (
+                activity &&
+                duplicate === undefined &&
+                handle.getAircraftAction()?.experiences?.some(({ id }) => id === activity)
+              ) {
+                handle.startExperience?.(activity);
+              }
+            } else await applyFlyby(handle, shared);
           } catch {
             if (!ctx.disposables.isDisposed) notify({ type: 'flyby', reason: 'failed' });
           }
@@ -172,7 +209,6 @@ export default function FlightDeck() {
     <>
       <ThreeWebGPUViewport
         setup={setup}
-        antialias={!isTouchDevice()}
         cameraFov={48}
         cameraNear={0.15}
         cameraFar={360000}
@@ -188,6 +224,7 @@ export default function FlightDeck() {
           radio={radio}
           toast={toast}
           notify={notify}
+          photographRef={photographRef}
         />
       ) : (
         <LoadingFlight />

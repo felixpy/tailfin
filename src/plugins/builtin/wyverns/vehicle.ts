@@ -22,7 +22,7 @@ export function createVehicle(context: VehicleContext): Vehicle {
   const focus = new Group();
   focus.position.set(0, -1.273, 0.592).multiplyScalar(ADULT_SCALE);
   joint(model, 'Mouth').add(focus);
-  const breathe = createBreath(context);
+  const { advance, ...effects } = createBreath(context);
   const { pose, motion } = bindWyvern(model);
   const { update, ...hands } = bridle(model, motion);
   return {
@@ -38,10 +38,9 @@ export function createVehicle(context: VehicleContext): Vehicle {
     },
     eye,
     soloPortrait: { focus, distanceM: 10.98 * ADULT_SCALE },
-    sound: breathe.sound,
-    action: breathe.action,
+    ...effects,
     animate(frame) {
-      const { inhale, open } = breathe.advance(frame);
+      const { inhale, open } = advance(frame);
       pose(frame, inhale, open);
       update(frame);
     },

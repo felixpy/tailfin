@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { createAircraftRig } from '@/aircraft/aircraft-rig';
-import { createCameraRig } from '@/camera/camera-rig';
+import { createCameraRig, type CameraRigHandle } from '@/camera/camera-rig';
 import { CAMERA_SHOTS } from '@/config/constants';
 import { KT_TO_MPS } from '@/config/units';
 import {
@@ -24,7 +24,16 @@ import type {
   SurveyTarget,
 } from '@/contracts';
 import { flightTimeStep, getWeatherTurbulenceScale, sampleTurbulence } from './flight-atmosphere';
-import { bindFlightInputListeners, readManualFlightAxes } from './flight-input';
+import {
+  bindFlightInputListeners,
+  readManualFlightAxes,
+  type ChannelSelector,
+  type FlightInputBindings,
+} from './flight-input';
+import { readCharacterInput } from './character-input';
+import type { Direction } from '@/config/flight-controls';
+import type { HoldMovement } from '@/gameplay/aircraft-action';
+import type { ActionPilot } from '@/plugins/sdk';
 import {
   createFlightModel,
   type FlightModelFactory,
@@ -37,17 +46,31 @@ export interface CreateFlightDynamicsOptions {
   isControlled?: () => boolean;
   domElement: HTMLElement;
   isPaused: () => boolean;
+  holdingTechnique?: () => boolean;
   sampleElevation: (x: number, z: number) => number;
   getMaxElevationNear?: (x: number, z: number, radiusM?: number) => number;
   initialRegion?: RegionPreset;
   initialCameraMode?: CameraMode;
   initialAutopilot?: boolean;
   initialTargetAltM?: number;
+  onActivityBack?: () => void;
   onAircraftAction?: () => void;
+  onPhotograph?: () => void;
   onWave?: () => void;
   getActionClimbM?: () => number;
   isActionView?: () => boolean;
+  actionPilot?: () => ActionPilot | undefined;
+  holdCarrier?: () => boolean;
+  getObserver?: () =>
+    | {
+        mode: CameraMode;
+        controls: Pick<CameraRigHandle, 'panChase' | 'applyPointerDrag' | 'applyWheelZoom'>;
+      }
+    | undefined;
   onSelectView?: () => void;
+  onExperienceView?: (id?: number) => boolean;
+  getChannelSelector?: ChannelSelector;
+  onMenuDirection?: (direction: Direction) => boolean;
   onActionDrag?: (dx: number, dy: number) => boolean;
   onActionZoom?: (delta: number) => boolean;
   onCameraModeChange?: (mode: CameraMode) => void;
@@ -79,6 +102,8 @@ export interface ExtendedFlightDynamicsHandle extends FlightDynamicsHandle {
   getGearState(): GearState;
   toggleGear(): void;
   releaseControls(): void;
+  holdMovement: HoldMovement;
+  setTouchAxes: FlightInputBindings['setTouchAxes'];
 }
 
 const GEAR_TRANSIT_SECONDS = 4;
@@ -202,6 +227,7 @@ export function createFlightDynamics(
   }
 
   function cycleCameraMode(): void {
+    if (options.onExperienceView?.()) return;
     const shots = CAMERA_SHOTS.filter(({ mode }) => supportsCamera(aircraft, mode));
     if (!shots.length) return;
     const index = shots.findIndex(({ mode }) => mode === cameraMode);
@@ -215,6 +241,8 @@ export function createFlightDynamics(
   }
 
   function drag(dx: number, dy: number) {
+    const view = options.getObserver?.();
+    if (view) return view.controls.applyPointerDrag(view.mode, dx, dy);
     if ((dx || dy) && !options.onActionDrag?.(dx, dy))
       cameraRig.applyPointerDrag(cameraMode, dx, dy);
   }
@@ -261,9 +289,20 @@ export function createFlightDynamics(
     isPaused: options.isPaused,
     isDisposed: () => disposed,
     isControlled,
-    getCameraMode: () => (options.isActionView?.() ? 'action' : cameraMode),
+    getLocomotion: () => options.actionPilot?.()?.locomotion,
+    getMotionTarget: () => options.actionPilot?.(),
+    holdingTechnique: () => !!options.holdingTechnique?.(),
+    tricksEnabled: () => !!options.actionPilot?.()?.tricks,
+    characterButton: (key, down) => options.actionPilot?.()?.button?.(key, down) ?? false,
+    getCameraMode: () =>
+      options.getObserver?.()?.mode ?? (options.isActionView?.() ? 'action' : cameraMode),
     onSelectCameraMode: selectView,
+    onExperienceView: (id) => options.onExperienceView?.(id) ?? false,
+    getChannelSelector: () => options.getChannelSelector?.(),
+    onMenuDirection: (direction) => options.onMenuDirection?.(direction) ?? false,
+    onActivityBack: () => options.onActivityBack?.(),
     onAircraftAction: () => options.onAircraftAction?.(),
+    onPhotograph: () => options.onPhotograph?.(),
     onWave: () => options.onWave?.(),
     onToggleAutopilot: () => setAutopilot(!model.autopilot),
     onCycleFlaps: () => setFlaps(model.flapsTarget < 0.25 ? 0.5 : model.flapsTarget < 0.75 ? 1 : 0),
@@ -271,14 +310,19 @@ export function createFlightDynamics(
     hasRetractableGear: () => systems.retractableGear,
     onCycleCameraMode: cycleCameraMode,
     onPointerDrag: drag,
-    onPointerPan: cameraRig.panChase,
+    onInspect: (x, y) => {
+      if (!options.getObserver?.() && cameraMode === 'chase') cameraRig.inspect(x, y);
+    },
+    onPointerPan: (x, y) => (options.getObserver?.()?.controls ?? cameraRig).panChase(x, y),
     onWheelZoom: (deltaY) => {
+      const view = options.getObserver?.();
+      if (view) return view.controls.applyWheelZoom(view.mode, deltaY);
       if (!options.onActionZoom?.(deltaY)) cameraRig.applyWheelZoom(cameraMode, deltaY);
     },
   });
 
   function update(input: FlightDynamicsUpdateInput): FlightTelemetry {
-    const dt = flightTimeStep(input.dt);
+    const controlDt = flightTimeStep(input.dt);
     const { elapsed, camera, weather, inCloud } = input;
     controlled = input.controlled ?? true;
     const piloted = isControlled();
@@ -295,15 +339,23 @@ export function createFlightDynamics(
       model.setAutopilot(true);
     }
     const gamepad = inputBindings.sampleGamepad();
+    const pilot = piloted ? options.actionPilot?.() : undefined;
+    const keys = inputBindings.sampleKeys(controlDt);
+    const character = pilot?.locomotion
+      ? readCharacterInput(pilot.locomotion, keys, gamepad, pilot.tricks)
+      : undefined;
     const controls = piloted
-      ? readManualFlightAxes(inputBindings.sampleKeys(dt), gamepad)
+      ? (character?.controls ?? readManualFlightAxes(keys, gamepad, inputBindings.touchAxes))
       : NEUTRAL;
-    if (piloted && (gamepad.lookX !== 0 || gamepad.lookY !== 0)) {
+    if (pilot && controlDt > 0) pilot.control(controls);
+    const { lookX, lookY } = character ?? gamepad;
+    if (piloted && (lookX !== 0 || lookY !== 0)) {
       drag(
-        gamepad.lookX * GAMEPAD_LOOK_PIXELS_PER_SECOND * dt,
-        gamepad.lookY * GAMEPAD_LOOK_PIXELS_PER_SECOND * dt,
+        lookX * GAMEPAD_LOOK_PIXELS_PER_SECOND * controlDt,
+        lookY * GAMEPAD_LOOK_PIXELS_PER_SECOND * controlDt,
       );
     }
+    const dt = piloted && options.holdCarrier?.() ? 0 : controlDt;
     const distance = Number(gearDown) - gearActual;
     if (dt > 0 && distance !== 0) {
       const step = dt / GEAR_TRANSIT_SECONDS;
@@ -320,7 +372,7 @@ export function createFlightDynamics(
       elapsed,
       weather,
       inCloud,
-      ...controls,
+      ...(pilot ? { ...NEUTRAL, level: !model.autopilot } : controls),
       actionClimbM: piloted ? (options.getActionClimbM?.() ?? 0) : 0,
       turnResponse: input.turnResponse,
       autoLevel: input.autoLevel,
@@ -364,7 +416,7 @@ export function createFlightDynamics(
         },
       }),
     });
-    if (piloted)
+    if (piloted && !pilot)
       cameraRig.update({
         profile: FLEET[aircraft].camera,
         camera,
@@ -376,6 +428,7 @@ export function createFlightDynamics(
         aircraftPosition,
         aircraftQuaternion,
         pilotEyeLocal: aircraftRig.pilotEyeLocal,
+        exterior: aircraftRig.exterior,
         soloPortrait: aircraftRig.soloPortrait,
         yawRad: model.pose.yawRad,
         pitchRad: model.pose.pitchRad,
@@ -411,6 +464,8 @@ export function createFlightDynamics(
     getGearState: () => ({ down: gearDown, position: gearActual }),
     toggleGear,
     releaseControls: inputBindings.clear,
+    holdMovement: inputBindings.holdMovement,
+    setTouchAxes: inputBindings.setTouchAxes,
     update,
     reset: () => {
       setRegion(initialRegion, 'cruise');

@@ -25,6 +25,7 @@ export function bindPaint(
   rig: PaintRig | NonNullable<Vehicle['bindLivery']>,
   bag: DisposableBag,
   preview = false,
+  scale = preview ? 0.5 : 1,
 ) {
   if (typeof rig === 'function') {
     const apply = rig(root, bag, preview);
@@ -38,7 +39,6 @@ export function bindPaint(
   const parts = new Map<string, ReturnType<typeof createPaint>>();
   const materials = new Map<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
   const accents = new Map<THREE.MeshStandardMaterial, 'base' | 'foil'>();
-  const scale = preview ? 0.5 : 1;
   const bind = (source: THREE.Material) => {
     if (!(source instanceof THREE.MeshStandardMaterial)) return source;
     const existing = materials.get(source);

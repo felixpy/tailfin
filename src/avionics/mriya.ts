@@ -169,11 +169,10 @@ function engravings(bag: DisposableBag, tag: string) {
         stroke(c, j - 7, y + 4, j + 7, y - 4, '#37454c', 5);
       }
   }
-  const labels = ['СКОРОСТЬ', 'АГР', 'ВЫСОТА', 'МЕТРЫ', 'ПИТАНИЕ', 'ДАВЛЕНИЕ', 'КУРС', 'РЕЗЕРВ'];
-  for (let i = 0; i < 8; i++) {
-    const x = 128 + (i % 4) * 236;
-    label(c, labels[i]!, x, i < 4 ? 52 : 548, '#e3e6d9', 18);
-  }
+  label(c, 'СКОРОСТЬ', 164, 46, enamel, 16);
+  label(c, 'АГР', 450, 358, enamel, 15);
+  label(c, 'ВЫСОТА', 754, 296, enamel, 15);
+  label(c, 'КУРС', 449, 706, enamel, 15);
   for (let i = 0; i < 12; i++) {
     const x = 1117 + (i % 4) * 106;
     label(

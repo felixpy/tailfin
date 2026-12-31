@@ -82,6 +82,19 @@
   gap: 15px;
   color: #daeaf280;
 }
+.tf-destination-hero .tf-fix:has(> span) {
+  inset: max(58px, 19cqh) 14px auto;
+  color: var(--tf-ink);
+  font-size: clamp(12px, 2.5cqh, 16px);
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+@container (max-height: 420px) {
+  .tf-destination-hero .tf-fix:has(> span) > svg {
+    display: none;
+  }
+}
 .tf-fade {
   z-index: -1;
   background: linear-gradient(0deg, #030b15f2, rgba(2, 10, 22, 0.45) 44%, transparent 76%);

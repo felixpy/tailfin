@@ -1,4 +1,6 @@
 import { acceptsShortcut } from '@/platform/keyboard';
+import { activityInput, sendActivityInput } from '@/platform/activity-input';
+import type { AircraftActionControls } from '@/gameplay/aircraft-action';
 import { APP_KEYS } from '@/config/flight-controls';
 import type { TelemetryStore, TelemetrySnapshot } from '@engine/core/telemetry';
 import type { ViewportControlStore } from '@engine/core/viewport-controls';
@@ -48,23 +50,68 @@ export function useStageBridge({
   }, []);
 
   useEffect(() => {
+    const dialogOpen = () => !!document.querySelector('dialog[open], [role="dialog"][data-open]');
+    const controls = () => viewportControls.getDirectorActions() as Partial<AircraftActionControls>;
+    const playing = () => {
+      const state = controls().getAircraftAction?.();
+      return (
+        state?.following &&
+        !!(state.activeExperience || state.habitat || state.destinations?.length)
+      );
+    };
+    const interrupt = (back: boolean) => {
+      if (dialogOpen()) return;
+      const actions = controls();
+      const status = actions.getAircraftAction?.();
+      if (status?.result) return;
+      sendActivityInput('release');
+      if (back && status?.following && !viewportControls.state.paused) {
+        const { habitat } = status;
+        const nested =
+          status.phase === 'monitor' || habitat?.scope || (habitat?.floor && !habitat.closing);
+        if (nested && actions.characterButton?.('back', true)) {
+          actions.characterButton('back', false);
+          return;
+        }
+        if (status.destinations?.length && actions.endExperience) {
+          actions.endExperience();
+          return;
+        }
+      }
+      setControlsOpen(true);
+    };
+    const unlock = () => interrupt(true);
+    const pause = () => interrupt(false);
+    const blur = () => {
+      if (!viewportControls.state.paused && playing()) pause();
+    };
+    const visibility = () => {
+      if (document.hidden) blur();
+    };
+    let paused = viewportControls.state.paused;
+    const unsubscribe = viewportControls.subscribe(() => {
+      if (viewportControls.state.paused === paused) return;
+      paused = viewportControls.state.paused;
+      sendActivityInput('release');
+    });
     const onFullscreenChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat || !acceptsShortcut(event)) return;
-      if (event.key === 'Escape') {
+      if (event.repeat || !acceptsShortcut(event) || dialogOpen()) return;
+      if (event.key === 'Escape' || event.code === 'Escape') {
         event.preventDefault();
-        setControlsOpen(true);
+        interrupt(true);
         return;
       }
       const target = event.target;
       if (
         event.code === APP_KEYS.pause &&
-        !(target instanceof Element && target.closest('button, a'))
+        !(target instanceof Element && target.closest('button, a, [role="button"]'))
       ) {
         event.preventDefault();
-        viewportControls.togglePaused();
+        if (playing()) pause();
+        else viewportControls.togglePaused();
         return;
       }
 
@@ -74,15 +121,25 @@ export function useStageBridge({
       } else if (key === APP_KEYS.menu) {
         setControlsOpen((prev) => !prev);
       } else if (key === APP_KEYS.reset) {
-        viewportControls.triggerSceneReset();
+        if (playing()) event.preventDefault();
+        else viewportControls.triggerSceneReset();
       } else if (key === APP_KEYS.fullscreen) {
         toggleFullscreen();
       }
     };
 
     document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('blur', blur);
+    window.addEventListener(activityInput.unlock, unlock);
+    window.addEventListener(activityInput.pause, pause);
     window.addEventListener('keydown', onKeyDown);
     return () => {
+      unsubscribe();
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('blur', blur);
+      window.removeEventListener(activityInput.unlock, unlock);
+      window.removeEventListener(activityInput.pause, pause);
       document.removeEventListener('fullscreenchange', onFullscreenChange);
       window.removeEventListener('keydown', onKeyDown);
     };

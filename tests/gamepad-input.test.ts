@@ -1,7 +1,20 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hasStandardGamepad, readGamepadState } from '@/simulation/gamepad-input';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { gamepadLayout, gamepadShortcuts, padLabel } from '@/config/flight-controls';
+import {
+  hasStandardGamepad,
+  NO_GAMEPAD_STATE,
+  pollGamepadState,
+  readGamepadState,
+} from '@/simulation/gamepad-input';
+import {
+  getGamepadLayout,
+  getInputSource,
+  keyboardInput,
+  watchInputSource,
+} from '@/simulation/input-source';
 
 function pad(options: {
+  id?: string;
   axes?: readonly number[];
   buttons?: readonly { pressed?: boolean; value?: number }[];
   connected?: boolean;
@@ -16,7 +29,7 @@ function pad(options: {
     };
   });
   return {
-    id: 'Xbox Wireless Controller (STANDARD GAMEPAD)',
+    id: options.id ?? 'Xbox Wireless Controller (STANDARD GAMEPAD)',
     index: 0,
     connected: options.connected ?? true,
     timestamp: 0,
@@ -32,6 +45,75 @@ afterEach(() => {
 });
 
 describe('Xbox / standard gamepad input', () => {
+  it('labels standard buttons and sticks using the controller identity without remapping them', () => {
+    for (const id of [
+      'Sony Interactive Entertainment',
+      'DualShock 4',
+      'DualSense Edge',
+      '054c-09cc-Wireless Controller',
+      'Wireless Controller (Vendor: 054c Product: 0ce6)',
+    ]) {
+      expect(gamepadLayout(id)).toBe('sony');
+    }
+    expect(gamepadLayout('Xbox Wireless Controller')).toBe('standard');
+    expect(gamepadLayout('Wireless Controller')).toBe('standard');
+    expect(padLabel('aircraftAction', 'sony')).toBe('D-pad ↓');
+    expect(padLabel('sprint')).toBe('L3');
+    expect(padLabel('perspective')).toBe('R3');
+    expect(padLabel('look')).toBe('RS');
+    expect(padLabel('autopilot')).toBe('A');
+    expect(padLabel('autopilot', 'sony')).toBe('×');
+    const bindings = gamepadShortcuts(
+      { autopilot: true, retractableGear: true, flaps: true },
+      'airdrop',
+      'sony',
+    );
+    expect(bindings).toContainEqual(['R2 L2', 'keys.throttle']);
+    expect(bindings).toContainEqual(['L1 R1 / ← →', 'keys.rudder']);
+    expect(bindings).toContainEqual(['△', 'keys.views']);
+  });
+
+  it('ignores idle pads and drift, senses either trigger even at equal pressure, and resets on disconnect', () => {
+    const axes = [0, 0, 0, 0];
+    const buttons = Array.from({ length: 16 }, () => ({ value: 0 }));
+    let connected = true;
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('navigator', {
+      getGamepads: () => [pad({ id: 'DualSense', axes, buttons, connected })],
+    });
+    const notify = vi.fn<() => void>();
+    onTestFinished(watchInputSource(notify));
+    pollGamepadState();
+    expect(getInputSource()).toBe('keyboard');
+    expect(getGamepadLayout()).toBe('sony');
+    axes[2] = 0.15;
+    buttons[6]!.value = 0.06;
+    pollGamepadState();
+    expect(getInputSource()).toBe('keyboard');
+    for (const index of [0, 1, 2, 3]) {
+      axes[index] = -0.7;
+      pollGamepadState();
+      expect(getInputSource()).toBe('gamepad');
+      keyboardInput();
+      const count = notify.mock.calls.length;
+      axes[index] = -0.709;
+      pollGamepadState();
+      axes[index] = -0.5;
+      pollGamepadState();
+      axes[index] = 0;
+      pollGamepadState();
+      expect(notify).toHaveBeenCalledTimes(count);
+      expect(getInputSource()).toBe('keyboard');
+    }
+    buttons[6]!.value = buttons[7]!.value = 0.31;
+    expect(pollGamepadState()?.throttleAxis).toBe(0);
+    expect(getInputSource()).toBe('gamepad');
+    connected = false;
+    pollGamepadState();
+    expect(getInputSource()).toBe('keyboard');
+    expect(getGamepadLayout()).toBe('standard');
+  });
+
   it('ignores missing or disconnected controllers', () => {
     expect(readGamepadState([])).toBeNull();
     expect(readGamepadState([null])).toBeNull();
@@ -100,6 +182,27 @@ describe('Xbox / standard gamepad input', () => {
     expect(readGamepadState([pad({ buttons: brake })])!.throttleAxis).toBe(-1);
   });
 
+  it('reads the raw D-pad up switch independently of yaw, down and the left face button', () => {
+    const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
+    const read = () => readGamepadState([pad({ buttons })])!;
+    expect(NO_GAMEPAD_STATE.photograph).toBe(false);
+    expect(read().photograph).toBe(false);
+    buttons[12] = { pressed: true, value: 1 };
+    expect(read()).toMatchObject({
+      photograph: true,
+      aircraftAction: false,
+      gear: false,
+      rudderAxis: 0,
+      dpadYaw: false,
+    });
+    buttons[12] = { pressed: false, value: 0.5 };
+    buttons[14] = { pressed: true, value: 1 };
+    expect(read()).toMatchObject({ photograph: true, dpadYaw: true, rudderAxis: -1 });
+    buttons[12] = { pressed: false, value: 0 };
+    buttons[13] = buttons[2] = { pressed: true, value: 1 };
+    expect(read()).toMatchObject({ photograph: false, aircraftAction: true, gear: true });
+  });
+
   it('maps shoulder buttons and the D-pad to yaw', () => {
     const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
     buttons[5] = { pressed: true, value: 1 };
@@ -111,5 +214,15 @@ describe('Xbox / standard gamepad input', () => {
     expect(readGamepadState([pad({ buttons })])!.rudderAxis).toBe(0);
     buttons[5] = { pressed: false, value: 0 };
     expect(readGamepadState([pad({ buttons })])!.rudderAxis).toBe(-1);
+  });
+
+  it('maps D-pad up to photograph without touching yaw', () => {
+    const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
+    expect(readGamepadState([pad({ buttons })])!.photograph).toBe(false);
+    buttons[12] = { pressed: true, value: 1 };
+    const state = readGamepadState([pad({ buttons })])!;
+    expect(state.photograph).toBe(true);
+    expect(state.rudderAxis).toBe(0);
+    expect(state.dpadYaw).toBe(false);
   });
 });

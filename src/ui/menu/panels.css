@@ -100,6 +100,34 @@
   opacity: 0.48;
   pointer-events: none;
 }
+.tf-altitude-levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 3px;
+}
+.tf-altitude-levels button {
+  display: grid;
+  justify-items: center;
+  align-content: space-between;
+  gap: 3px;
+  padding: 5px 2px;
+  border-radius: 5px;
+  color: var(--tf-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.tf-altitude-levels button:hover {
+  background: #ffffff0d;
+  color: inherit;
+}
+.tf-altitude-levels button[aria-current] {
+  color: var(--tf-accent);
+  background: #eeb56e10;
+}
+.tf-altitude-levels strong {
+  font: 500 12px var(--tf-mono);
+}
 .tf-range output {
   color: var(--tf-accent);
   white-space: pre;
@@ -221,6 +249,25 @@
   background: #ffe0ac22;
   color: var(--tf-glow);
 }
+.tf-action-choice > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.tf-action-choice .tf-options {
+  width: 272px;
+  max-width: 100%;
+}
+.tf-action-choice .tf-options button {
+  flex: 1;
+  min-height: 36px;
+  padding-inline: 6px;
+}
+@container (max-width: 430px) {
+  .tf-action-choice .tf-options {
+    width: 100%;
+  }
+}
 .tf-camera-list {
   display: flex;
   flex-direction: column;
@@ -335,6 +382,12 @@
 .tf-pad-info [data-connected] {
   color: var(--tf-accent);
 }
+.tf-stick-legend .tf-pad-key {
+  vertical-align: middle;
+}
+.tf-ui .tf-stick-legend kbd.tf-pad-key[data-shape][data-control] {
+  --pad-size: 25px;
+}
 .tf-keys {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -356,15 +409,28 @@
   margin: 0;
 }
 .tf-keys dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
   font-size: inherit;
   text-align: right;
   max-width: 47%;
   flex-shrink: 0;
 }
+.tf-ui .tf-keys .tf-directions {
+  --key-size: 21px;
+}
 .tf-keys kbd {
-  min-width: 28px;
+  box-sizing: border-box;
+  min-width: 21px;
+  min-height: 21px;
   max-width: 100%;
-  font-size: 11px;
+  font: 700 12px/1 var(--font-sans);
+  color: #f8fbff;
+  border-color: #eef5ffad;
+  text-transform: none;
   text-align: center;
 }
 .tf-weathers {
@@ -691,8 +757,12 @@
   .tf-panel {
     gap: 11px;
   }
-  .tf-flight-controls:has(.tf-action) {
-    gap: 8px;
+  .tf-flight-controls {
+    gap: clamp(6px, calc(5vh - 27px), 10px);
+    padding-block: 14px;
+  }
+  .tf-flight-controls .tf-instruments {
+    padding-block: 2px 8px;
   }
   .tf-panel .tf-toggle {
     padding: 1px 0;

@@ -1,0 +1,550 @@
+.tf-activity {
+  --beat-unit: min(clamp(46px, 5vw, 86px), max(46px, 9.6vh), 8.45vw);
+}
+.tf-rhythm {
+  --hot: #ffcd80;
+  --cool: #e4f4ff;
+  --unit: var(--beat-unit);
+  --target-min: 92px;
+  position: absolute;
+  bottom: calc(max(100%, 88px) + clamp(6px, 1.8vh, 20px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  width: max-content;
+  color: var(--tf-ink);
+  font: 650 clamp(14px, 1.15vw, 19px)/1.18 var(--font-sans);
+  text-align: center;
+  white-space: nowrap;
+  isolation: isolate;
+}
+.tf-rhythm::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  width: min(100vw, calc(11.7 * var(--unit)));
+  height: max(154px, 3.5 * var(--unit));
+  top: 55%;
+  transform: translateY(-50%);
+  background: radial-gradient(ellipse, #041120bc, #08193261 40%, transparent 72%);
+}
+@media (width < 700px) {
+  .tf-activity-cue {
+    --free-trick-slot: inline-flex;
+  }
+}
+.tf-activity [data-free-trick]:disabled,
+.tf-activity:has(.tf-rhythm:is([data-state='play'], [data-state='move'])) [data-free-trick] {
+  display: var(--free-trick-slot, none);
+  visibility: hidden;
+  pointer-events: none;
+}
+.tf-beat-lane {
+  --timing: var(--cool);
+  --mark-size: clamp(21px, 0.535em, 49px);
+  --half-width: calc(0.51 * var(--mark-size));
+  position: relative;
+  font-size: var(--unit);
+  width: 9em;
+  height: 1.86em;
+  display: grid;
+  place-items: center;
+}
+.tf-beat-lane:has(.tf-beat-mark[data-pad]) {
+  --half-width: calc(0.68 * var(--mark-size));
+}
+.tf-beat-lane[data-zone='perfect'] {
+  --timing: var(--hot);
+}
+.tf-beat-lane[data-zone='late'] {
+  --timing: #ff9f90;
+}
+.tf-beat-scale,
+.tf-beat-flow,
+.tf-beat-target {
+  grid-area: 1 / 1;
+  position: relative;
+}
+.tf-beat-scale {
+  width: 100%;
+  display: grid;
+  place-items: center;
+}
+.tf-beat-scale::before {
+  content: '';
+  position: absolute;
+  height: max(1px, 0.017em);
+  width: min(10.64em, 96vw);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #e6f3ff55 20%,
+    #edf8ff99 38%,
+    #e6f3ff29 42%,
+    transparent 46%,
+    transparent 54%,
+    #e6f3ff29 58%,
+    #edf8ff99 62%,
+    #e6f3ff55 80%,
+    transparent
+  );
+}
+.tf-beat-window {
+  --edge: calc(50% - var(--perfect) * 50%);
+  position: relative;
+  width: 2em;
+  height: 0.83em;
+  background: linear-gradient(
+    90deg,
+    #c8e7ff2b,
+    #a7d6ff40 var(--edge),
+    #ffbe5c40 var(--edge),
+    #ffbf6952 50%,
+    #ffbe5c40 calc(100% - var(--edge)),
+    #a7d6ff40 calc(100% - var(--edge)),
+    #c8e7ff2b
+  );
+  mask-image: linear-gradient(0deg, transparent, black 22%, black 78%, transparent);
+}
+.tf-beat-scale::after {
+  content: '';
+  position: absolute;
+  width: 2em;
+  height: 0.17em;
+  border-inline: max(0.026em, 1.4px) solid #e4f5ffeb;
+  box-sizing: border-box;
+}
+.tf-beat-gold {
+  position: absolute;
+  height: 0.83em;
+  width: calc(2em * var(--perfect));
+}
+.tf-beat-gold::before,
+.tf-beat-gold::after {
+  content: '';
+  position: absolute;
+  background: var(--hot);
+  left: 0;
+  right: 0;
+  top: 0;
+  height: max(2px, 0.045em);
+  clip-path: polygon(0 50%, 13% 6%, 87% 6%, 100% 50%, 87% 94%, 13% 94%);
+}
+.tf-beat-gold::after {
+  top: auto;
+  bottom: 0;
+}
+.tf-beat-lane[data-zone='perfect'] .tf-beat-gold {
+  filter: drop-shadow(0 0 0.064em #ffb95a96);
+}
+.tf-beat-lane[data-zone='idle'] .tf-beat-scale {
+  opacity: 0.55;
+}
+.tf-rhythm[data-state='rest']::before {
+  opacity: 0.57;
+}
+.tf-rhythm[data-state='score'] .tf-beat-window,
+.tf-rhythm[data-state='score'] .tf-beat-gold {
+  opacity: 0.14;
+}
+.tf-rhythm[data-state='score'] .tf-beat-scale::after {
+  opacity: 0;
+}
+.tf-rhythm[data-state='score'] .tf-beat-scale::before {
+  mask-image: linear-gradient(
+    90deg,
+    black,
+    black 27%,
+    transparent 38%,
+    transparent 62%,
+    black 73%,
+    black
+  );
+}
+.tf-beat-hold {
+  --inset-left: calc(var(--half-width) * 0.82);
+  --inset-right: var(--half-width);
+  clip-path: inset(0 var(--inset-right) 0 var(--inset-left));
+  position: absolute;
+  height: max(3px, 0.05em);
+  background: #b5e6ff;
+}
+.tf-beat-lane[data-hold-preview] .tf-beat-hold {
+  --inset-right: var(--inset-left);
+}
+.tf-beat-lane[data-held] .tf-beat-hold {
+  --inset-left: var(--half-width);
+  --inset-right: 0px;
+  background: var(--hot);
+}
+.tf-beat-flow {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  text-shadow: none;
+}
+.tf-beat-flow li:not([hidden]) {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(calc(-50% + var(--x) * 1em), -50%);
+  display: grid;
+  place-items: center;
+}
+.tf-beat-mark,
+.tf-beat-face {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+}
+.tf-beat-mark {
+  --face: #f8fcff;
+  --line: var(--face);
+  --letter: #0a1927;
+  font-size: var(--mark-size, 21px);
+  gap: 0.14em;
+  transform-origin: 50% 50%;
+}
+.tf-beat-face {
+  position: relative;
+  height: 0.96em;
+  width: 1.02em;
+  color: var(--letter);
+}
+.tf-beat-mark:not([data-pad]) .tf-beat-face {
+  box-sizing: border-box;
+  border-radius: 0.18em;
+  background: var(--face);
+  border: 1.5px solid var(--line);
+}
+.tf-beat-mark .tf-beat-arrow {
+  width: 0.77em;
+  height: 0.77em;
+}
+.tf-beat-mark .tf-shoulder {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: var(--face);
+  stroke: var(--line);
+  stroke-width: 2.3;
+}
+.tf-beat-face[data-hand='right'] svg {
+  transform: scaleX(-1);
+}
+.tf-beat-mark[data-target='both'] > svg {
+  width: 0.36em;
+  height: 0.36em;
+  stroke-width: 2.6;
+}
+.tf-beat-mark[data-pad] .tf-beat-face {
+  width: 1.36em;
+  height: 0.923em;
+}
+.tf-beat-face b {
+  position: relative;
+  font: 750 0.545em/1 var(--font-sans);
+  letter-spacing: -0.025em;
+  top: 0.06em;
+}
+
+.tf-beat-lane[data-zone='wait'] [aria-current] .tf-beat-mark {
+  --face: #07192edb;
+  --letter: #fff;
+  --line: #f1f8ff;
+}
+.tf-beat-flow [data-next] .tf-beat-mark,
+.tf-beat-strip li:not([aria-current]) .tf-beat-mark {
+  --face: #081b2bb8;
+  --letter: #e5f1ff;
+  --line: #d6eaffc7;
+  transform: scale(0.82);
+}
+.tf-beat-flow li small {
+  position: absolute;
+  bottom: calc(50% + var(--unit) * 0.52);
+  font: 660 clamp(11px, 0.215em, 18px)/1.08 var(--font-sans);
+  color: #f8fbff;
+  text-shadow: 0 1px 2px #041628;
+}
+.tf-beat-flow :is([data-kind='both'], [data-kind='tap']) small {
+  display: none;
+}
+.tf-beat-flow [data-next] small {
+  color: var(--cool);
+}
+.tf-beat-lane:is([data-zone='perfect'], [data-zone='late']) [aria-current] .tf-beat-mark {
+  --face: var(--timing);
+}
+.tf-beat-flow li i {
+  position: absolute;
+  bottom: -0.085em;
+  height: 0.04em;
+  width: 100%;
+  transform-origin: left;
+  background: var(--hot);
+}
+.tf-beat-flow [data-struck] {
+  --face: #10212f;
+  --line: var(--hot);
+  --letter: var(--hot);
+  transform: scale(0.91) translateY(0.045em);
+}
+.tf-beat-lane > .tf-trick-glyph {
+  position: absolute;
+  width: max(19px, 0.47em);
+  height: max(19px, 0.47em);
+  stroke-width: 2.45;
+}
+.tf-beat-caption {
+  position: absolute;
+  top: calc(50% + var(--unit) * 0.565);
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0.27em;
+  font-size: clamp(14px, 0.255em, 23px);
+  line-height: 1.23;
+  letter-spacing: -0.008em;
+  text-shadow: 0 1px 2px #051226bd;
+}
+.tf-beat-caption strong {
+  font-weight: 645;
+}
+.tf-beat-caption em {
+  color: var(--hot);
+  font-weight: 580;
+  font-style: normal;
+}
+.tf-rhythm[data-state='score'] :is(.tf-beat-caption, .tf-trick-glyph) {
+  display: none;
+}
+.tf-beat-target {
+  width: min(88vw, max(210px, 4.6em));
+  height: max(100%, var(--target-min));
+  display: flex;
+  position: absolute;
+}
+@media (pointer: coarse) and (width < 700px) {
+  .tf-beat-target {
+    width: min(10.64em, 96vw);
+  }
+}
+.tf-activity .tf-beat-target button {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  touch-action: none;
+}
+@media (pointer: coarse) and (width < 700px) {
+  .tf-activity:not([data-pad]) .tf-beat-target button {
+    position: relative;
+  }
+  .tf-activity:not([data-pad]) .tf-beat-target button::after {
+    position: absolute;
+    content: attr(aria-label);
+    top: calc(50% + max(20px, var(--unit) * 0.62));
+    inset-inline-start: 4px;
+    color: var(--cool);
+    font: 540 12px/1.3 var(--font-sans);
+  }
+  .tf-activity:not([data-pad]) .tf-beat-target button:last-child::after {
+    inset-inline: auto 4px;
+  }
+  .tf-activity:not([data-pad]) .tf-beat-target button:active::after {
+    color: var(--hot);
+  }
+}
+.tf-activity .tf-beat-target button:focus-visible {
+  outline-offset: -4px;
+}
+.tf-beat-strip {
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-size: 36px;
+}
+.tf-beat-strip li {
+  display: grid;
+  place-items: center;
+  gap: 3px;
+  min-width: 0.86em;
+}
+.tf-beat-strip li small {
+  font-size: 11px;
+  font-weight: 700;
+}
+@media (max-width: 610px) {
+  .tf-beat-lane {
+    height: max(90px, 2.25em);
+  }
+  .tf-beat-flow li small {
+    letter-spacing: -0.02em;
+    font-size: clamp(9px, 0.275em, 12px);
+  }
+  .tf-beat-flow li small:lang(zh) {
+    font-size: clamp(12px, 0.39em, 14px);
+  }
+  .tf-beat-lane:has(.tf-beat-mark[data-pad]) {
+    --mark-size: max(17px, 0.53em);
+  }
+  .tf-beat-window,
+  .tf-beat-gold {
+    height: max(29px, 0.87em);
+  }
+  .tf-beat-caption {
+    top: calc(50% + max(19px, var(--unit) * 0.59));
+  }
+}
+.tf-verdict {
+  --tone: var(--cool);
+  opacity: var(--grade-opacity, 1);
+  position: absolute;
+  bottom: max(100%, 50% + var(--target-min) / 2);
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+  line-height: 1.1;
+  padding-block: 3px;
+}
+.tf-rhythm[data-aerial][data-state='score'] .tf-verdict {
+  bottom: 50%;
+}
+.tf-verdict[data-grade='perfect'] {
+  --tone: var(--hot);
+}
+.tf-verdict[data-grade='miss'] {
+  --tone: #ff9681;
+}
+.tf-verdict strong {
+  color: var(--tone);
+  font: 740 1.48em/1.05 var(--font-sans);
+  letter-spacing: -0.03em;
+}
+.tf-verdict > b {
+  font-size: 1.25em;
+}
+.tf-verdict span {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: 90vw;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0.64em;
+  font-size: 0.92em;
+}
+.tf-verdict b,
+.tf-verdict em {
+  font-style: normal;
+  color: var(--tone);
+  font-weight: 770;
+}
+@media (min-width: 700px) {
+  .tf-activity .tf-rhythm {
+    bottom: clamp(2px, 1vh, 20px);
+  }
+  .tf-activity:has(.tf-rhythm) :is(.tf-sport-tools, .tf-activity-cue) {
+    max-width: calc(50% - clamp(126px, 12.5vw, 224px));
+  }
+  .tf-activity[data-rhythm] .tf-sport-tools {
+    justify-content: flex-end;
+  }
+  .tf-activity:has(.tf-verdict) .tf-dive-result {
+    display: none;
+  }
+  .tf-activity[data-rhythm] .tf-activity-readings {
+    padding-inline-end: calc(50% + var(--beat-unit) * 5.47);
+    row-gap: 0;
+  }
+  .tf-activity[data-rhythm] .tf-activity-readings div {
+    min-height: 1.65em;
+    white-space: nowrap;
+  }
+}
+@media (min-width: 700px) and (max-width: 940px) {
+  .tf-activity[data-rhythm] :is(.tf-activity-cue, .tf-sport-tools) {
+    --gap: 12px;
+    font-size: 12px;
+  }
+  .tf-verdict span {
+    max-width: 236px;
+  }
+}
+@media (max-height: 520px) and (min-width: 700px) {
+  .tf-activity .tf-rhythm {
+    bottom: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tf-beat-scale,
+  .tf-beat-scale::after,
+  .tf-beat-window,
+  .tf-beat-gold,
+  .tf-rhythm::before {
+    transition: opacity 180ms ease-out;
+  }
+  .tf-beat-flow {
+    animation: tf-arrive 180ms var(--tf-ease);
+  }
+  .tf-beat-mark {
+    transition: transform 155ms var(--tf-ease);
+  }
+  .tf-beat-strike {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 0.05em;
+    background: var(--cool);
+    animation: tf-strike 250ms ease-out both;
+  }
+  .tf-beat-strike[data-grade='perfect'] {
+    background: #fff1cf;
+  }
+  .tf-verdict,
+  .tf-beat-lane > .tf-trick-glyph {
+    animation: tf-award 218ms var(--tf-ease) backwards;
+  }
+  @keyframes tf-arrive {
+    from {
+      opacity: 0;
+      translate: -0.22em 0;
+    }
+  }
+  @keyframes tf-strike {
+    from {
+      opacity: 0.97;
+      transform: scale(0.1, 1.1);
+    }
+    to {
+      opacity: 0;
+      transform: scale(1, 0.14);
+    }
+  }
+  @keyframes tf-award {
+    from {
+      opacity: 0.16;
+      transform: translateY(0.2em) scale(0.93);
+    }
+    70% {
+      opacity: 1;
+      transform: scale(1.03);
+    }
+    to {
+      transform: scale(1);
+    }
+  }
+}

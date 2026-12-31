@@ -76,6 +76,36 @@ export function buildPlan(opts) {
   };
 }
 
+function checkCast(timeline) {
+  const actors = new Set();
+  let vehicle;
+  for (const [frame, cues] of [...timeline].toSorted(([a], [b]) => a - b)) {
+    for (const { call, args } of cues) {
+      const value = args?.[0];
+      if (['reset', 'setRegion', 'teleportToLocation', 'overfly'].includes(call)) actors.clear();
+      if (call === 'setAircraft') {
+        if (vehicle && vehicle !== value) actors.clear();
+        vehicle = value;
+      }
+      if (call === 'setFormations') {
+        actors.clear();
+        for (const group of value) {
+          if (group.includePlayer && vehicle && group.vehicle !== vehicle)
+            throw new Error('Invalid flight plan. Unexpected player vehicle at frame ' + frame);
+          if (group.includePlayer) vehicle = group.vehicle;
+          for (let slot = group.includePlayer ? 2 : 1; slot <= group.count; slot++)
+            actors.add(group.id + '/' + slot);
+        }
+      }
+      if (
+        (call === 'actorCommand' || (call === 'watchActor' && value !== null)) &&
+        !actors.has(value)
+      )
+        throw new Error('Invalid flight plan. Unknown actor ' + value + ' at frame ' + frame);
+    }
+  }
+}
+
 export function compilePlanTracks(plan, fps) {
   const totalFrames = Math.max(1, Math.round(plan.duration * fps));
   const instantByFrame = new Map();
@@ -155,5 +185,6 @@ export function compilePlanTracks(plan, fps) {
       for (const cue of cues) if (cue.key) cue.shift = true;
     }
   }
+  checkCast(instantByFrame);
   return { totalFrames, instantByFrame, dragTracks, zoomTracks };
 }

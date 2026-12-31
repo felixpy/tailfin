@@ -66,7 +66,8 @@ export async function stageLauncher(repo, stage, notices) {
       const stat = await lstat(path);
       if (stat.isDirectory()) return true;
       assert(
-        stat.isFile() && /\.(?:html|svg|js|css|wasm|glb|webp|jpg|png|mp3|txt|woff2)$/.test(name),
+        stat.isFile() &&
+          /\.(?:html|svg|js|css|wasm|glb|bin|webp|jpg|png|mp3|txt|woff2)$/.test(name),
         'Unexpected desktop asset ' + path,
       );
       return true;

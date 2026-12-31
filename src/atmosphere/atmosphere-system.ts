@@ -33,6 +33,8 @@ import {
   type ExtendedAtmosphereCloudsHandle,
 } from './atmosphere-uniforms';
 import { buildCloudCompositeNode } from './clouds/cloud-composite-shader';
+import { createGlazingPanorama } from './clouds/cloud-panorama';
+import { buildMonitorCloudNode } from './clouds/cloud-monitor';
 import { setCloudMotion } from './clouds/cloud-motion';
 import {
   createCloudDetail3DTexture,
@@ -111,6 +113,8 @@ export function createAtmosphereClouds(
   const volume = createCloudVolume(uniforms);
   disposables.add(() => volume.dispose());
   const evalSkyRadiance = createSkyRadianceEval(uniforms);
+  let panorama: ReturnType<typeof createGlazingPanorama> | undefined;
+  disposables.add(() => panorama?.dispose());
   const rig = createAtmosphereLightingRig({
     scene,
     renderer,
@@ -158,6 +162,7 @@ export function createAtmosphereClouds(
     initialParams.aircraft ?? DEFAULT_FLIGHT_SETTINGS.aircraft;
   let lastRegion: RegionPreset = initRegion;
   let lastWeather: WeatherPreset = initWeather;
+  let lastOrbit = false;
   let lastCloudsActive = initCloudsActive;
   let localInCloudSmooth = initCloudsActive && initWeather === 'imc-storm' ? 0.96 : 0.0;
   const heroClearAnchorXZ = new THREE.Vector2(initSpawn.x, initSpawn.z);
@@ -165,6 +170,7 @@ export function createAtmosphereClouds(
   const _camPos = new THREE.Vector3();
   const resetTemporalHistory = (): void => {
     cloudHistory.reset();
+    panorama?.reset();
     uniforms.uHistoryValid.value = 0.0;
     temporalNode?.requestHistoryReset();
   };
@@ -197,7 +203,7 @@ export function createAtmosphereClouds(
   };
 
   const createVolumetricCloudCompositeNode = (
-    sceneColorNode: THREE.Node<'vec4'>,
+    sceneColorNode: THREE.TextureNode,
     sceneDepthNode: THREE.TextureNode,
     camera: THREE.PerspectiveCamera,
   ): THREE.Node<'vec4'> => {
@@ -229,7 +235,7 @@ export function createAtmosphereClouds(
       volume,
       lightning,
       windshield: precipitation.windshield,
-      sceneColorNode: sceneColorNode as THREE.TextureNode,
+      sceneColorNode,
       sceneDepthNode,
       resolvedCloudTex: cloudPassNode.getResolvedTextureNode(),
     });
@@ -256,6 +262,7 @@ export function createAtmosphereClouds(
     uniforms.uWindAdvectStep.value.copy(step.wind);
     uniforms.uCloudFlowStep.value.copy(step.flow);
     volume.update(_renderer);
+    panorama?.update(_renderer);
   };
 
   const sampleCloudDensityCPU = (x: number, y: number, z: number, _elapsed: number): number =>
@@ -271,14 +278,15 @@ export function createAtmosphereClouds(
     const fwdX = horizSpeed > 1.0 ? velX / horizSpeed : -0.25;
     const fwdZ = horizSpeed > 1.0 ? velZ / horizSpeed : -0.968;
 
-    const weatherKey: WeatherPreset = input.weather;
+    const inOrbit = Boolean(input.orbit);
+    const weatherKey: WeatherPreset = inOrbit ? 'sky-clear' : input.weather;
     const isSkyClear = isSkyClearWeather(weatherKey);
     const cloudsActive = input.cloudsVisible && !isSkyClear && input.cloudCoverage > 0.005;
     const isImcStorm = cloudsActive && weatherKey === 'imc-storm';
     const isCockpit = cockpitView(input.aircraft, input.cameraMode) !== null;
     uniforms.uImcNearStart.value = isCockpit ? 3.4 : 14.8;
 
-    const weatherChangedJump = weatherKey !== lastWeather;
+    const weatherChangedJump = weatherKey !== lastWeather || lastOrbit !== inOrbit;
     const regionChanged = input.region !== lastRegion;
 
     if (
@@ -302,6 +310,7 @@ export function createAtmosphereClouds(
       lastCameraMode = input.cameraMode;
       lastRegion = input.region;
       lastWeather = weatherKey;
+      lastOrbit = inOrbit;
       lastCloudsActive = cloudsActive;
 
       if (weatherChangedJump) {
@@ -326,8 +335,8 @@ export function createAtmosphereClouds(
       dt,
     );
 
-    curWindSpeedX = currentStyle.windSpeedX;
-    curWindSpeedZ = currentStyle.windSpeedZ;
+    curWindSpeedX = inOrbit ? 0 : currentStyle.windSpeedX;
+    curWindSpeedZ = inOrbit ? 0 : currentStyle.windSpeedZ;
 
     const stepWindX = curWindSpeedX * dt;
     const stepWindZ = curWindSpeedZ * dt;
@@ -339,7 +348,8 @@ export function createAtmosphereClouds(
     uniforms.uAircraftFwd.value.set(fwdX, 0, fwdZ);
     const span = input.aircraft ? FLEET[input.aircraft].camera.formationSpanM : 0;
     const { x, y, z } = input.aircraftPos;
-    uniforms.uAirframe.value.set(x, y, z, (span * 0.8) ** 2);
+    const radius = span * 0.8;
+    uniforms.uAirframe.value.set(x, y, z, radius <= 128 ? radius * radius : 0);
     updateWingLights(
       input.aircraft === null ? null : FLEET[input.aircraft].effects.wingLights,
       input,
@@ -352,7 +362,10 @@ export function createAtmosphereClouds(
     uniforms.uCamProjInv.value.copy(input.camera.projectionMatrixInverse);
     uniforms.uCamWorld.value.copy(input.camera.matrixWorld);
 
-    const altMeters = Math.max(0, _camPos.y);
+    const altMeters = Math.max(
+      0,
+      (input.orbit?.local ?? input.orbit?.interior) ? input.aircraftPos.y : _camPos.y,
+    );
     uniforms.uEarthHorizonDip.value = Math.sqrt((2 * altMeters) / EARTH_RADIUS_M);
 
     rig.skyDome.position.copy(_camPos);
@@ -433,7 +446,7 @@ export function createAtmosphereClouds(
     uniforms.uCirrusStrength.value = cloudsActive ? currentStyle.cirrusStrength : 0.0;
     uniforms.uRainColumn.value =
       cloudsActive && input.weatherFxVisible ? currentStyle.rainIntensity : 0;
-    uniforms.uAerialExtinction.value = currentStyle.aerialExtinction;
+    uniforms.uAerialExtinction.value = inOrbit ? 0 : currentStyle.aerialExtinction;
     const electric = input.weatherFxVisible && (weatherKey === 'thunderstorm' || isImcStorm);
     lightning.update(input, electric, isImcStorm, !!initialParams.reduceFlashes);
 
@@ -454,6 +467,9 @@ export function createAtmosphereClouds(
   return {
     group,
     sunLight: rig.sunLight,
+    orbitalRadiance: rig.orbitalRadiance,
+    prepareOrbitCapture: rig.prepareOrbitCapture,
+    endOrbitCapture: rig.endOrbitCapture,
     hemiLight: rig.hemiLight,
     lightningLight: rig.lightningLight,
     sunDirection,
@@ -461,7 +477,14 @@ export function createAtmosphereClouds(
     applyAerialPerspective,
     sampleCloudShadow,
     sampleCloudReflection: volume.reflection,
-    reflectSky: (at, ray) => volume.environment(at, ray, evalSkyRadiance(ray, float(0), float(1))),
+    reflectSky: (at, ray, ground) =>
+      volume.environment(at, ray, evalSkyRadiance(ray, float(0), float(1)), ground),
+    reflectGlazing(ray) {
+      panorama ??= createGlazingPanorama(uniforms, volume);
+      return panorama.sample(ray, evalSkyRadiance(ray, float(0), float(1)));
+    },
+    createMonitorNode: (color, depth, camera) =>
+      buildMonitorCloudNode(uniforms, volume, color, depth, camera),
     createVolumetricCloudCompositeNode,
     updateCloudPass,
     setCloudBudget(budget) {

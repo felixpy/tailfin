@@ -2,6 +2,7 @@ import type * as THREE from 'three/webgpu';
 import { REAL_EARTH_REGIONS, REGION_SPAWNS } from '@/config/regions.catalog';
 import type {
   FlightMapCoverage,
+  OrbitImagerySource,
   RegionPreset,
   SatelliteMapSource,
   TerrainTileStats,
@@ -48,6 +49,7 @@ import {
   MID_RECENTER_THRESHOLD_M,
   MID_SNAP_METERS,
   MID_WINDOW_METERS,
+  ORBIT_FETCH_TIMEOUT_MS,
   ORIGIN_REBASE_THRESHOLD_M,
 } from '../world-constants';
 
@@ -60,10 +62,12 @@ export interface OriginRebaseResult {
 }
 
 export interface AtlasStreamerInit {
+  readonly initialStreaming?: boolean;
   readonly initialRegion: RegionPreset;
   readonly initialLat?: number;
   readonly initialLon?: number;
   readonly initialLabel?: string;
+  readonly initialYaw?: number;
   readonly initialAltitudeMeters?: number;
   readonly uBaseBounds: THREE.UniformNode<'vec4'>;
   readonly uMidBounds: THREE.UniformNode<'vec4'>;
@@ -80,7 +84,9 @@ export interface AtlasStreamerHandle {
   prepareCapture(
     footprint?: SurveyFootprint,
   ): Promise<Omit<FlightMapCoverage, 'surface' | 'buildings' | 'lights'>>;
+  readonly orbitImagery: OrbitImagerySource;
   getReadyPromise(): Promise<void>;
+  setStreaming(enabled: boolean, center?: { x: number; z: number }): void;
   setGlobalOrigin(lat: number, lon: number, label?: string, heading?: number): void;
   rebaseOrigin(aircraftX: number, aircraftZ: number): OriginRebaseResult | null;
   getGeoAtWorld(x: number, z: number): { lat: number; lon: number };
@@ -100,11 +106,7 @@ export interface AtlasStreamerHandle {
   dispose(): void;
 }
 
-function resolveInitialOrigin(init: AtlasStreamerInit): {
-  lat: number;
-  lon: number;
-  label: string;
-} {
+function resolveInitialOrigin(init: AtlasStreamerInit) {
   if (init.initialLat !== undefined && init.initialLon !== undefined) {
     return { lat: init.initialLat, lon: init.initialLon, label: init.initialLabel ?? 'global' };
   }
@@ -127,8 +129,8 @@ export function createAtlasStreamer(init: AtlasStreamerInit): AtlasStreamerHandl
   let originLabel = origin.label;
 
   const initSpawn = REGION_SPAWNS[init.initialRegion];
-  let lastFwdX = -Math.sin(initSpawn.yaw);
-  let lastFwdZ = -Math.cos(initSpawn.yaw);
+  let lastFwdX = -Math.sin(init.initialYaw ?? initSpawn.yaw);
+  let lastFwdZ = -Math.cos(init.initialYaw ?? initSpawn.yaw);
   const hasExplicitCoords = init.initialLat !== undefined && init.initialLon !== undefined;
   const initAcX = hasExplicitCoords ? 0 : initSpawn.x;
   const initAcZ = hasExplicitCoords ? 0 : initSpawn.z;
@@ -136,7 +138,8 @@ export function createAtlasStreamer(init: AtlasStreamerInit): AtlasStreamerHandl
   let altitude = init.initialAltitudeMeters ?? 12_000;
   let profile = detailProfile(altitude);
   let layout = tileLayout(geo, profile);
-  let preloading = true;
+  let streaming = init.initialStreaming ?? true;
+  let preloading = false;
   let deferredView: Parameters<AtlasStreamerHandle['updateStreaming']> | undefined;
 
   const farSlot = createCascadeSlot({
@@ -204,17 +207,43 @@ export function createAtlasStreamer(init: AtlasStreamerInit): AtlasStreamerHandl
     },
   });
 
-  const preload = (epoch: number) => {
-    preloading = true;
-    return pumper.preloadOriginAsync(epoch, lastFwdX, lastFwdZ).finally(() => {
-      if (epoch === activeEpoch) preloading = false;
-    });
+  const preload = (epoch: number, aircraftX = 0, aircraftZ = 0) => {
+    preloading = streaming;
+    if (!streaming) return Promise.resolve();
+    return pumper
+      .preloadOriginAsync(epoch, lastFwdX, lastFwdZ, aircraftX, aircraftZ)
+      .finally(() => {
+        if (epoch === activeEpoch) preloading = false;
+      });
   };
-  let currentReadyPromise = preload(activeEpoch);
+  let currentReadyPromise = preload(activeEpoch, initAcX, initAcZ);
+
+  const resetStreaming = (x = 0, z = 0, previous?: GeoTransform) => {
+    deferredView = undefined;
+    activeEpoch = tileLoader.resetEpoch();
+    activeStagingTask = null;
+    pumper.resetForOrigin();
+
+    profile = detailProfile(altitude);
+    layout = tileLayout(geo, profile);
+    const reset = (slot: CascadeSlot, bias: number, snap: number, span = slot.windowMeters) =>
+      resetCascadeSlot(
+        slot,
+        snapCoord(x + lastFwdX * bias, snap),
+        snapCoord(z + lastFwdZ * bias, snap),
+        span,
+        previous ? { from: previous, to: geo } : undefined,
+      );
+    reset(farSlot, FAR_FORWARD_BIAS_M, FAR_SNAP_METERS);
+    reset(midSlot, MID_FORWARD_BIAS_M, MID_SNAP_METERS);
+    reset(detailSlot, profile.bias, DETAIL_SNAP_METERS, profile.window);
+
+    currentReadyPromise = preload(activeEpoch, x, z);
+  };
 
   const setGlobalOrigin = (lat: number, lon: number, label?: string, heading?: number): void => {
     if (disposed) return;
-    if (lat === geo.latDeg && Math.abs(lon - geo.lonDeg) < 1e-9 && farSlot.ready) {
+    if (streaming && farSlot.ready && lat === geo.latDeg && Math.abs(lon - geo.lonDeg) < 1e-9) {
       originLabel = label ?? originLabel;
       return;
     }
@@ -223,30 +252,10 @@ export function createAtlasStreamer(init: AtlasStreamerInit): AtlasStreamerHandl
       lastFwdX = Math.sin(radians);
       lastFwdZ = -Math.cos(radians);
     }
-    deferredView = undefined;
-    activeEpoch = tileLoader.resetEpoch();
-    activeStagingTask = null;
-    pumper.resetForOrigin();
-
-    profile = detailProfile(altitude);
     originLabel = label ?? `${lat.toFixed(2)}, ${lon.toFixed(2)}`;
+    const previous = geo;
     geo = createGlobalGeoTransform(lat, lon, originLabel);
-    layout = tileLayout(geo, profile);
-    resetCascadeSlot(farSlot, 0, 0, FAR_WINDOW_METERS);
-    resetCascadeSlot(
-      midSlot,
-      snapCoord(lastFwdX * MID_FORWARD_BIAS_M, MID_SNAP_METERS),
-      snapCoord(lastFwdZ * MID_FORWARD_BIAS_M, MID_SNAP_METERS),
-      MID_WINDOW_METERS,
-    );
-    resetCascadeSlot(
-      detailSlot,
-      snapCoord(lastFwdX * profile.bias, DETAIL_SNAP_METERS),
-      snapCoord(lastFwdZ * profile.bias, DETAIL_SNAP_METERS),
-      profile.window,
-    );
-
-    currentReadyPromise = preload(activeEpoch);
+    resetStreaming(0, 0, previous);
   };
 
   const rebaseOrigin = (aircraftX: number, aircraftZ: number): OriginRebaseResult | null => {
@@ -286,12 +295,10 @@ export function createAtlasStreamer(init: AtlasStreamerInit): AtlasStreamerHandl
     ): boolean => {
       if (!slot.stagingRequested && !slot.dirty && !slot.colorDirty) return false;
       const elapsed = nowMs - slot.lastUploadMs;
-      if (
-        slot.ready &&
-        elapsed < minIntervalMs &&
-        !(pumper.stats.detailTilesPending === 0 && elapsed >= 320)
-      ) {
-        return false;
+      if (slot.ready && elapsed < minIntervalMs) {
+        if (slot.uBounds.value.z === 1 / slot.windowMeters) {
+          if (pumper.stats.detailTilesPending || elapsed < 320) return false;
+        } else if (slot.id === 'far' && pumper.stats.farTilesPending) return false;
       }
       if (slot.ready && !slot.dirty && !slot.stagingRequested) {
         compositeGlobalColorAtlas(
@@ -326,6 +333,9 @@ export function createAtlasStreamer(init: AtlasStreamerInit): AtlasStreamerHandl
     trySlot(farSlot, layout.farDem, layout.farColors, 1_850);
   };
 
+  const sampleElevation = (x: number, z: number) =>
+    sampleElevationFromCascades(detailSlot, midSlot, farSlot, tileLoader, geo, layout, x, z);
+
   const updateStreaming = (
     acX: number,
     acZ: number,
@@ -334,7 +344,7 @@ export function createAtlasStreamer(init: AtlasStreamerInit): AtlasStreamerHandl
     warpedThisFrame: boolean,
     aim?: SurveyFootprint,
   ): void => {
-    if (disposed) return;
+    if (disposed || !streaming) return;
     lastFwdX = viewDirX;
     lastFwdZ = viewDirZ;
     if (preloading) {
@@ -348,7 +358,7 @@ export function createAtlasStreamer(init: AtlasStreamerInit): AtlasStreamerHandl
     const farFocusZ = acZ + viewDirZ * FAR_FORWARD_BIAS_M;
     const midFocusX = acX + viewDirX * MID_FORWARD_BIAS_M;
     const midFocusZ = acZ + viewDirZ * MID_FORWARD_BIAS_M;
-    const next = detailProfile(altitude, aim?.width);
+    const next = detailProfile(altitude, aim?.width, aim ? 0 : sampleElevation(acX, acZ), profile);
     const resized = profile !== next;
     if (resized) {
       profile = next;
@@ -382,15 +392,7 @@ export function createAtlasStreamer(init: AtlasStreamerInit): AtlasStreamerHandl
       pumper.pumpCascade(detailSlot, detailFocusX, detailFocusZ, viewDirX, viewDirZ, step, true);
     } else if (pumper.stats.detailTilesPending < 12 && nowMs - lastPumpCheckMs >= 260) {
       lastPumpCheckMs = nowMs;
-      pumper.pumpCascade(
-        detailSlot,
-        detailSlot.targetCenterX,
-        detailSlot.targetCenterZ,
-        viewDirX,
-        viewDirZ,
-        step,
-        false,
-      );
+      pumper.pumpCascade(detailSlot, detailFocusX, detailFocusZ, viewDirX, viewDirZ, step, false);
       pumper.pumpCascade(
         midSlot,
         midSlot.targetCenterX,
@@ -454,7 +456,17 @@ export function createAtlasStreamer(init: AtlasStreamerInit): AtlasStreamerHandl
     baseColorTex: buffers.baseColorTex,
     midColorTex: buffers.midColorTex,
     detailColorTex: buffers.detailColorTex,
+    orbitImagery: (z, x, y, night) =>
+      night
+        ? tileLoader.loadNightTile(z, x, y, ORBIT_FETCH_TIMEOUT_MS)
+        : tileLoader.loadColorTile(geo, z, x, y, ORBIT_FETCH_TIMEOUT_MS, false, true),
     getReadyPromise: () => currentReadyPromise,
+    setStreaming(enabled, center) {
+      if (disposed || streaming === enabled) return;
+      streaming = enabled;
+      if (center) lastFwdX = lastFwdZ = 0;
+      resetStreaming(center?.x, center?.z);
+    },
     async prepareCapture(footprint) {
       const epoch = activeEpoch;
       if (preloading) await currentReadyPromise;
@@ -497,8 +509,7 @@ export function createAtlasStreamer(init: AtlasStreamerInit): AtlasStreamerHandl
         radiusM,
       ),
     setAltitudeMeters,
-    sampleElevation: (x, z) =>
-      sampleElevationFromCascades(detailSlot, midSlot, farSlot, tileLoader, geo, layout, x, z),
+    sampleElevation,
     updateStreaming,
     getTileStats: (lastAcX, lastAcZ): TerrainTileStats => {
       const { lat, lon } = worldToGeo(geo, lastAcX, lastAcZ);

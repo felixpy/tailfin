@@ -13,6 +13,15 @@ function listener(id: AirframeMix['aircraft']) {
   );
 }
 
+it('mutes air and weather in orbit and restores them for atmospheric flight', () => {
+  const storm = { weather: 'imc-storm', rpm: 0, throttle: 0.6, iasKt: 14000, stall: true } as const;
+  const orbital = listenerMix('selene', 'chase', storm, 1, 0);
+  expect(orbital).toMatchObject({ atmosphere: false, stall: false, rain: 0, speed: 0 });
+  const resumed = listenerMix('corona', 'chase', storm, 1, 0);
+  expect(resumed).toMatchObject({ atmosphere: true, rain: 1 });
+  expect(resumed.speed).toBeGreaterThan(0);
+});
+
 it('only requests clips used by the selected vehicle, even after repeated switches', ({
   onTestFinished,
 }) => {

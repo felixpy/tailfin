@@ -1,7 +1,7 @@
 {
   "name": "tailfin",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
   "packageManager": "pnpm@12.21.0",
   "license": "MIT",
@@ -19,7 +19,7 @@
     "prepare": "husky",
     "hooks:install": "pnpm run prepare",
     "dev": "vite",
-    "build": "pnpm run typecheck && vite build && node scripts/build-pwa.mjs",
+    "build": "pnpm run typecheck && vite build",
     "build:desktop": "pnpm run build && node scripts/build-desktop.mjs",
     "website:build": "node scripts/build-website.mjs",
     "preview": "vite preview",
@@ -44,6 +44,7 @@
     "check": "pnpm format:check && pnpm lint && pnpm lint:py && pnpm test:coverage && pnpm verify && pnpm build && pnpm website:build",
     "playtest": "node scripts/playtest.mjs",
     "playtest:clouds": "node scripts/playtest-clouds.mjs",
+    "playtest:airspace": "node scripts/playtest-airspace.mjs",
     "playtest:fleet": "node scripts/fleet-smoke.mjs"
   },
   "lint-staged": {

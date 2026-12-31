@@ -1,8 +1,9 @@
 import { albumImage, albumTransaction, storePhoto } from '@/platform/storage/album';
 import { describeFrame, restoreFrame, type FlightFrame } from '@/navigation/flight-frame';
-import { CHASE_PAN_LIMIT } from '@/config/camera-profiles';
+import { CHASE_PAN_LIMIT, validInspection, type CameraProfile } from '@/config/camera-profiles';
 import { CAMERA_MODE_BY_SHOT, CAMERA_SHOTS } from '@/config/constants';
 import {
+  FLEET,
   isAircraft,
   isLiveryChoice,
   isRiderChoice,
@@ -26,12 +27,26 @@ function dimension(value: unknown) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
-function validView(value: unknown, shotId: unknown) {
+function validView(value: unknown, shotId: unknown, profile: CameraProfile) {
   if (value === undefined) return true;
   if (!isRecord(value)) return false;
-  const { yaw, pitch, zoom, pan, target } = value;
+  const { yaw, pitch, zoom, pan, target, pivot } = value;
   if (typeof zoom !== 'number' || zoom <= 0 || ![yaw, pitch, zoom].every(Number.isFinite))
     return false;
+  if (pivot !== undefined) {
+    return (
+      typeof shotId === 'number' &&
+      CAMERA_MODE_BY_SHOT[shotId] === 'chase' &&
+      typeof pitch === 'number' &&
+      Math.abs(pitch) <= 1.571 &&
+      typeof yaw === 'number' &&
+      Math.abs(yaw) <= 3.142 &&
+      pan === undefined &&
+      target === undefined &&
+      isRecord(pivot) &&
+      validInspection(profile, pivot['x'], pivot['y'], pivot['z'], zoom)
+    );
+  }
   if (
     pan !== undefined &&
     (typeof shotId !== 'number' ||
@@ -89,7 +104,7 @@ function isPhoto(value: unknown): value is Photo {
     typeof lon === 'number' &&
     Math.abs(lon) <= 180 &&
     [altM, headingDeg, sunElevation, sunAzimuth, cloudCoverage].every(Number.isFinite) &&
-    validView(view, shotId)
+    validView(view, shotId, FLEET[aircraft].camera)
   );
 }
 

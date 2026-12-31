@@ -11,14 +11,22 @@ function pluginModule(id: PluginVehicleId, spec: VehicleSpec) {
       return {
         async assemble({
           bag,
+          exteriorOnly = false,
           loadModel,
           sampleElevation,
+          outfit,
+          character,
           params,
           reflectSky,
+          airflow,
         }: AssemblyContext<PluginVehicleId>): Promise<Airframe> {
           const model = await loadModel();
           const vehicle = createVehicle({
             id,
+            ...(airflow && { airflow }),
+            ...(outfit && { outfit }),
+            ...(character && { character }),
+            exteriorOnly,
             model,
             bag,
             sampleElevation,
@@ -26,7 +34,7 @@ function pluginModule(id: PluginVehicleId, spec: VehicleSpec) {
             lighting: params,
             reduceFlashes: () => params.reduceFlashes,
           });
-          if (spec.camera.cockpit && !vehicle.eye)
+          if (!exteriorOnly && spec.camera.cockpit && !vehicle.eye)
             throw new Error('Missing pilot station for ' + id);
           rigs.set(vehicle.root, (pose) => vehicle.animate(pose));
           bag.add(() => rigs.delete(vehicle.root));

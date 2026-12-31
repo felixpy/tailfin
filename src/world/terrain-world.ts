@@ -4,6 +4,7 @@ import { REGION_SPAWNS } from '@/config/regions.catalog';
 import type {
   AerialPerspectiveApplyFn,
   FlightMapCoverage,
+  OrbitImagerySource,
   CloudShadowSampleFn,
   CloudReflectionSampleFn,
   RegionPreset,
@@ -21,6 +22,8 @@ import {
 import type { SurveyFootprint } from './streaming/tile-layout';
 import { midwayBasin } from './landmarks/hydrothermal';
 import { createCity } from './city/city';
+import { createAirports } from './airports/airports';
+import { createApproach } from './approach/approach';
 import { createSurfaceMap } from './streaming/surface-map';
 import { createNightLights } from './terrain/night-lights';
 import {
@@ -28,9 +31,11 @@ import {
   type TerrainShaderUniforms,
 } from './terrain/terrain-dem-sampler';
 import { createClipmapGeometry } from './terrain/terrain-geometry';
+import { terrainRefraction } from './terrain/terrain-refraction';
 import { createTerrainMaterial } from './terrain/terrain-shader';
 import {
   CLIPMAP_FORWARD_BIAS_M,
+  DETAIL_CLOSE_ALTITUDE_M,
   DETAIL_WINDOW_METERS,
   FAR_WINDOW_METERS,
   MID_WINDOW_METERS,
@@ -45,6 +50,13 @@ export interface GeoCoord {
 export type OriginRebaseDelta = OriginRebaseResult;
 
 export interface GlobalTerrainWorldHandle extends TerrainWorldHandle {
+  readonly orbitImagery: OrbitImagerySource;
+  sampleGround(at: THREE.Node<'vec3'>, ray: THREE.Node<'vec3'>): THREE.Node<'vec4'>;
+  setStreaming(
+    enabled: boolean,
+    altitudeM: number,
+    preload?: { x: number; z: number; altitudeM: number },
+  ): void;
   prepareCapture(spanMeters?: number): Promise<FlightMapCoverage>;
   endCaptureTake(): void;
   setCityBudget(count: number): void;
@@ -57,6 +69,8 @@ export interface GlobalTerrainWorldHandle extends TerrainWorldHandle {
 }
 
 export interface TerrainWorldOptions {
+  initialStreaming?: boolean;
+  sunLight?: THREE.DirectionalLight;
   applyAerialPerspective?: AerialPerspectiveApplyFn;
   sampleCloudShadow?: CloudShadowSampleFn;
   sampleCloudReflection?: CloudReflectionSampleFn;
@@ -64,6 +78,7 @@ export interface TerrainWorldOptions {
   initialLat?: number;
   initialLon?: number;
   initialLabel?: string;
+  initialYaw?: number;
   initialAltitudeMeters?: number;
 }
 
@@ -101,6 +116,7 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): GlobalTer
   const sampleCloudShadow: CloudShadowSampleFn = options.sampleCloudShadow ?? (() => float(1.0));
   const initialRegion: RegionPreset = options.initialRegion ?? 'swiss-alps';
   const initSpawn = REGION_SPAWNS[initialRegion];
+  const initialYaw = options.initialYaw ?? initSpawn.yaw;
   const { initialLat, initialLon, initialLabel, initialAltitudeMeters } = options;
   const hasExplicitCoords = initialLat !== undefined && initialLon !== undefined;
 
@@ -136,7 +152,9 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): GlobalTer
   );
 
   const atlas = createAtlasStreamer({
+    initialStreaming: options.initialStreaming ?? true,
     initialRegion,
+    initialYaw,
     ...(hasExplicitCoords && { initialLat, initialLon }),
     ...(initialLabel !== undefined && { initialLabel }),
     ...(initialAltitudeMeters !== undefined && { initialAltitudeMeters }),
@@ -144,8 +162,6 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): GlobalTer
     uMidBounds,
     uDetailBounds,
   });
-
-  activeElevationSampler = atlas.sampleElevation;
 
   const shaderUniforms: TerrainShaderUniforms = {
     uElapsed: uniform(0.0),
@@ -158,8 +174,8 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): GlobalTer
     uHorizonWarmColor: uniform(new THREE.Color()),
     uCamXZ: uniform(
       new THREE.Vector2(
-        lastAcX - Math.sin(initSpawn.yaw) * CLIPMAP_FORWARD_BIAS_M,
-        lastAcZ - Math.cos(initSpawn.yaw) * CLIPMAP_FORWARD_BIAS_M,
+        lastAcX - Math.sin(initialYaw) * CLIPMAP_FORWARD_BIAS_M,
+        lastAcZ - Math.cos(initialYaw) * CLIPMAP_FORWARD_BIAS_M,
       ),
     ),
     uSunDir: uniform(new THREE.Vector3(-0.56, 0.27, -0.78).normalize()),
@@ -184,12 +200,23 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): GlobalTer
   );
 
   const terrainGroup = new THREE.Group();
+  terrainGroup.visible = options.initialStreaming ?? true;
   terrainGroup.name = 'RealEarthTerrainAndOceanGroup';
 
   const clipmapGeo = createClipmapGeometry();
-  const nightLights = createNightLights();
-  const surface = createSurfaceMap();
+  const surface = createSurfaceMap(uBaseBounds.w);
+  const nightLights = createNightLights(surface);
   surface.setOrigin(atlas.getGeoAtWorld(0, 0));
+  const surfaceLead = (height: number) => Math.min(height * 0.96, 8_000);
+  if (
+    terrainGroup.visible &&
+    hasExplicitCoords &&
+    initialAltitudeMeters !== undefined &&
+    initialAltitudeMeters <= DETAIL_CLOSE_ALTITUDE_M
+  ) {
+    const lead = surfaceLead(initialAltitudeMeters);
+    surface.update(-Math.sin(initialYaw) * lead, -Math.cos(initialYaw) * lead);
+  }
   let refreshLights = true;
   let captureAltitude = 0;
   let revision = 0;
@@ -208,11 +235,18 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): GlobalTer
     applyAerialPerspective,
     sampleCloudShadow,
   };
-  const city = createCity(lighting, surface);
+  const airports = createAirports(lighting, atlas.sampleElevation, options.sunLight);
+  airports.setOrigin(atlas.getGeoAtWorld(0, 0));
+  activeElevationSampler = airports.sampleElevation;
+  const grounded = { ...lighting, samplers: airports.samplers };
+  const approach = createApproach(grounded, clipmapGeo, airports);
+  approach.setOrigin(atlas.getGeoAtWorld(0, 0));
+  const city = createCity(grounded, surface);
   city.setOrigin(atlas.getGeoAtWorld(0, 0));
-  terrainGroup.add(city.scene);
+  terrainGroup.add(city.scene, airports.scene, approach.scene);
   const terrainMat = createTerrainMaterial({
-    ...lighting,
+    ...grounded,
+    sunLight: options.sunLight,
     nightLights,
     surface,
     sampleCityShadow: city.sample,
@@ -233,11 +267,15 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): GlobalTer
     lastAcZ = 0;
     shaderUniforms.uCamXZ.value.set(0, 0);
     shaderUniforms.uOceanOffset.value.set(0, 0);
+    const previous = atlas.getGeoAtWorld(0, 0);
     atlas.setGlobalOrigin(lat, lon, label, heading);
     const origin = atlas.getGeoAtWorld(0, 0);
+    if (origin.lat === previous.lat && origin.lon === previous.lon) return;
     surface.setOrigin(origin);
     shaderUniforms.uThermalOrigin.value.copy(midwayBasin(origin));
     city.setOrigin(origin);
+    airports.setOrigin(origin);
+    approach.setOrigin(origin);
     refreshLights = true;
   };
 
@@ -251,6 +289,8 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): GlobalTer
     surface.setOrigin(origin);
     shaderUniforms.uThermalOrigin.value.copy(midwayBasin(origin));
     city.rebase(delta.originLat, delta.originLon);
+    airports.setOrigin(origin);
+    approach.setOrigin(origin, true);
     shaderUniforms.uOceanOffset.value.x += delta.shiftX;
     shaderUniforms.uOceanOffset.value.y += delta.shiftZ;
     refreshLights = true;
@@ -268,7 +308,7 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): GlobalTer
   };
 
   const update = (input: TerrainWorldUpdateInput): void => {
-    if (disposed) return;
+    if (disposed || !terrainGroup.visible) return;
 
     revision++;
     captureAltitude = input.aircraftPos.y;
@@ -313,7 +353,7 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): GlobalTer
       1 - THREE.MathUtils.smoothstep(Math.abs(input.latitude), 24, 36);
     shaderUniforms.uLightningFlash.value = Math.max(0.0, input.lightningFlash);
 
-    const lead = Math.min(input.aircraftPos.y * 0.96, 8_000);
+    const lead = surfaceLead(input.aircraftPos.y);
     const aim = input.lens
       ? {
           x: camX + dir.x * input.lens.distance,
@@ -323,6 +363,8 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): GlobalTer
       : undefined;
     focusX = aim?.x ?? acX + camLookX * lead;
     focusZ = aim?.z ?? acZ + camLookZ * lead;
+    airports.update(camX, camZ, input.cameraPos.y);
+    approach.update(camX, camZ, input.cameraPos.y, !!take);
     if (take) {
       if (warpedThisFrame || Math.hypot(focusX - take.x, focusZ - take.z) > take.width * 0.4)
         take.error = 'Camera left the prepared map. Increase the take span.';
@@ -344,9 +386,11 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): GlobalTer
     disposed = true;
     nightLights.dispose();
     city.dispose();
+    approach.dispose();
+    airports.dispose();
     surface.dispose();
     atlas.dispose();
-    if (activeElevationSampler === atlas.sampleElevation) {
+    if (activeElevationSampler === airports.sampleElevation) {
       activeElevationSampler = null;
     }
     clipmapGeo.dispose();
@@ -356,6 +400,44 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): GlobalTer
 
   return {
     terrainGroup,
+    orbitImagery: atlas.orbitImagery,
+    sampleGround: (at, ray) =>
+      terrainRefraction(
+        {
+          ...lighting,
+          baseDemTex: atlas.baseDemTex,
+          midDemTex: atlas.midDemTex,
+          detailDemTex: atlas.detailDemTex,
+        },
+        at,
+        ray,
+      ),
+    setStreaming(enabled, altitudeM, preload) {
+      if (disposed || (enabled && terrainGroup.visible)) return;
+      if (terrainGroup.visible !== enabled) {
+        revision++;
+        hasPrevAc = false;
+        endCaptureTake();
+        terrainGroup.visible = enabled;
+        if (!enabled) approach.release();
+      }
+      const target =
+        !enabled &&
+        preload &&
+        Number.isFinite(preload.x) &&
+        Number.isFinite(preload.z) &&
+        Number.isFinite(preload.altitudeM)
+          ? preload
+          : undefined;
+      atlas.setAltitudeMeters(target?.altitudeM ?? altitudeM);
+      atlas.setStreaming(enabled || !!target, target);
+      if (target) {
+        lastAcX = target.x;
+        lastAcZ = target.z;
+        atlas.updateStreaming(target.x, target.z, 0, 0, false);
+        surface.update(target.x, target.z);
+      } else if (!enabled) surface.stop();
+    },
     endCaptureTake,
     async prepareCapture(spanMeters) {
       const frame = revision;
@@ -374,6 +456,7 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): GlobalTer
       ]);
       if (frame !== revision || disposed) throw new Error('Flight must be paused during capture');
       const buildings = await city.prepareCapture(captureAltitude);
+      approach.prepareCapture();
       if (frame !== revision || disposed || locked !== take)
         throw new Error('Flight changed during capture');
       if (locked) {
@@ -383,8 +466,14 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): GlobalTer
       }
       return { ...coverage, surface: masks, buildings, lights };
     },
-    setCityBudget: city.setBudget,
-    renderCityLighting: (renderer, camera) => city.render(renderer, camera, atlas.sampleElevation),
+    setCityBudget(count) {
+      city.setBudget(count);
+      approach.setBudget(count);
+    },
+    renderCityLighting(renderer, camera) {
+      city.render(renderer, camera, airports.sampleElevation);
+      approach.render(renderer);
+    },
     get readyPromise() {
       return atlas.getReadyPromise();
     },
@@ -399,7 +488,7 @@ export function createTerrainWorld(options: TerrainWorldOptions = {}): GlobalTer
     getGeoAtWorld: atlas.getGeoAtWorld,
     getMaxElevationNear: atlas.getMaxElevationNear,
     setAltitudeMeters,
-    sampleElevation: atlas.sampleElevation,
+    sampleElevation: airports.sampleElevation,
     getTileStats: () => atlas.getTileStats(lastAcX, lastAcZ),
     getSatelliteMapSource: atlas.getSatelliteMapSource,
     update,

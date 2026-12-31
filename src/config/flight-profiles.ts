@@ -74,6 +74,7 @@ export interface VehicleMotion extends SpeedEnvelope, FlightOptions {
 
 export interface IntegratedMotion extends SpeedEnvelope, FlightOptions {
   readonly model: 'integrated';
+  readonly enterAtCruise?: boolean;
   readonly envelope: FlightEnvelope;
   readonly turbulence: number;
   create(): IntegratedDriver;
@@ -181,7 +182,9 @@ export function validateMotion(profile: FlightProfile) {
   } else if (
     !['custom', 'integrated'].includes(profile.model) ||
     typeof profile.create !== 'function' ||
-    (profile.model === 'integrated' && !profile.envelope)
+    (profile.model === 'integrated' &&
+      (!profile.envelope ||
+        (profile.enterAtCruise !== undefined && typeof profile.enterAtCruise !== 'boolean')))
   ) {
     throw new RangeError('Invalid vehicle motion driver');
   }

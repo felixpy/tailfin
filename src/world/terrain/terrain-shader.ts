@@ -41,11 +41,13 @@ import { shadeThermalBasin } from '../landmarks/hydrothermal';
 import { classifyCoast, shadeWater } from './ocean-shader';
 import { fbm3TSL, vnoise2TSL } from './terrain-geometry';
 import { sampleTerrainImagery, type TerrainImagery } from './terrain-imagery';
+import { applyApproachDetail, createGroundShadow } from './approach-detail';
 
 export type { TerrainDemSamplers, TerrainShaderUniforms };
 
 export function createTerrainMaterial(
   params: TerrainImagery & {
+    sunLight?: THREE.DirectionalLight | undefined;
     nightLights: NightLights;
     surface: SurfaceMap;
     sampleHarbor: HarborSample;
@@ -78,8 +80,9 @@ export function createTerrainMaterial(
   });
 
   terrainMat.positionNode = createTerrainPositionNode(uCamXZ, sampleTerrainDemTSL);
+  const receiveShadow = createGroundShadow(params.sunLight);
 
-  const terrainColorNode = Fn(() => {
+  const terrainColorNode = Fn(({ renderer }) => {
     const wp = positionWorld;
     const xz = vec2(wp.x, wp.z);
     const camVec = cameraPosition.sub(wp);
@@ -327,6 +330,22 @@ export function createTerrainMaterial(
 
     const asphalt = mix(vec3(0.071, 0.079, 0.089), vec3(0.21, 0.203, 0.19), detailNoiseC);
     albedo.assign(mix(albedo, mix(asphalt, satAlbedo, dryDeck.mul(0.53)), span));
+    applyApproachDetail({
+      xz,
+      offset: params.uniforms.uOceanOffset,
+      distance: camDist,
+      footprint,
+      albedo,
+      normal: nWorld,
+      satellite: rawSat,
+      luma: satLuma,
+      chroma: satChroma,
+      snow: snowMask,
+      rock: rockMask,
+      water: waterMask,
+      lamps: mapped.lamps,
+      deck: span,
+    });
 
     const baseRough = mix(mix(float(0.95), float(0.92), forestMask), float(0.86), rockMask);
     const roughSnow = mix(baseRough, float(0.93), snowMask);
@@ -345,6 +364,8 @@ export function createTerrainMaterial(
       .mul(sampleTerrainSunTSL(xz, uSunDir, wMid))
       .mul(params.sampleCityShadow(wp))
       .toVar();
+    if (renderer.shadowMap.enabled)
+      receiveShadow(cloudTransmittance, camDist, waterMask, uSunDir.y);
     const rawNdotL = dot(nWorld, uSunDir);
     const ndotl = max(rawNdotL, float(0.0)).toVar();
     const snowWrap = max(rawNdotL.mul(0.84).add(0.16), float(0.0));

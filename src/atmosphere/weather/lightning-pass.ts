@@ -150,7 +150,13 @@ export function createLightningPass(u: AtmosphereUniforms) {
         b.y *= height * 0.5;
         const z0 = lastDistance;
         lastDistance = distance;
-        if (i === 0 || count === CAPACITY || Math.max(a.z, b.z) > 1 || Math.min(distance, z0) < 65)
+        if (
+          i === 0 ||
+          count === CAPACITY ||
+          Math.max(a.z, b.z) > 1 ||
+          Math.min(a.z, b.z) < 0 ||
+          Math.min(distance, z0) < 65
+        )
           continue;
         if (Math.min(Math.abs(a.x), Math.abs(b.x)) > width * 0.5 + 48 && a.x * b.x > 0) continue;
         if (Math.min(Math.abs(a.y), Math.abs(b.y)) > height * 0.5 + 48 && a.y * b.y > 0) continue;

@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { PerspectiveCamera, Quaternion, Vector2, Vector3 } from 'three/webgpu';
+import {
+  Frustum,
+  Group,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  PerspectiveCamera,
+  Quaternion,
+  Vector2,
+  Vector3,
+} from 'three/webgpu';
+import { resolveCamera } from '@/config/camera-profiles';
+import { flightEnvelope } from '@/config/flight-envelope';
 import { DEFAULT_AIRCRAFT, FLEET } from '@/config/fleet.catalog';
 import { GLOBAL_LANDMARKS } from '@/navigation';
 import { approachPoint, atlasConditions, overflight } from '@/navigation/overflight';
@@ -63,7 +76,10 @@ describe('Atlas previews', () => {
   });
 });
 
-function rigFlight(profile: CameraRigUpdateInput['profile'] = FLEET[DEFAULT_AIRCRAFT].camera) {
+function rigFlight(
+  profile: CameraRigUpdateInput['profile'] = FLEET[DEFAULT_AIRCRAFT].camera,
+  range = 7200,
+) {
   const camera = new PerspectiveCamera(45, 1.72, 0.1, 200000);
   const rig = createCameraRig(profile);
   const inputs: CameraRigUpdateInput = {
@@ -85,7 +101,7 @@ function rigFlight(profile: CameraRigUpdateInput['profile'] = FLEET[DEFAULT_AIRC
     sampleTurbulence: () => 0,
     sampleElevation: () => 0,
   };
-  rig.resetForRegion(0, false, { x: 0, z: -7200, elevation: 215, fov: 14 });
+  rig.resetForRegion(0, false, { x: 0, z: -range, elevation: 215, fov: 14 });
   return { rig, inputs, camera, ac: inputs.aircraftPosition, frame: () => rig.update(inputs) };
 }
 
@@ -105,9 +121,95 @@ describe('Chase camera', () => {
     frame();
     expect(camera.position.distanceTo(before) / before.distanceTo(ac)).toBeLessThan(0.001);
   });
+  it.each(['sky-gate', 'corona', 'nadir'] as const)(
+    'keeps the nearest visible point on %s through a turn and an origin shift',
+    (id) => {
+      const { rig, inputs, camera, ac, frame } = rigFlight(FLEET[id].camera);
+      inputs.cameraMode = 'chase';
+      rig.onCameraModeChanged('chase', inputs.profile);
+      const exterior = new Group();
+      inputs.exterior = exterior;
+      frame();
+      const get = () => rig.getView('chase', ac);
+      const direction = camera.getWorldDirection(new Vector3());
+      const centre = camera.position
+        .clone()
+        .sub(ac)
+        .addScaledVector(direction, ac.distanceTo(camera.position));
+      const expected = centre.clone().addScaledVector(direction, -23);
+      const pane = new Mesh(new PlaneGeometry(200, 200), new MeshBasicMaterial());
+      pane.quaternion.copy(camera.quaternion);
+      const inner = pane.clone(),
+        hidden = pane.clone();
+      inner.position.copy(centre);
+      pane.position.copy(expected);
+      hidden.position.copy(centre).addScaledVector(direction, -46);
+      hidden.visible = false;
+      exterior.position.copy(ac);
+      exterior.add(inner, pane, hidden);
+      exterior.updateMatrixWorld();
+      rig.inspect(0.98, 0.98);
+      expect(get().pivot).toBeUndefined();
+      rig.inspect(0, 0);
+      const found = get().pivot!;
+      expect(new Vector3().copy(found).distanceTo(expected)).toBeLessThan(0.001);
+      const start = camera.position.clone();
+      frame();
+      expect(start.distanceTo(camera.position)).toBeLessThan(start.distanceTo(ac) * 0.005);
+      inputs.dt = 0.05;
+      for (let n = 0; n < 22; n++) frame();
+      const selected = get();
+      rig.inspect(0, 0);
+      for (let n = 0; n < 12; n++) frame();
+      expect(get().zoom).toBeLessThan(selected.zoom);
+      rig.applyWheelZoom('chase', -6000);
+      for (let n = 0; n < 30; n++) frame();
+      expect(get().zoom * inputs.profile.formationSpanM).toBeCloseTo(3.2);
+      const eye = camera.position.clone().sub(ac);
+      const rotation = inputs.aircraftQuaternion.setFromAxisAngle(new Vector3(0, 1, 0), 0.71);
+      ac.x -= 23000;
+      ac.z += 3700;
+      rig.shift(-23000, 3700);
+      frame();
+      expect(camera.position.distanceTo(eye.applyQuaternion(rotation).add(ac))).toBeLessThan(0.001);
+      rig.applyPointerDrag('chase', 46, 10);
+      rig.panChase(0.08, 0.05);
+      expect(get().pivot).not.toEqual(found);
+      const panned = get();
+      rig.centerChase();
+      expect(get().pivot).toBeUndefined();
+      rig.resetForRegion(0, false, undefined, panned);
+      frame();
+      expect(get()).toEqual(panned);
+      rig.onCameraModeChanged('chase', FLEET['sr22t'].camera);
+      expect(get().pivot).toBeUndefined();
+      pane.geometry.dispose();
+      pane.material.dispose();
+    },
+  );
+
+  it.each(['sky-gate', 'corona', 'nadir'] as const)(
+    'keeps foreground railings in the reversed depth frustum on %s',
+    (id) => {
+      const { inputs, camera, frame } = rigFlight(FLEET[id].camera);
+      Object.defineProperty(camera, 'reversedDepth', { value: true });
+      for (const mode of ['chase', 'airToAir', 'valley', 'cockpit', 'chase'] as const) {
+        inputs.cameraMode = mode;
+        frame();
+        expect(camera.near).toBeLessThan(0.1);
+        const z = (d: number) =>
+          Math.fround(new Vector3(0, 0, -d).applyMatrix4(camera.projectionMatrix).z);
+        expect(z(0.12)).toBeLessThan(1);
+        expect(z(0.12)).toBeGreaterThan(0);
+        expect(z(2075)).toBeGreaterThan(z(2075.12));
+      }
+    },
+  );
   it.each(Object.keys(FLEET))('orbits above and below %s, including a full turn', (id) => {
-    const profile = FLEET[id as keyof typeof FLEET].camera;
+    const { camera: profile, motion } = FLEET[id as keyof typeof FLEET];
     const { rig, inputs, camera, frame, ac } = rigFlight(profile);
+    const { minimumM, maximumM } = flightEnvelope(motion);
+    ac.y = Math.min(maximumM, Math.max(ac.y, minimumM, profile.formationSpanM));
     inputs.cameraMode = 'chase';
     inputs.dt = 0;
     frame();
@@ -115,10 +217,15 @@ describe('Chase camera', () => {
     rig.applyPointerDrag('chase', (2 * Math.PI) / 0.0055, 0);
     frame();
     expect(camera.position.distanceTo(trailing)).toBeLessThan(1e-8);
+    const radius = trailing.distanceTo(ac);
+    if (radius > ac.y - 6) rig.applyWheelZoom('chase', -10000);
     for (const sign of [1, -1]) {
       rig.applyPointerDrag('chase', 345, sign * 10000);
       frame();
       const offset = camera.position.clone().sub(ac).normalize();
+      expect(camera.position.distanceTo(ac) - camera.near).toBeGreaterThan(
+        profile.formationSpanM * 0.55,
+      );
       expect(sign * offset.y).toBeGreaterThan(0.999);
       expect(Math.hypot(offset.x, offset.z)).toBeGreaterThan(0.01);
       camera.updateMatrixWorld();
@@ -128,9 +235,15 @@ describe('Chase camera', () => {
       frame();
       expect(sign * camera.position.clone().sub(ac).normalize().y).toBeLessThan(sign * offset.y);
     }
+    const bottom = ac.y + 4 * radius * camera.position.clone().sub(ac).normalize().y;
     rig.applyWheelZoom('chase', 10000);
     frame();
-    expect(camera.position.distanceTo(ac)).toBeCloseTo(4 * trailing.distanceTo(ac));
+    expect(camera.position.y).toBeCloseTo(Math.max(6, bottom));
+    if (bottom < 6) {
+      rig.applyPointerDrag('chase', 0, 10000);
+      frame();
+    }
+    expect(camera.position.distanceTo(ac)).toBeCloseTo(4 * radius);
     rig.centerChase();
     frame();
     expect(camera.position.distanceTo(trailing)).toBeLessThan(1e-8);
@@ -290,12 +403,18 @@ describe('Camera mounts', () => {
   );
 
   it('uses chase framing when a saved mount is absent', () => {
-    const profile = { ...FLEET[DEFAULT_AIRCRAFT].camera, cockpit: null, wing: null };
+    const profile = {
+      ...FLEET[DEFAULT_AIRCRAFT].camera,
+      cockpit: null,
+      wing: null,
+      landmarks: false,
+    };
     const { rig, inputs, camera, frame } = rigFlight(profile);
     inputs.cameraMode = 'chase';
     frame();
     const chase = camera.position.clone();
-    for (const mode of ['cockpit', 'wing'] as const) {
+    for (const mode of ['cockpit', 'wing', 'survey', 'formation'] as const) {
+      expect(resolveCamera(profile, mode)).toBe('chase');
       rig.onCameraModeChanged(mode, profile);
       inputs.cameraMode = mode;
       frame();
@@ -368,17 +487,25 @@ describe('Landmark tracking', () => {
   it('keeps both subjects in the frame through magnification, rotation and a floating origin shift', () => {
     for (const aspect of [390 / 844, 1440 / 700, 16 / 9]) {
       for (const { camera: profile } of Object.values(FLEET)) {
-        const { rig, inputs, camera, ac, frame } = rigFlight(profile);
+        if (resolveCamera(profile, 'formation') !== 'formation') continue;
+        const range = Math.max(7200, profile.formationSpanM);
+        const { rig, inputs, camera, ac, frame } = rigFlight(profile, range);
         inputs.cameraMode = 'formation';
         camera.aspect = aspect;
         camera.updateProjectionMatrix();
         rig.onCameraModeChanged('formation', profile);
-        const goal = new Vector3(0, 215 - 7200 ** 2 / 12_742_000, -7200);
+        const goal = new Vector3(0, 215 - range ** 2 / 12_742_000, -range);
         const project = () => {
           frame();
           camera.updateMatrixWorld();
           const aircraft = ac.clone().project(camera);
           const target = goal.clone().project(camera);
+          expect(camera.position.distanceTo(ac) - camera.near).toBeGreaterThan(
+            profile.formationSpanM * 0.55,
+          );
+          const sightline = goal.clone().sub(camera.position).normalize();
+          const clearance = ac.clone().sub(camera.position).cross(sightline).length();
+          expect(clearance).toBeGreaterThan(profile.formationSpanM * 0.5);
           for (const v of [aircraft, target]) {
             expect(Math.max(Math.abs(v.x), Math.abs(v.y))).toBeLessThan(0.55);
             expect(Math.abs(v.z)).toBeLessThan(1);
@@ -386,6 +513,12 @@ describe('Landmark tracking', () => {
           return { aircraft, target };
         };
         const initial = project();
+        const frustum = new Frustum().setFromProjectionMatrix(
+          new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+        );
+        for (const plane of frustum.planes) {
+          expect(plane.distanceToPoint(ac)).toBeGreaterThan(profile.formationSpanM * 0.5);
+        }
         expect(initial.aircraft.distanceTo(initial.target)).toBeGreaterThan(0.45);
         rig.applyWheelZoom('formation', -6600);
         rig.applyPointerDrag('formation', 130, -70);
@@ -404,6 +537,35 @@ describe('Landmark tracking', () => {
         expect(project().aircraft.distanceTo(initial.aircraft)).toBeLessThan(1e-6);
       }
     }
+  });
+  it('keeps the camera outside the hull and the landmark in focus at close range', () => {
+    const { camera: profile, motion } = FLEET['sky-gate'];
+    const range = profile.formationSpanM * 0.63;
+    const { rig, inputs, camera, ac, frame } = rigFlight(profile, range);
+    ac.y = flightEnvelope(motion).minimumM;
+    inputs.cameraMode = 'formation';
+    const goal = new Vector3(0, 215 - range ** 2 / 12_742_000, -range);
+    for (const delta of [0, 10000, -10000]) {
+      rig.applyWheelZoom('formation', delta);
+      frame();
+      camera.updateMatrixWorld();
+      const target = goal.clone().project(camera);
+      expect(Math.hypot(target.x, target.y)).toBeLessThan(0.55);
+      expect(Math.abs(target.z)).toBeLessThan(1);
+      expect(-goal.clone().applyMatrix4(camera.matrixWorldInverse).z).toBeCloseTo(camera.focus, 4);
+      expect(camera.position.distanceTo(ac) - camera.near).toBeGreaterThan(
+        profile.formationSpanM * 0.55,
+      );
+      const direction = goal.clone().sub(camera.position).normalize();
+      expect(ac.clone().sub(camera.position).cross(direction).length()).toBeGreaterThan(
+        profile.formationSpanM * 0.5,
+      );
+    }
+    rig.applyPointerDrag('formation', 0, -10000);
+    frame();
+    camera.updateMatrixWorld();
+    expect(camera.position.y).toBeGreaterThanOrEqual(6);
+    expect(-goal.clone().applyMatrix4(camera.matrixWorldInverse).z).toBeCloseTo(camera.focus, 4);
   });
   it('keeps the destination on-axis across origin shifts and restores the photographed view', () => {
     const { rig, ac, camera, frame } = rigFlight();

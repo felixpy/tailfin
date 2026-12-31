@@ -1,4 +1,5 @@
 import { LIVERIES, type AircraftFinish } from '@/config/liveries.catalog';
+import { line, stains } from '../../panel-markings';
 
 type Ctx = CanvasRenderingContext2D;
 const RED = '#b71931';
@@ -106,6 +107,24 @@ export function paintNacelle(ctx: Ctx, { livery }: AircraftFinish): void {
     ctx.save();
     ctx.translate(port ? 0 : 512, port ? 256 : 768);
     ctx.scale((port ? 512 : -512) / 6.31, 512 / (Math.PI * 1.94));
+    ctx.beginPath();
+    ctx.rect(0, -Math.PI * 0.97, 6.31, Math.PI * 1.94);
+    ctx.clip();
+    const shade = ctx.createLinearGradient(0, -3.05, 0, -2.38);
+    shade.addColorStop(0, '#020b16bc');
+    shade.addColorStop(1, '#020b1600');
+    ctx.fillStyle = shade;
+    ctx.fillRect(1.52, -3.05, 4.79, 0.67);
+    for (const x of [1.65, 3.87, 4.26]) {
+      ctx.setLineDash([0.013, 0.092]);
+      line(ctx, x - 0.053, -3, x - 0.053, 3, 0.019, '#c0cad5b8');
+      ctx.setLineDash([]);
+    }
+    for (const x of [1.31, 2.28, 3.12, 3.83, 4.27]) {
+      line(ctx, x, 2.641, x + 0.083, 2.641, 0.154, '#050815b9');
+      line(ctx, x, 2.63, x + 0.068, 2.63, 0.098, '#8493a6');
+    }
+    stains(ctx, port ? 761 : 1761, 6.31, 6, 128);
     inlet(ctx, port);
     serviceMarks(ctx, port);
     ctx.restore();

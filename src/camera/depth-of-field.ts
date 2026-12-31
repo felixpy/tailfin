@@ -5,13 +5,16 @@ export function defocus(
   camera: THREE.PerspectiveCamera,
   fStop: number | undefined,
   limits: THREE.Vector2,
+  reversedDepth = camera.reversedDepth,
 ) {
   if (!fStop || fStop <= 0) return limits.setScalar(0);
   const f = camera.getFocalLength() / 1000;
   const { focus, near, far } = camera;
   if (focus <= f) return limits.setScalar(0);
   const infinity = (500 * f * f) / (fStop * (focus - f) * camera.getFilmHeight());
-  return limits.set(infinity * (1 - focus / near), infinity * (1 - focus / far));
+  const close = infinity * (1 - focus / near);
+  const distant = infinity * (1 - focus / far);
+  return reversedDepth ? limits.set(distant, close) : limits.set(close, distant);
 }
 
 export function farField(
@@ -25,7 +28,7 @@ export function farField(
     const result = sharp.toVar();
     const radiusAt = (uv: THREE.Node<'vec2'>) =>
       mix(limits.x, limits.y, depth.sample(uv).level(float(0)).r).mul(screenSize.y);
-    If(limits.y.greaterThan(0), () => {
+    If(limits.x.max(limits.y).greaterThan(0), () => {
       const radius = radiusAt(screenUV).min(12).mul(background).toVar();
       If(radius.greaterThan(0.57), () => {
         const axis = vec2(1, 0).toVar();

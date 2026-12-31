@@ -1,0 +1,172 @@
+.tf-ui .tf-photo-mode {
+  --gutter: clamp(20px, 3.25vi, 66px);
+  --rail: clamp(15px, 1.2vi, 20px);
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  background: none;
+  color: var(--tf-ink);
+  border: 0;
+  font: 620 var(--rail)/1.25 var(--font-sans);
+  text-shadow: 0 2px 7px #030911cc;
+  pointer-events: auto;
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+  overflow: hidden;
+}
+.tf-photo-mode::backdrop {
+  background: transparent;
+}
+.tf-photo-mode:active {
+  cursor: grabbing;
+}
+.tf-photo-mode[data-clean] {
+  cursor: none;
+}
+.tf-photo-mode :is(header, footer) {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  gap: 1.55em;
+  align-items: center;
+  flex-wrap: wrap;
+  padding-inline: var(--gutter);
+  pointer-events: none;
+}
+.tf-photo-mode header {
+  top: 0;
+  padding-block: clamp(10px, 2.4vh, 34px) 5.6em;
+  background: linear-gradient(#040b16a3 0%, #040b1642 46%, transparent);
+}
+.tf-photo-mode footer {
+  bottom: 0;
+  justify-content: space-between;
+  padding-block: 6em clamp(16px, 3.75vh, 54px);
+  background: linear-gradient(transparent, #040b164d 45%, #040b16cf);
+}
+.tf-photo-mode :is(strong, footer > div, footer span, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+}
+.tf-photo-mode strong {
+  margin-inline-end: auto;
+  font-size: 1.22em;
+  letter-spacing: -0.02em;
+}
+.tf-photo-mode :is(strong svg, .tf-photo-shutter) {
+  color: var(--tf-accent);
+}
+.tf-photo-mode footer > div {
+  gap: 1.7em;
+}
+.tf-ui .tf-photo-mode button {
+  padding: 0.42em 0;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+  border: none;
+  min-height: 40px;
+  white-space: nowrap;
+  font: inherit;
+  pointer-events: auto;
+  text-shadow: inherit;
+}
+.tf-ui .tf-photo-mode button:hover {
+  color: var(--tf-glow);
+}
+.tf-ui .tf-photo-mode .tf-photo-shutter {
+  color: var(--tf-accent);
+}
+.tf-photo-mode button:focus-visible {
+  outline-offset: 5px;
+}
+.tf-ui .tf-photo-mode kbd:not(.tf-pad-key) {
+  min-width: 1.65em;
+  min-height: 1.8em;
+  padding: 0.15em 0.3em;
+  color: inherit;
+  font: 670 0.86em/1 var(--font-sans);
+  text-transform: none;
+  border: 1.4px solid currentColor;
+  background: #06122445;
+  box-shadow: 0 2px 5px #0307103b;
+}
+.tf-ui .tf-photo-mode kbd.tf-mouse-key {
+  background: transparent;
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  box-shadow: none;
+}
+.tf-ui .tf-photo-mode kbd.tf-mouse-key svg {
+  width: 1.55em;
+  height: 1.96em;
+  filter: drop-shadow(0 1px 2px #050d1a94);
+}
+.tf-ui .tf-photo-mode kbd[data-down]:not(.tf-pad-key) {
+  color: var(--tf-accent);
+  transform: translateY(1px);
+}
+.tf-ui .tf-photo-shutter kbd:not(.tf-pad-key) {
+  background: var(--tf-accent);
+  color: #111922;
+  border-color: var(--tf-accent);
+  text-shadow: none;
+}
+.tf-photo-mode .tf-photo-lens button + button {
+  margin-inline-start: -0.36em;
+}
+.tf-photo-mode .tf-photo-lens output {
+  color: #d8e4ec;
+  font: 550 0.82em/1 var(--tf-mono);
+  min-width: 3ch;
+}
+.tf-photo-mode .tf-toast {
+  top: 16%;
+  bottom: auto;
+}
+@media (max-width: 780px) {
+  .tf-ui .tf-photo-mode {
+    --rail: 14px;
+  }
+  .tf-photo-mode header strong {
+    font-size: 1em;
+  }
+  .tf-photo-mode :is(header, footer, footer > div) {
+    gap: 0.84em;
+  }
+  .tf-photo-mode header button svg:not(kbd svg) {
+    display: none;
+  }
+}
+@media (max-width: 735px) {
+  .tf-photo-mode :is(header, footer) {
+    justify-content: space-between;
+    row-gap: 0.15em;
+  }
+  .tf-photo-mode header strong {
+    width: 100%;
+  }
+  .tf-photo-mode footer > div {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 390px) {
+  .tf-photo-mode .tf-photometry {
+    font-size: 0.9em;
+    gap: 0.45em;
+  }
+  .tf-photo-mode footer span {
+    gap: 0.4em;
+  }
+}

@@ -87,6 +87,12 @@ export function AudioPanel({ params, handle, radio }: OptionProps & { radio: Rad
           onValue={handle.setEffectsVolume}
         />
         <Range
+          label={t('radio.reactions')}
+          value={params.reactionVolume}
+          display={format.percent(params.reactionVolume)}
+          onValue={handle.setReactionVolume}
+        />
+        <Range
           label={t('radio.music')}
           value={params.radioVolume}
           display={format.percent(params.radioVolume)}

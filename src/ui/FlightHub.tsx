@@ -1,16 +1,19 @@
-import { APP_KEYS, keycap } from '@/config/flight-controls';
-import { flightInstruments } from './flight-instruments';
-import { aircraftName, motionFor } from '@/config/fleet.catalog';
-import { supportsAdvancedHandling } from '@/config/flight-profiles';
-import { throttleLever } from '@/simulation/propulsion';
+import { photoAction } from '@/gameplay/aircraft-action';
+import { challengeCopy } from '@/i18n/challenges';
+import { Keycap } from './Keycap';
+import { useCoarsePointer, useInputHints } from '@/ui/use-input-source';
+import { APP_KEYS, FLIGHT_KEYS, keycap } from '@/config/flight-controls';
+import { Instruments } from './Instruments';
+import { MobileControls } from './MobileControls';
+import { aircraftDefinition, aircraftModel } from '@/config/fleet.catalog';
 import { useUi } from '@/i18n/LanguageProvider';
 import { FlightToast, type FlightNotice } from './FlightToast';
 import { useFlightContext } from '@engine/core/FlightContext';
 import { useViewportControls } from '@engine/core/viewport-controls';
 import { Button } from '@ui-sdk/react/button';
 import {
-  Camera,
-  ChevronDown,
+  Gauge,
+  Gamepad2,
   Eye,
   EyeOff,
   Images,
@@ -21,15 +24,26 @@ import {
   Settings2,
   Zap,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { ActivityHud, QuickAction } from './ActivityHud';
+import { useEdgeTools } from './use-edge-tools';
+import { useFlightLog, type RunSummary } from './records/use-flight-log';
+import { RunNotice, RunReport } from './records/RunReport';
+import { JumpReport } from './records/JumpReport';
 
 import type { QualityStatus } from '@engine/core/flight-quality';
 import type { NavigationStatusEvent, RadioStatus } from '@/contracts';
-import { Brand } from './Controls';
+import { artwork, Brand } from './Controls';
 import { photograph } from '@/capture/flight-album';
+import { useActivityPhoto } from './album/use-activity-photo';
+import { PhotoMode, PhotoButton } from './album/PhotoMode';
+import { acceptsShortcut } from '@/platform/keyboard';
+import { PausedSession } from './use-paused-dialog';
+import { ActivityPause } from './park/ActivityPause';
+import { ActivityPicker } from './park/ActivityPicker';
+import { bridgeControls } from './park/bridge-controls';
+import { useActivityBack } from './park/use-activity-back';
 import { FlightMenu, type Page } from './menu/FlightMenu';
-import { MobileControls } from './MobileControls';
-import { isTouchDevice } from '@/platform/touch-input';
 import type { OptionProps } from './menu/FlightOptions';
 import './hub.css';
 import './menu/menu.css';
@@ -53,75 +67,30 @@ export function LoadingFlight() {
   );
 }
 
-function Instruments({ params, telemetry: f }: OptionProps) {
-  const { t, format } = useUi();
-  const profile = motionFor(params.aircraft);
-  const display = flightInstruments(profile, format.number);
-  const manualAdvanced =
-    params.handling === 'advanced' && !params.autopilot && supportsAdvancedHandling(profile);
-  return (
-    <aside aria-label={t('hud.title')} className="tf-hud">
-      <div>
-        <span>{format.location(f.locationLabel)}</span>
-        <small>{aircraftName(params.aircraft).toUpperCase()}</small>
-      </div>
-      <div>
-        <small title={t(display.speedTitle)} aria-label={t(display.speedTitle)}>
-          {display.speedLabel}
-        </small>
-        <span>{display.speed(f.tasKt)}</span>
-      </div>
-      <div>
-        <small title={t('flight.heading')} aria-label={t('flight.heading')}>
-          HDG
-        </small>
-        <span>{String(Math.round(f.headingDeg) % 360).padStart(3, '0')}°</span>
-      </div>
-      <div>
-        <small title={t('flight.altitude')} aria-label={t('flight.altitude')}>
-          ALT
-        </small>
-        <span>{display.altitude(f.posY)}</span>
-      </div>
-      <div>
-        <small title={t('flight.vertical')} aria-label={t('flight.vertical')}>
-          V/S
-        </small>
-        <span>{display.verticalSpeed(f.vsiFpm)}</span>
-      </div>
-      {manualAdvanced && (
-        <div>
-          <small title={t('flight.throttle')} aria-label={t('flight.throttle')}>
-            THR
-          </small>
-          <span>{format.percent(throttleLever(f.throttle))}</span>
-        </div>
-      )}
-      <span className="tf-pill">
-        {!manualAdvanced && f.msaActive
-          ? t('hud.terrain')
-          : params.autopilot
-            ? 'AP'
-            : t('flight.manual')}
-      </span>
-    </aside>
-  );
-}
-
 interface HubProps extends OptionProps {
   nav: NavigationStatusEvent;
   quality: QualityStatus;
   radio: RadioStatus;
   toast: FlightNotice | null;
   notify: (toast: FlightNotice) => void;
+  photographRef?: { current: (() => void) | null };
 }
 export function FlightHub(props: HubProps) {
-  const { t, format } = useUi();
+  const { t, format, locale } = useUi();
   const { handle, params, quality, radio, nav, toast, notify } = props;
   const { chrome, viewportControls } = useFlightContext();
   const vp = useViewportControls(viewportControls);
+  const status = nav.isNavigating ? null : handle.getAircraftAction?.();
+  const { report, finish, photo, bank, notice } = useFlightLog(
+    params,
+    status,
+    handle,
+    chrome.cleanCaptureMode,
+  );
+  const [receipt, setReceipt] = useState<RunSummary | null>(null);
   const [page, setPage] = useState<Page>('atlas');
   const [version, setVersion] = useState(0);
+  const [, refreshAction] = useReducer((revision: number) => revision + 1, 0);
   const photographing = useRef(false);
   const [armed, setArmed] = useState(false);
   const storm = params.weather === 'imc-storm' || params.weather === 'thunderstorm';
@@ -136,6 +105,7 @@ export function FlightHub(props: HubProps) {
   const snap = useCallback(async () => {
     if (photographing.current) return;
     photographing.current = true;
+    const cabin = handle.getAircraftAction?.()?.phase === 'quarters';
     try {
       const shot = await photograph(handle, params);
       if (shot) setVersion((v) => v + 1);
@@ -143,6 +113,7 @@ export function FlightHub(props: HubProps) {
         type: 'photo',
         size: shot ? shot.width + ' × ' + shot.height : null,
       });
+      if (shot && cabin) photo();
     } catch {
       notify({
         type: 'camera',
@@ -151,7 +122,7 @@ export function FlightHub(props: HubProps) {
     } finally {
       photographing.current = false;
     }
-  }, [handle, notify, params]);
+  }, [handle, notify, params, photo]);
   const open = chrome?.controlsOpen ?? false;
   const toggleFlash = useCallback(() => {
     if (!flashEnabled) {
@@ -175,106 +146,237 @@ export function FlightHub(props: HubProps) {
       void snap();
     });
   }, [armed, snap, handle, open, vp.paused]);
+  const takePhoto = useCallback(() => {
+    void snap();
+  }, [snap]);
+  const framing = useActivityPhoto(
+    handle,
+    !!(open || chrome?.cleanCaptureMode || report || nav.isNavigating || status?.transitioning),
+    takePhoto,
+    toggleFlash,
+    props.photographRef,
+  );
+  const [returnTo, setReturnTo] = useState<'resume' | 'activities' | 'settings'>('resume');
+  const [overlay, setOverlay] = useState<'root' | 'picker' | 'activities' | 'settings' | 'direct'>(
+    'root',
+  );
+  const [hidden, setHidden] = useState(false);
+  const toggleInterface = useCallback(() => setHidden((v) => !v), []);
   useEffect(() => {
-    if (open || chrome?.cleanCaptureMode) return;
+    if (open || report || chrome.cleanCaptureMode) return;
     function key(e: KeyboardEvent) {
-      if (
-        e.isComposing ||
-        e.defaultPrevented ||
-        e.ctrlKey ||
-        e.altKey ||
-        e.metaKey ||
-        e.repeat ||
-        e.code !== APP_KEYS.photograph
-      )
-        return;
-      if (
-        e.target instanceof Element &&
-        e.target.closest('input,textarea,dialog,[contenteditable]')
-      )
-        return;
+      if (e.code !== APP_KEYS.interface || e.repeat || e.shiftKey || !acceptsShortcut(e)) return;
       e.preventDefault();
-      if (e.shiftKey) toggleFlash();
-      else void snap();
+      toggleInterface();
     }
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [snap, toggleFlash, open, chrome?.cleanCaptureMode]);
+  }, [open, report, chrome.cleanCaptureMode, toggleInterface]);
+  if (!open && returnTo !== 'resume') setReturnTo('resume');
+  if (!open && overlay !== 'root') setOverlay('root');
+  if (!open && receipt) setReceipt(null);
+  const { setControlsOpen } = chrome;
+  const showPark = useCallback(() => {
+    setOverlay('picker');
+    setControlsOpen(true);
+  }, [setControlsOpen]);
+  const available = !!status?.experiences?.length;
+  const canChoose = available && status.following;
+  const bridge = bridgeControls(status);
+  const monitor = !!bridge?.monitor;
+  const destination = status?.returnExperience;
+  const backToActivity = useCallback(() => {
+    if (destination && handle.startExperience?.(destination)) return;
+    showPark();
+  }, [destination, handle, showPark]);
+  const returnLabel = destination && challengeCopy(locale).label('backToSwing');
+  const edge = useEdgeTools(
+    available,
+    canChoose,
+    open || hidden || !!report || chrome.cleanCaptureMode,
+  );
+  const { cap } = useInputHints();
+  const touch = useCoarsePointer();
+  const entryKey = keycap(canChoose ? APP_KEYS.back : FLIGHT_KEYS.aircraftAction);
+  const entryHint = cap(entryKey, canChoose ? 'flaps' : 'aircraftAction');
+  const pauseHint = cap(monitor ? APP_KEYS.pause : 'Esc', 'menu');
+  useEffect(() => {
+    if (!chrome || chrome.cleanCaptureMode || report) return;
+    return handle.onExperienceMenu?.(showPark);
+  }, [chrome, handle, report, showPark]);
+  useActivityBack(
+    canChoose && !open && !chrome?.cleanCaptureMode && !report && !framing.session,
+    monitor,
+    handle,
+    backToActivity,
+  );
   if (!chrome || chrome.cleanCaptureMode) return null;
+  if (framing.session)
+    return (
+      <PhotoMode session={framing.session} take={takePhoto} close={framing.close} notice={toast} />
+    );
+  if (report) return <JumpReport report={report} close={finish} />;
   const close = () => chrome.setControlsOpen(false);
+  if (!open && status?.transitioning) return null;
+  const active =
+    canChoose && status.experiences?.find((item) => item.id === status.activeExperience);
+  const photography = photoAction(status);
+  const pinCamera = photography === 'frame' && !status?.habitat?.scope;
+  const camera = photography && (
+    <PhotoButton active={photography === 'frame'} take={framing.shutter} />
+  );
+  const jumpSetup =
+    active &&
+    (active.id === 'wingsuit' || active.id === 'skydive') &&
+    status.phase === 'deck' &&
+    !status.busy
+      ? status.prompt?.choices
+      : undefined;
+  const root = () => {
+    if (overlay === 'activities' || overlay === 'settings') setReturnTo(overlay);
+    setOverlay('root');
+  };
+  const aircraft = aircraftModel(params.aircraft, locale);
+  const shortcut = status?.prompt &&
+    !status.habitat &&
+    !bridge &&
+    (!available || status.following) && (
+      <QuickAction handle={handle} status={status} paused={vp.paused} />
+    );
+  const directAction = !available && aircraftDefinition(params.aircraft).action === 'primary';
   function menu(next?: Page) {
-    if (next) setPage(next);
+    if (next) {
+      setPage(next);
+      setOverlay('direct');
+    }
     chrome?.setControlsOpen(true);
   }
-  const note = toast && (open || !nav.isNavigating || toast.type !== 'navigation') && (
-    <FlightToast event={toast} aircraft={params.aircraft} />
-  );
+  const note = toast &&
+    (open || toast.type !== 'navigation' || (!nav.isNavigating && !status?.activeExperience)) && (
+      <FlightToast event={toast} aircraft={params.aircraft} />
+    );
   return (
-    <div className="tf-ui">
-      {!open && (
+    <div className="tf-ui" data-edge={edge}>
+      {!open && hidden && (
+        <Button
+          className="tf-restore"
+          aria-label={t('hud.interface')}
+          aria-keyshortcuts={keycap(APP_KEYS.interface)}
+          onClick={toggleInterface}
+        >
+          <Eye size={18} />
+          <Keycap keys="U">{keycap(APP_KEYS.interface)}</Keycap>
+        </Button>
+      )}
+      {!open && !hidden && (
         <>
+          {available && !monitor && (
+            <Button
+              className="tf-play-activities"
+              data-playing={canChoose || undefined}
+              title={(returnLabel ?? t('park.title')) + ' (' + entryHint + ')'}
+              aria-label={returnLabel ?? t(canChoose ? 'park.back' : 'tabs.park')}
+              aria-haspopup={destination ? undefined : 'dialog'}
+              aria-keyshortcuts={entryKey}
+              onClick={backToActivity}
+            >
+              <Gamepad2 size={20} aria-hidden="true" />
+              <span>{returnLabel ?? t('tabs.park')}</span>
+              <Keycap keys={entryKey} pad={canChoose ? 'flaps' : 'aircraftAction'} hidden>
+                {entryHint}
+              </Keycap>
+            </Button>
+          )}
           <nav className="tf-hotspot" aria-label={t('hud.shortcuts')}>
             <div className="tf-quick">
-              <Button
-                title={t('album.take') + ' (' + keycap(APP_KEYS.photograph) + ')'}
-                aria-label={t('album.take')}
-                onClick={snap}
-              >
-                <Camera size={18} />
-              </Button>
-              {flashEnabled && (
+              <div className="tf-extra-tools">
+                {!directAction && shortcut}
+                {flashEnabled && photography === 'capture' && (
+                  <Button
+                    title={
+                      t(armed ? 'hud.cancelFlash' : 'hud.nextFlash') +
+                      ' (⇧ ' +
+                      keycap(APP_KEYS.photograph) +
+                      ')'
+                    }
+                    aria-label={t('hud.shutter')}
+                    aria-pressed={armed}
+                    onClick={toggleFlash}
+                  >
+                    <Zap size={17} />
+                  </Button>
+                )}
                 <Button
-                  title={
-                    t(armed ? 'hud.cancelFlash' : 'hud.nextFlash') +
-                    ' (⇧ ' +
-                    keycap(APP_KEYS.photograph) +
-                    ')'
-                  }
-                  aria-label={t('hud.shutter')}
-                  aria-pressed={armed}
-                  onClick={toggleFlash}
+                  title={t('hud.album')}
+                  aria-label={t('hud.album')}
+                  onClick={() => menu('album')}
                 >
-                  <Zap size={17} />
+                  <Images size={18} />
                 </Button>
-              )}
+                <Button
+                  title={t('flight.hud') + ' (' + keycap(APP_KEYS.hud) + ')'}
+                  aria-label={t('hud.toggle')}
+                  aria-pressed={chrome.hudVisible}
+                  onClick={() => chrome.setHudVisible((v) => !v)}
+                >
+                  <Gauge size={18} />
+                </Button>
+                <Button
+                  title={t('keys.fullscreen') + ' (' + keycap(APP_KEYS.fullscreen) + ')'}
+                  aria-label={t('hud.fullscreen')}
+                  onClick={chrome.toggleFullscreen}
+                >
+                  {chrome.isFullscreen ? <Minimize size={17} /> : <Maximize size={17} />}
+                </Button>
+              </div>
+              {directAction && shortcut}
+              {!pinCamera && camera}
               <Button
-                title={t('hud.album')}
-                aria-label={t('hud.album')}
-                onClick={() => menu('album')}
+                title={t('hud.interface') + ' (' + keycap(APP_KEYS.interface) + ')'}
+                aria-label={t('hud.interface')}
+                aria-keyshortcuts={keycap(APP_KEYS.interface)}
+                onClick={toggleInterface}
               >
-                <Images size={18} />
-              </Button>
-              <Button
-                title={t('flight.hud') + ' (' + keycap(APP_KEYS.hud) + ')'}
-                aria-label={t('hud.toggle')}
-                aria-pressed={chrome.hudVisible}
-                onClick={() => chrome.setHudVisible((v) => !v)}
-              >
-                {chrome.hudVisible ? <EyeOff size={18} /> : <Eye size={18} />}
-              </Button>
-              <Button
-                title={t('keys.fullscreen') + ' (' + keycap(APP_KEYS.fullscreen) + ')'}
-                aria-label={t('hud.fullscreen')}
-                onClick={chrome.toggleFullscreen}
-              >
-                {chrome.isFullscreen ? <Minimize size={17} /> : <Maximize size={17} />}
+                <EyeOff size={17} />
               </Button>
               <Button
                 className="tf-menu-button"
-                title={t('menu.title') + ' (Esc)'}
-                aria-label={t('hud.open')}
+                title={t(active ? 'park.paused' : 'menu.title') + ' (' + pauseHint + ')'}
+                aria-label={t(active ? 'park.paused' : 'hud.open')}
                 onClick={() => menu()}
               >
-                <Settings2 size={19} />
-                <kbd>Esc</kbd>
+                {active ? <Pause size={18} fill="currentColor" /> : <Settings2 size={19} />}
+                <Keycap
+                  keys={monitor ? APP_KEYS.pause : active ? 'Escape Space' : 'Escape U'}
+                  pad="menu"
+                >
+                  {pauseHint}
+                </Keycap>
               </Button>
             </div>
-            <ChevronDown className="tf-touch-hint" size={14} />
+            {pinCamera && camera}
           </nav>
-          {chrome.hudVisible && <Instruments {...props} />}
-          {isTouchDevice() && (
-            <MobileControls handle={handle} params={params} snap={() => void snap()} />
+          {status?.prompt && (status.following || status.prompt.altitudeM !== undefined) && (
+            <ActivityHud
+              handle={handle}
+              status={status}
+              prompt={status.prompt}
+              visible={chrome.hudVisible}
+              openSetup={jumpSetup?.length ? () => menu() : undefined}
+              muted={vp.paused || (!!note && !status.following && !status.habitat)}
+            />
           )}
+          {chrome.hudVisible &&
+            !status?.following &&
+            !(
+              status?.prompt &&
+              (params.cameraMode === 'cockpit' || status.prompt.altitudeM !== undefined)
+            ) && <Instruments {...props} />}
+          {touch && !vp.paused && !nav.isNavigating && !status?.following && (
+            <MobileControls key={params.aircraft} setAxes={handle.setTouchAxes} />
+          )}
+          {note}
+          {notice && !note && <RunNotice summary={notice} />}
           {vp.paused && (
             <Button className="tf-paused" onClick={() => viewportControls.setPaused(false)}>
               <Pause size={13} />
@@ -290,20 +392,77 @@ export function FlightHub(props: HubProps) {
         </>
       )}
       {open && (
-        <FlightMenu
-          note={note}
-          {...props}
-          page={page}
-          setPage={setPage}
-          close={close}
-          snap={snap}
-          activeId={nav.activeLocationId}
-          version={version}
-          quality={quality}
-          radio={radio}
-        />
+        <PausedSession>
+          {receipt ? (
+            <RunReport
+              summary={receipt}
+              close={() => {
+                if (receipt.returnExperience) handle.startExperience?.(receipt.returnExperience);
+                close();
+              }}
+              replay={
+                handle.startExperience && !receipt.returnExperience
+                  ? () => {
+                      if (handle.startExperience?.(receipt.run.activity)) close();
+                    }
+                  : undefined
+              }
+            />
+          ) : (overlay === 'picker' || overlay === 'activities') && available ? (
+            <ActivityPicker
+              key={params.aircraft}
+              handle={handle}
+              aircraft={aircraft}
+              status={status}
+              close={close}
+              back={overlay === 'activities' && active ? root : undefined}
+            />
+          ) : active && overlay === 'root' ? (
+            <ActivityPause
+              activity={active}
+              returnExperience={destination}
+              cover={artwork(aircraftDefinition(params.aircraft).art + '/hangar')}
+              returnTo={returnTo}
+              aircraft={aircraft}
+              handle={handle}
+              phase={status.phase}
+              bridge={bridge}
+              scope={!!status.habitat?.scope}
+              run={status.challenge}
+              rhythm={status.rhythm}
+              finish={() => {
+                const summary = bank();
+                if (summary) setReceipt(summary);
+                else close();
+              }}
+              jumpSetup={jumpSetup}
+              onSelect={(axis, index) => {
+                if (handle.selectActionOption(axis, index)) refreshAction();
+              }}
+              close={close}
+              choose={() => setOverlay('activities')}
+              settings={() => {
+                setPage('flight');
+                setOverlay('settings');
+              }}
+            />
+          ) : (
+            <FlightMenu
+              back={overlay === 'settings' && active ? root : undefined}
+              note={note}
+              {...props}
+              page={page}
+              setPage={setPage}
+              close={close}
+              snap={snap}
+              activeId={nav.activeLocationId}
+              version={version}
+              quality={quality}
+              radio={radio}
+            />
+          )}
+        </PausedSession>
       )}
-      {!open && note}
     </div>
   );
 }

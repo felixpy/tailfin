@@ -109,6 +109,16 @@ describe('Translation contracts', () => {
     expect(ja.search('クランドキャニオン').map((p) => p.id)).not.toContain('grand-canyon');
     expect(ja.search('東京湾')[0]?.id).toBe('tokyo-bay');
   });
+  it.each([
+    ['en', 'Hamnoy', 'lofoten-islands'],
+    ['de', 'GROSS-SIMBABWE', 'great-zimbabwe'],
+    ['fr', 'Oeil du Sahara', 'eye-of-the-sahara'],
+    ['it', 'Stretto delle Faer Oer', 'faroe-sound'],
+    ['pl', 'Trzy Przelomy', 'three-gorges'],
+  ] as const)('finds %s atlas entries using the plain spelling %s', async (locale, query, id) => {
+    const format = createFormatters(locale, await packs[locale]());
+    expect(format.search(query)[0]?.id).toBe(id);
+  });
   it('keeps searches local until submission and never sends parsed coordinates to a service', async () => {
     const fetcher = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ features: [] })));
     vi.stubGlobal('fetch', fetcher);

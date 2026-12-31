@@ -45,7 +45,9 @@ describe('Vehicle presentation', () => {
       expect(audio.turbofans?.stationsM.length ?? 0).toBe(rotors.length);
       expect(camera.formationSpanM).toBeGreaterThan(0);
       for (const { mode } of CAMERA_SHOTS) {
-        const enabled = (mode !== 'wing' && mode !== 'cockpit') || camera[mode] !== null;
+        const landmark = mode === 'survey' || mode === 'formation';
+        const mounted = (mode !== 'wing' && mode !== 'cockpit') || camera[mode] !== null;
+        const enabled = mounted && (!landmark || profile.landmarks !== false);
         expect(supportsCamera(id, mode)).toBe(enabled);
         expect(resolveCamera(camera, mode)).toBe(enabled ? mode : 'chase');
         const listener = listenerMix(id, mode, instruments, 0.7, 0.4);

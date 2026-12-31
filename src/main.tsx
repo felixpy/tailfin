@@ -7,10 +7,6 @@ import { LanguageProvider } from '@/i18n/LanguageProvider';
 import { preferences } from '@/platform/storage/preferences';
 import '@/app/base.css';
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined);
-}
-
 const FlightDeck = lazy(() => import('@/app/FlightDeck'));
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing Tailfin mount point');

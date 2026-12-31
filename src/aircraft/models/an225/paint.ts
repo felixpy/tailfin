@@ -2,6 +2,7 @@ import type { AircraftFinish } from '@/config/liveries.catalog';
 import { LIVERIES } from '@/config/liveries.catalog';
 import { emblem, lettering, sponsor, title } from '../../markings';
 import { line, joint, hatch, stains } from '../../panel-markings';
+import { latchWear } from '../latch-wear';
 import type { PaintRig, Surface } from '../../flight-livery';
 
 type Pen = CanvasRenderingContext2D;
@@ -334,12 +335,38 @@ function nacelle(c: Pen, f: AircraftFinish) {
     for (const x of [0.387, 1.205, 2.703, 3.633, 4.616]) joint(c, x, -2.522, x, 2.52);
     for (const y of [-1.84, -0.584, 0.993, 1.552, 2.3]) joint(c, 0.206, y, 4.86, y, 0.008);
     hatch(c, 1.63, 0.588, 0.332, 0.314, 0.033);
-    hatch(c, 3.863, -0.848, 0.424, 0.222, 0.027);
+    hatch(c, 3.985, -0.848, 0.424, 0.222, 0.027);
+    for (const x of [1.535, 1.725]) line(c, x, 0.415, x + 0.04, 0.415, 0.036, '#4d5252');
+    latchWear(c, 1.63, 0.666, sign * 0.127, 0.143);
+    latchWear(c, 3.985, -0.816, -sign * 0.091, 0.114);
+    line(c, 1.58, 0.659, 1.68, 0.659, 0.028, ink);
+    line(c, 3.935, -0.823, 4.035, -0.823, 0.026, ink);
+    for (const x of [1.355, 1.948, 2.548, 2.972, 3.412, 3.963]) {
+      line(c, x, 1.499, x + 0.086, 1.499, 0.143, '#4b4740');
+      line(c, x, 1.505, x + 0.059, 1.505, 0.089, '#b8b7ae');
+    }
     for (let x = 0.68; x < 2.4; x += 0.216) line(c, x, 1.721, x + 0.113, 1.721, 0.037, ink);
     stains(c, 14989, 5, 5, 120);
     c.scale(sign, 1);
     lettering(c, 'Д-18Т', 0.785 * sign, 0.522, 0.511, 0.118, ink, true);
   });
+}
+
+function engineMount(c: Pen) {
+  c.fillStyle = '#ddded9';
+  c.fillRect(0, 0, 1024, 410);
+  c.save();
+  c.scale(1024 / 10, 410 / 4);
+  for (const x of [2.29, 3.51, 4.618, 5.83, 6.873, 7.968]) joint(c, x, 0, x, 2.418, 0.015);
+  joint(c, 2.023, 2.404, 6.878, 2.404);
+  joint(c, 3.51, 1.75, 7.968, 1.143);
+  hatch(c, 4.109, 2.036, 0.533, 0.364, 0.048);
+  line(c, 4.03, 2.132, 4.184, 2.132, 0.028, '#44423c');
+  for (let i = 0; i < 7; i++)
+    line(c, 4.951 + i * 0.082, 1.833, 5.028 + i * 0.082, 2.067, 0.04, '#4f514f');
+  c.translate(0, 2);
+  stains(c, 2389, 10, 4, 183);
+  c.restore();
 }
 
 export function wheelFinish(c: Pen) {
@@ -402,6 +429,7 @@ export function mriyaRig(tag: string): PaintRig {
       ['Wings', { width: 3584, height: 1344, draw: wings, field: 'paint' }],
       ['Stabilizer', { width: 1024, height: 1024, draw: tailplane, field: 'paint' }],
       ['Nacelles', { width: 768, height: 1536, draw: nacelle, field: 'paint' }],
+      ['D18Mount', { width: 1024, height: 410, draw: engineMount, field: 'paint' }],
     ]),
   };
 }

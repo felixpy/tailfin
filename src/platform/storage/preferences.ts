@@ -1,8 +1,10 @@
 import { resolveRider } from '@/config/fleet.catalog';
+import { isTrafficLevel, type TrafficLevel } from '@/config/airspace';
 import { isQualityMode, type QualityMode } from '@engine/core/flight-quality';
 import { DEFAULT_FLIGHT_SETTINGS } from '@/config/constants';
 import type { AircraftId, FlightSettings, TurnResponse } from '@/contracts';
 import { readFinish } from '@/aircraft/finish';
+import { decodeProfile, type Outfit } from '@/gameplay/wardrobe';
 import { findLandmarkById, type GlobalLocationResult } from '@/navigation';
 import { asList, isRecord } from '../records';
 import { storageCatalog } from './catalog';
@@ -53,10 +55,21 @@ function placesFrom(raw: unknown): GlobalLocationResult[] {
 }
 
 const { settings } = storageCatalog;
+const profile = jsonSlot(settings.outfit, decodeProfile);
 export const preferences = {
+  profile,
+  outfit: {
+    read: () => profile.read().outfit,
+    write(outfit: Outfit) {
+      const current = profile.read();
+      return profile.write({ ...current, outfit: { ...current.outfit, ...outfit } });
+    },
+  },
+  traffic: jsonSlot<TrafficLevel>(settings.traffic, (value) =>
+    isTrafficLevel(value) ? value : 'normal',
+  ),
   language: jsonSlot(settings.language, (value) => (typeof value === 'string' ? value : 'auto')),
   quality: jsonSlot<QualityMode>(settings.quality, (mode) => (isQualityMode(mode) ? mode : 'auto')),
-  renderScale: jsonSlot<'1' | '2'>(settings.renderScale, (value) => (value === '2' ? '2' : '1')),
   reduceFlashes: jsonSlot(settings.reduceFlashes, (value) =>
     typeof value === 'boolean'
       ? value

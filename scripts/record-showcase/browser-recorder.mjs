@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { GITHUB_MARK_PATH } from '../../src/aircraft/github-mark.ts';
 
 export const DEFAULT_CHROME_BIN = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 export const CHROME_BIN = process.env.CHROME_BIN || DEFAULT_CHROME_BIN;
@@ -95,6 +96,7 @@ export function launchChrome({
     chromeBin,
     [
       '--headless=new',
+      '--mute-audio',
       `--remote-debugging-port=${cdpPort}`,
       `--user-data-dir=${profileDir}`,
       '--no-first-run',
@@ -132,71 +134,39 @@ export async function connectCDP(port) {
 }
 
 export async function renderWatermarkPng(cdp, outputPath, width, height, handle, pos) {
-  const posCss = {
-    tr: 'top: 38px; right: 44px;',
-    br: 'bottom: 44px; right: 44px;',
-    tl: 'top: 38px; left: 44px;',
-    bl: 'bottom: 44px; left: 44px;',
-  }[pos];
-
+  const scale = Math.min(width, height) / 1080;
+  const vertical = pos.startsWith('t') ? 'top' : 'bottom';
+  const horizontal = pos.endsWith('r') ? 'right' : 'left';
   const escapedHandle = handle
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;');
 
   const html = `<!doctype html>
-<html>
-<head>
-<meta charset="utf-8" />
+<meta charset="utf-8">
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body {
-    width: ${width}px;
-    height: ${height}px;
-    background: transparent !important;
-    overflow: hidden;
-    -webkit-font-smoothing: antialiased;
-    text-rendering: geometricPrecision;
-  }
+  body { margin: 0; background: transparent; overflow: hidden; }
   .wm {
     position: fixed;
-    ${posCss}
-    display: inline-flex;
+    ${vertical}: ${34 * scale}px;
+    ${horizontal}: ${38 * scale}px;
+    display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 10px 20px 10px 16px;
-    border-radius: 999px;
-    background: rgba(8, 12, 18, 0.58);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  }
-  .wm svg {
-    width: 19px;
-    height: 19px;
-    display: block;
-    fill: rgba(255, 255, 255, 0.94);
-    flex-shrink: 0;
-  }
-  .wm span {
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Helvetica Neue", sans-serif;
-    font-size: 19px;
-    font-weight: 500;
-    letter-spacing: 0.015em;
-    color: rgba(255, 255, 255, 0.94);
-    line-height: 1;
-    transform: translateY(-0.5px);
+    gap: ${7 * scale}px;
+    color: rgba(255, 252, 245, .91);
+    font: 600 ${23.5 * scale}px/1 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    text-rendering: geometricPrecision;
+    -webkit-font-smoothing: antialiased;
+    filter: drop-shadow(0 ${0.6 * scale}px ${scale}px rgba(10, 16, 30, .7))
+            drop-shadow(0 ${0.4 * scale}px ${3 * scale}px rgba(9, 15, 27, .48));
   }
 </style>
-</head>
-<body>
-  <div class="wm">
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-    </svg>
-    <span>${escapedHandle}</span>
-  </div>
-</body>
-</html>`;
+<div class="wm">
+  <svg width="${29 * scale}" height="${29 * scale}" viewBox="0 0 24 24" fill="currentColor">
+    <path d="${GITHUB_MARK_PATH}"/>
+  </svg>
+  <span>${escapedHandle}</span>
+</div>`;
 
   await cdp.send('Emulation.setDefaultBackgroundColorOverride', {
     color: { r: 0, g: 0, b: 0, a: 0 },
@@ -259,7 +229,11 @@ export async function applyFrameDirector(
       }
       if (cue.call !== undefined) {
         const argExpr = Array.isArray(cue.args) ? `, ${cue.args.map(serializeArg).join(', ')}` : '';
-        await cdp.eval(`window.__STAGE__.call(${JSON.stringify(cue.call)}${argExpr})`);
+        const result = await cdp.eval(
+          `window.__STAGE__.call(${JSON.stringify(cue.call)}${argExpr})`,
+        );
+        if (cue.call === 'actorCommand' && result !== true)
+          throw new Error('Unavailable actor command: ' + cue.args.join(' '));
       }
       if (typeof cue.timeScale === 'number') {
         await cdp.eval(`window.__STAGE__.setTimeScale(${cue.timeScale})`);

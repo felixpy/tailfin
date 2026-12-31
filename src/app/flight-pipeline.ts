@@ -1,7 +1,9 @@
 import type { ThreeWebGPUContext } from '@engine/three/ThreeWebGPUViewport';
+import { createCameraMonitor } from './camera-monitor';
+import { createContactShadow } from '@/camera/contact-shadow';
+import { createWaterVolume } from '@/camera/water-volume';
 import { defocus, farField } from '@/camera/depth-of-field';
-import type { AtmosphereCloudsHandle } from '@/contracts';
-import { isTouchDevice } from '@/platform/touch-input';
+import type { AtmosphereCloudsHandle, CameraMode } from '@/contracts';
 import * as THREE from 'three/webgpu';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
@@ -19,20 +21,28 @@ import {
   vec4,
 } from 'three/tsl';
 
+export function terrainLens(camera: THREE.PerspectiveCamera, mode: CameraMode) {
+  if (mode !== 'survey' && mode !== 'formation') return;
+  return {
+    distance: camera.focus,
+    width: 2 * camera.focus * Math.tan((camera.fov * Math.PI) / 360) * Math.max(1, camera.aspect),
+  };
+}
+
 export function createFlightPipeline(ctx: ThreeWebGPUContext, atmosphere: AtmosphereCloudsHandle) {
   const { renderer, scene, camera, disposables } = ctx;
-
-  if (isTouchDevice()) {
-    const render = () => renderer.render(scene, camera);
-    return { drawOffscreen: render, render, setAperture: (_fStop?: number) => undefined };
-  }
-
   const renderPipeline = new THREE.RenderPipeline(renderer);
   const scenePass = pass(scene, camera);
+  const depthTexture = scenePass.renderTarget.depthTexture;
+  if (renderer.reversedDepthBuffer && depthTexture) depthTexture.type = THREE.FloatType;
   const sceneColor = scenePass.getTextureNode('output');
   const depth = scenePass.getTextureNode('depth');
   const cloudComposite = atmosphere.createVolumetricCloudCompositeNode(sceneColor, depth, camera);
-  const cloudTex = convertToTexture(cloudComposite);
+  const water = createWaterVolume(camera);
+  const background = sceneColor.a.max(0);
+  const contacts = createContactShadow(camera, depth);
+  const shaded = contacts.apply(cloudComposite, water.boundary);
+  const cloudTex = convertToTexture(water.apply(shaded, depth, background));
   const bloomPass = bloom(cloudTex, 0.14, 0.4, 1.55);
   renderPipeline.outputColorTransform = false;
   const output = renderOutput(
@@ -49,7 +59,9 @@ export function createFlightPipeline(ctx: ThreeWebGPUContext, atmosphere: Atmosp
   );
   const lens = uniform(new THREE.Vector2());
   const sharp = mix(display.rgb, antialiased.rgb, max(display.a, silhouette));
-  renderPipeline.outputNode = vec4(farField(sharp, display, depth, sceneColor.a, lens), 1);
+  const visibility = uniform(1);
+  const image = farField(sharp, display, depth, background, lens);
+  renderPipeline.outputNode = vec4(image.mul(visibility), 1);
 
   disposables.add(() => {
     display.dispose();
@@ -70,9 +82,15 @@ export function createFlightPipeline(ctx: ThreeWebGPUContext, atmosphere: Atmosp
   }
   return {
     drawOffscreen,
-    render: () => renderPipeline.render(),
+    monitor: createCameraMonitor(ctx, atmosphere),
+    setWaterVolume: water.set,
+    setContactShadow: contacts.set,
+    render(blackout = 0) {
+      visibility.value = 1 - THREE.MathUtils.clamp(blackout, 0, 1);
+      renderPipeline.render();
+    },
     setAperture(fStop?: number) {
-      defocus(camera, fStop, lens.value);
+      defocus(camera, fStop, lens.value, renderer.reversedDepthBuffer);
     },
   };
 }

@@ -29,27 +29,6 @@ it('respects user preferences on the same origin without overwriting old data', 
   expect(preferences.quality.read()).toBe('auto');
   expect(values.get('skyborne-atlas:quality')).toBe('"ultra"');
 });
-it('defaults mobile rendering to 1x and restores an explicit 2x choice', () => {
-  const prefs = new Map<string, string>();
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => prefs.get(key),
-    setItem: (key: string, value: string) => prefs.set(key, value),
-  });
-  expect(preferences.renderScale.read()).toBe('1');
-  preferences.renderScale.write('2');
-  expect(preferences.renderScale.read()).toBe('2');
-  prefs.set('tailfin:render-scale', JSON.stringify('0.85'));
-  expect(preferences.renderScale.read()).toBe('1');
-});
-it('keeps an explicit mobile render scale independent of the automatic quality budget', () => {
-  vi.stubGlobal('window', { devicePixelRatio: 3 });
-  const controls = new ViewportControlStore();
-  controls.setRenderBudget({ pixels: 1_296_000, minDpr: 0.8, maxDpr: 1 });
-  controls.setDprMode('1');
-  expect(controls.resolveDpr(2, 360, 780)).toBe(1);
-  controls.setDprMode('2');
-  expect(controls.resolveDpr(2, 360, 780)).toBe(2);
-});
 it('restores valid handling options and ignores stale or invalid values', () => {
   const prefs = new Map<string, string>();
   vi.stubGlobal('localStorage', {

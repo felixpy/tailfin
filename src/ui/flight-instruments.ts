@@ -4,6 +4,14 @@ import { formatAltitudeLevelMeters } from '@/navigation/region-presets';
 
 type FormatNumber = (value: number) => string;
 
+export function elapsedSeconds(seconds: number, number: FormatNumber) {
+  return number(Math.round(seconds * 10) / 10) + ' s';
+}
+
+export function jumpSpeed(mps: number, number: FormatNumber) {
+  return number(Math.round(mps * 3.6)) + ' km/h';
+}
+
 export function flightInstruments(profile: FlightProfile, number: FormatNumber) {
   const speed = profile.instruments?.speed ?? 'kt';
   const altitude = profile.instruments?.altitude ?? 'm';

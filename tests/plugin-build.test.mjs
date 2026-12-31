@@ -6,6 +6,25 @@ import { riders, vehicles } from '@/plugins/catalog';
 import { catalogModule } from '../scripts/catalog-module.mjs';
 import { assemble, requiredMedia, sources, validateMedia } from '../scripts/build-with-plugins.mjs';
 
+it('allows a code-only traffic package without a dummy assets folder', async ({
+  onTestFinished,
+}) => {
+  const { root } = await fixture(onTestFinished);
+  await assemble(root, sources(['northern-pass=tests/fixtures/northern-pass']));
+  const {
+    module: { extensions },
+  } = await catalogModule(root, 'plugins/extensions.ts');
+  const [pack] = extensions;
+  expect(pack.formations.staircase.slot(1, 2, 100)).toEqual([100, -40, 75]);
+  expect(pack.worldEvents['north-patrol'].encounter({ lat: 63, altitudeM: 8100 }).vehicle).toBe(
+    'c-17',
+  );
+  expect(
+    pack.trafficProviders['south-coast'].sample({ lat: 63.5, lon: -19.2, elapsed: 0 }),
+  ).toHaveLength(1);
+  await validateMedia(root, extensions);
+});
+
 it.each([
   [[], 'node scripts/build-with-plugins.mjs'],
   [['../gliders=./source'], 'node scripts/build-with-plugins.mjs'],

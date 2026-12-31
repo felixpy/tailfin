@@ -30,6 +30,7 @@ export function createRiderSlot(
   seat: Seat,
   lifetime: DisposableBag,
   reflectSky?: RiderContext['reflectSky'],
+  loadAsset = loadCompressedGLB,
 ): RiderSlot {
   const compatible = compatibleRiders(vehicle);
   const seatType = FLEET[vehicle].seat?.type;
@@ -77,7 +78,7 @@ export function createRiderSlot(
     try {
       const spec = riders[id];
       const prepared = await Promise.race([
-        Promise.all([spec.load(), loadCompressedGLB(ASSET_BASE + '/' + spec.assets.model, bag)]),
+        Promise.all([spec.load(), loadAsset(ASSET_BASE + '/' + spec.assets.model, bag)]),
         interrupted,
       ]);
       if (!prepared || bag.isDisposed) return false;
@@ -125,10 +126,11 @@ export function createRiderSlot(
       return () => listeners.delete(listener);
     },
     get canWave() {
-      return current?.instance.canWave === true;
+      return seatType !== 'cockpit' && current?.instance.canWave === true;
     },
-    wave(bearingRad = seatType === 'cockpit' ? 0.14 : 1.06) {
+    wave(bearingRad = 1.06) {
       if (
+        seatType === 'cockpit' ||
         !current?.instance.canWave ||
         gesture ||
         lifetime.isDisposed ||

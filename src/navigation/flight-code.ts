@@ -1,4 +1,10 @@
-import { CHASE_PAN_LIMIT, CHASE_ZOOM } from '@/config/camera-profiles';
+import {
+  CHASE_PAN_LIMIT,
+  CHASE_ZOOM,
+  INSPECTION,
+  validInspection,
+  type CameraProfile,
+} from '@/config/camera-profiles';
 import { CAMERA_MODE_BY_SHOT } from '@/config/constants';
 import {
   FLEET,
@@ -65,8 +71,14 @@ function frameFields(frame: FlightFrame) {
     ...(view && {
       yaw: fixed(view.yaw, 5),
       pitch: fixed(view.pitch, 5),
-      zoom: fixed(view.zoom, 5),
+      zoom: fixed(view.zoom, view.pivot ? 8 : 5),
     }),
+    ...(view?.pivot &&
+      CAMERA_MODE_BY_SHOT[shotId] === 'chase' && {
+        pivotX: fixed(view.pivot.x, 3),
+        pivotY: fixed(view.pivot.y, 3),
+        pivotZ: fixed(view.pivot.z, 3),
+      }),
     ...(view?.pan &&
       CAMERA_MODE_BY_SHOT[shotId] === 'chase' && {
         panX: fixed(view.pan.x, 5),
@@ -109,6 +121,7 @@ function scalar(field: string | undefined, min: number, max: number) {
 }
 
 const orbitKeys = ['yaw', 'pitch', 'zoom'] as const;
+const pivotKeys = ['pivotX', 'pivotY', 'pivotZ'] as const;
 const panKeys = ['panX', 'panY'] as const;
 const subjectKeys = ['targetX', 'targetZ', 'fov', 'elev'] as const;
 const viewKeys = [
@@ -125,20 +138,47 @@ const viewKeys = [
   'sunAz',
   ...orbitKeys,
   ...panKeys,
+  ...pivotKeys,
   ...subjectKeys,
 ] satisfies (keyof ReturnType<typeof frameFields>)[];
 
 function parseView(
   fields: ReadonlyMap<string, string>,
   shot: number,
+  profile: CameraProfile,
 ): FlightView | null | undefined {
   const hasSubject = subjectKeys.some((key) => fields.has(key));
   const hasPan = panKeys.some((key) => fields.has(key));
-  if (!hasSubject && !hasPan && !orbitKeys.some((key) => fields.has(key))) return;
+  const hasPivot = pivotKeys.some((key) => fields.has(key));
+  if (!hasPivot && !hasSubject && !hasPan && !orbitKeys.some((key) => fields.has(key))) return;
   const yaw = scalar(fields.get('yaw'), -3.142, 3.142);
   const chase = CAMERA_MODE_BY_SHOT[shot] === 'chase';
   const pitch = scalar(fields.get('pitch'), chase ? -3.142 : -1.571, chase ? 3.142 : 1.571);
   const framing = shot === 6 || shot === 7;
+  if (hasPivot) {
+    if (
+      !chase ||
+      hasPan ||
+      hasSubject ||
+      yaw === undefined ||
+      pitch === undefined ||
+      Math.abs(pitch) > 1.571
+    )
+      return null;
+    const [x, y, z] = pivotKeys.map((key) =>
+      scalar(fields.get(key), -profile.formationSpanM, profile.formationSpanM),
+    );
+    const zoom = scalar(fields.get('zoom'), 0, INSPECTION.maxSpans);
+    if (
+      x === undefined ||
+      y === undefined ||
+      z === undefined ||
+      zoom === undefined ||
+      !validInspection(profile, x, y, z, zoom)
+    )
+      return null;
+    return { yaw, pitch, zoom, pivot: { x, y, z } };
+  }
   const zoom = chase
     ? scalar(fields.get('zoom'), CHASE_ZOOM.min, CHASE_ZOOM.max)
     : scalar(fields.get('zoom'), framing ? 0.05 : 0.62, framing ? 19 : 2.15);
@@ -201,7 +241,7 @@ function readFrame(
   if (livery !== undefined && !isLiveryChoice(aircraft, livery)) return;
   const rider = fields.get('rider') === '-' ? null : fields.get('rider');
   if (rider !== undefined && !isRiderChoice(aircraft, rider)) return;
-  const view = parseView(fields, shotId);
+  const view = parseView(fields, shotId, FLEET[aircraft].camera);
   if (view === null) return;
   return {
     lat,

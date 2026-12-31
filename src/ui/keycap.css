@@ -1,0 +1,104 @@
+.tf-ui .tf-instructions,
+.tf-ui .tf-instructions > span,
+.tf-ui .tf-pair {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+}
+.tf-ui .tf-instructions {
+  flex-wrap: wrap;
+  gap: 0.45em clamp(16px, 1.7vw, 32px);
+  max-width: 100%;
+  font-weight: 600;
+}
+.tf-ui .tf-instructions > span {
+  gap: 0.62em;
+  min-width: 0;
+}
+.tf-ui .tf-pair {
+  gap: 3px;
+}
+.tf-ui .tf-step {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  gap: 0.64em;
+  line-height: 1.25;
+  font-weight: 640;
+}
+.tf-ui .tf-activity .tf-step {
+  min-height: 44px;
+}
+.tf-ui :is(.tf-activity, .tf-deck-guide) .tf-step > kbd:not([data-down], .tf-pad-key) {
+  color: #0c1723;
+  border-color: transparent;
+  background: var(--tf-ink);
+  box-shadow: none;
+  text-shadow: none;
+}
+.tf-ui .tf-step > kbd:not(.tf-pad-key) {
+  box-sizing: border-box;
+  min-width: 1.75em;
+  height: 1.75em;
+  padding: 0 0.28em;
+  font: 760 0.91em/1 var(--font-sans);
+}
+.tf-ui .tf-directions {
+  --key-size: clamp(21px, 1.46vw, 26px);
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  vertical-align: middle;
+  direction: ltr;
+  user-select: none;
+}
+.tf-ui .tf-directions[data-layout='move'] > kbd:nth-child(3) {
+  margin-inline-start: 0.45em;
+}
+.tf-ui .tf-directions[data-layout] > kbd {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  width: var(--key-size);
+  height: var(--key-size);
+  padding: 0;
+  font: 720 calc(var(--key-size) * 0.6)/1 var(--font-sans);
+  border-radius: 4px;
+  font-variant-numeric: lining-nums;
+}
+.tf-ui .tf-directions:is([data-layout='floors'], [data-layout='lateralArrows']) > kbd {
+  font-size: calc(var(--key-size) * 0.75);
+}
+.tf-ui .tf-directions kbd:where(:not([data-down])) {
+  color: #f8fbff;
+  background: #071421b8;
+  border: 1px solid #eef5ffd6;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+.tf-ui :is(button, label):active kbd,
+.tf-ui :is(button, label, span, output) kbd[data-down] {
+  background: var(--tf-accent);
+  border-color: var(--tf-accent);
+  color: #071220;
+  box-shadow: none;
+  text-shadow: none;
+}
+.tf-ui :is(.tf-activity, .tf-deck-actions) :is(button, label):active,
+.tf-ui .tf-deck-tools button[data-down] {
+  color: var(--tf-accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tf-ui :is(.tf-activity, .tf-deck-actions, .tf-hotspot) kbd {
+    transition:
+      background-color 105ms,
+      transform 105ms,
+      color 105ms;
+  }
+  .tf-ui :is(.tf-activity, .tf-deck-actions, .tf-hotspot) :is(button, label):active kbd,
+  .tf-ui :is(button, label, span, output) kbd[data-down] {
+    transform: translateY(1px) scale(0.96);
+    transition-duration: 30ms;
+  }
+}

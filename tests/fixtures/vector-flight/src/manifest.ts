@@ -31,8 +31,17 @@ const motion: IntegratedMotion = {
         const { dt, autopilot, targetAltitudeM, altitudeHold } = input;
         const error = targetAltitudeM - pose.y;
         const { climbMps, descentMps, captureM } = motion.envelope;
-        pose.vx = autopilot ? Math.max(-320, Math.min(320, holdX - pose.x)) : input.rollAxis * 320;
-        pose.vz = -input.throttleAxis * 300;
+        if (input.airspaceIntent) {
+          const { headingDeg, speedMps } = input.airspaceIntent;
+          const heading = (headingDeg * Math.PI) / 180;
+          pose.vx = Math.sin(heading) * speedMps;
+          pose.vz = -Math.cos(heading) * speedMps;
+        } else {
+          pose.vx = autopilot
+            ? Math.max(-320, Math.min(320, holdX - pose.x))
+            : input.rollAxis * 320;
+          pose.vz = -input.throttleAxis * 300;
+        }
         pose.vy = altitudeHold
           ? Math.max(-descentMps, Math.min(climbMps, (error * climbMps) / captureM))
           : input.pitchAxis * 100;

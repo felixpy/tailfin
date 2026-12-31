@@ -4,7 +4,7 @@
 
 ## One flight step
 
-1. The [session](../src/gameplay/session.ts) steps every actor. Only the controlled actor receives flight input and owns the camera. Its geographic position advances the current activity. A zero-duration step can redraw a paused view.
+1. The [session](../src/gameplay/session.ts) steps every actor. Only the controlled actor receives flight input and advances the current activity. The [director](../src/app/airspace/observer.ts) can move the camera between actors without transferring control. A zero-duration step redraws a paused view.
 2. The [motion model](../src/simulation/flight-model.ts) advances in metres and radians. East is +X, up is +Y and north is −Z. The [scene adapter](../src/simulation/flight-dynamics.ts) translates motion into control surfaces, instruments and camera movement.
 3. [Terrain](../src/world/streaming/atlas-streamer.ts) recentres the local frame as the aircraft moves. An origin shift preserves the world positions of other actors. A teleport starts a new flight context and ends the activity.
 4. Sky, terrain, sound and aircraft share the same conditions. Keep camera motion continuous across a turn. A deliberate cut invalidates the cloud history so the previous view cannot bleed into the next one.
@@ -19,9 +19,24 @@
 - **Gameplay.** Use an [activity](../src/gameplay/timed-course.ts) to score the current flight. Add a [session actor](../src/gameplay/session.ts) when a second body needs its own position, lifetime or control handoff. See [session tests](../tests/gameplay.test.ts).
 - **Places.** Use a [catalog entry](../src/navigation/global-landmarks.catalog.ts) for a new destination. Add a [dedicated model](../src/world/landmarks/landmark-models.ts) when mapped footprints miss a defining part of the skyline.
 
+## Airspace
+
+The [runtime](../src/app/airspace/runtime.ts) joins and retires contacts between simulation steps. The [encounter clock](../src/gameplay/airspace/encounters.ts) runs on simulation time. A provider keeps its timetable in geographic coordinates. Nearby tracks enter the local simulation within 9 km and leave it beyond 12 km. The built-in lanes are synthetic. They require no flight tracking service.
+
+| Air encounters | First opportunity | Typical interval | Maximum nearby AI |
+| -------------- | ----------------: | ---------------: | ----------------: |
+| Off            |                 — |                — |                 0 |
+| Rare           |              36 s |            165 s |                 2 |
+| Normal         |              12 s |             84 s |                 4 |
+| Frequent       |               3 s |             34 s |                 6 |
+
+The scheduler varies the interval and checks weather, altitude, speed, cooldowns and capacity. A crossing continues on its own heading. An escort intercepts an offset, flies alongside, then breaks away. The [wingman controller](../src/simulation/wingman.ts) samples terrain ahead and predicts horizontal conflicts over six seconds. This is local steering for a game. It cannot guarantee separation in every manoeuvre.
+
+Scripted casts have a separate lifetime and budget. The [formation compiler](../src/gameplay/airspace/formations.ts) resolves parents before their children. A new cast loads offstage, then takes its stations relative to the current player pose. Failed loads leave the previous cast flying. Changing density only clears ambient contacts. Teleporting, changing vehicles and resetting clear both.
+
 ## Boundaries
 
-The [fleet](../src/config/fleet.catalog.ts) describes available cameras, sound, paint and dynamics. The active airframe owns its GPU resources. A preview holds a separate lease so closing the hangar cannot retire the aircraft in flight.
+The [fleet](../src/config/fleet.catalog.ts) describes available cameras, sound, paint and dynamics. The [model library](../src/aircraft/model-library.ts) shares immutable geometry and source textures. Each instance owns its materials, rig, crew and effects. A preview holds a separate lease so closing the hangar cannot retire the aircraft in flight.
 
 The [cloud pass](../src/atmosphere/clouds/cloud-raymarch-shader.ts) integrates the bank behind the aircraft so a moving wing never cuts a hole in the next frame’s history. The [composite](../src/atmosphere/clouds/cloud-composite-shader.ts) uses the current surface depth to estimate how much mist lies between the camera and the hull. It identifies nearby aircraft surfaces using a sphere sized to the active model, so detached objects outside that sphere follow ordinary scene depth.
 

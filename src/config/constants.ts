@@ -14,6 +14,7 @@ export const DEFAULT_FLIGHT_SETTINGS: FlightSettings = {
   atlasWeather: true,
   reduceFlashes: false,
   effectsVolume: 0.68,
+  reactionVolume: 0.72,
   weather: 'golden-cumulus',
   sunElevation: 12,
   sunAzimuth: 318,

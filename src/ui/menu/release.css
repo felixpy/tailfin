@@ -98,11 +98,6 @@
     display: none;
   }
 }
-@media (max-width: 380px) {
-  .tf-menu-top .tf-brand > span {
-    display: none;
-  }
-}
 @media (max-height: 735px) {
   .tf-release img {
     display: none;

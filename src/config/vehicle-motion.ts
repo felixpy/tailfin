@@ -16,6 +16,7 @@ export interface MotionControls {
   readonly rollAxis: number;
   readonly pitchAxis: number;
   readonly rapidPitch?: boolean;
+  readonly sprint?: boolean;
   readonly rudderAxis: number;
   readonly throttleAxis: number;
   readonly level: boolean;
@@ -32,7 +33,14 @@ export interface MotionStep extends MotionControls {
   readonly autoLevel: boolean;
 }
 
+export interface FlightIntent {
+  readonly headingDeg: number;
+  readonly altitudeM: number;
+  readonly speedMps: number;
+}
+
 export interface GuidanceStep extends MotionStep {
+  readonly airspaceIntent?: FlightIntent;
   readonly autopilot: boolean;
   readonly gustYawRad: number;
   readonly gustPitchRad: number;

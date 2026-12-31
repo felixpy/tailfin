@@ -14,7 +14,8 @@ Options:
   --zoom <deltaY>              Smooth mouse-wheel zoom applied over --orbit-window
   --plan <file.json>           Data-only JSON timeline (see docs/recording.md)
   For a flight cut, spanMeters on a cue fixes the map width for that take (920–28000 m).
-  --handle <@name>             Optional X watermark handle (e.g. @gofelixpy)
+  --handle <name>              GitHub username (default: felixpy, clean for 4K and above)
+  --no-watermark               Export a clean frame at any resolution
   --watermark-pos <pos>        Watermark corner: tr | br | tl | bl (default: tr)
   --fast                       Use JPEG q=98 pipe instead of lossless PNG (~4x faster draft)
   --out <path>                 Output MP4 path (default: exports/tailfin-1080p.mp4)
@@ -23,7 +24,7 @@ Options:
 
 Examples:
   pnpm record:showcase --size 3840x2160 --fps 60
-  pnpm record:showcase --plan ./my-plan.json --handle @gofelixpy
+  pnpm record:showcase --plan ./my-plan.json --handle felixpy
 
 Custom JSON plan schema:
   {
@@ -58,7 +59,7 @@ export function parseArgs(argv) {
     orbitWindow: null,
     zoom: null,
     planPath: null,
-    handle: '',
+    handle: null,
     watermarkPos: 'tr',
     fast: false,
     outPath: '',
@@ -71,6 +72,10 @@ export function parseArgs(argv) {
     if (arg === '-h' || arg === '--help') {
       opts.help = true;
       return opts;
+    }
+    if (arg === '--no-watermark') {
+      opts.handle = '';
+      continue;
     }
     if (arg === '--fast') {
       opts.fast = true;
@@ -114,7 +119,7 @@ export function parseArgs(argv) {
         opts.planPath = resolve(process.cwd(), next);
         break;
       case '--handle':
-        opts.handle = next.trim();
+        opts.handle = next.trim().replace(/^@/, '');
         break;
       case '--watermark-pos':
         if (!['tr', 'br', 'tl', 'bl'].includes(next)) {
@@ -133,5 +138,6 @@ export function parseArgs(argv) {
     }
   }
 
+  opts.handle ??= Math.max(opts.width, opts.height) >= 3840 ? '' : 'felixpy';
   return opts;
 }

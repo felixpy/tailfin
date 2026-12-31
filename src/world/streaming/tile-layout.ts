@@ -1,3 +1,4 @@
+import type { RealEarthTileLoader } from './tile-streamer';
 import type { GeoTransform } from '../geo-math';
 import {
   DETAIL_ALTITUDE_SWITCH_M,
@@ -21,8 +22,47 @@ import {
   MID_COLOR_ZOOM,
   MID_WINDOW_METERS,
   MID_ZOOM,
+  TILE_PX,
 } from '../world-constants';
 
+export function pendingDepth(
+  loading: ReadonlyMap<string, Promise<Float32Array | null>>,
+  z: number,
+  x: number,
+  y: number,
+) {
+  if (z <= DETAIL_DEM_ZOOM) return;
+  for (let parent = FAR_ZOOM - 1; parent <= DETAIL_DEM_ZOOM; parent++) {
+    const scale = 2 ** (z - parent);
+    const task = loading.get(`${parent}/${Math.floor(x / scale)}/${Math.floor(y / scale)}`);
+    if (task) return task;
+  }
+  return undefined;
+}
+
+const deepWater = new WeakMap<Float32Array, boolean>();
+export function isDeepWater(
+  loader: Pick<RealEarthTileLoader, 'peekDemCached' | 'isFallbackDem'>,
+  z: number,
+  x: number,
+  y: number,
+): boolean {
+  if (z <= DETAIL_DEM_ZOOM) return false;
+  for (let parent = DETAIL_DEM_ZOOM; parent >= FAR_ZOOM - 1; parent--) {
+    const scale = 2 ** (z - parent);
+    const heights = loader.peekDemCached(parent, Math.floor(x / scale), Math.floor(y / scale));
+    if (!heights || loader.isFallbackDem(heights)) continue;
+    let ocean = deepWater.get(heights);
+    if (ocean === undefined) {
+      ocean = heights.length === TILE_PX * TILE_PX && heights.every((h) => h < -900);
+      deepWater.set(heights, ocean);
+    }
+    return ocean;
+  }
+  return false;
+}
+
+const APPROACH = { window: 4_000, bias: 800, recenter: 500, zoom: 17 } as const;
 const CLOSE = {
   window: DETAIL_WINDOW_CLOSE_M,
   bias: DETAIL_FORWARD_BIAS_CLOSE_M,
@@ -46,6 +86,7 @@ const MACRO = { window: 920, bias: 0, recenter: 128, zoom: 19 } as const;
 const TELEPHOTO = { window: 1_860, bias: 0, recenter: 260, zoom: 18 } as const;
 const PORTRAIT = { window: 3_850, bias: 0, recenter: 510, zoom: 17 } as const;
 const ESTABLISHING = { window: 6_650, bias: 0, recenter: 835, zoom: 17 } as const;
+const WIDE_SURVEY = { ...CLOSE, bias: 0 } as const;
 
 export interface SurveyFootprint {
   x: number;
@@ -65,11 +106,19 @@ export function takeProfile(spanMeters: number): DetailProfile {
   return { window: spanMeters, bias: 0, recenter: spanMeters / 4, zoom: MACRO.zoom };
 }
 
-export function detailProfile(altitude: number, frameWidth = Infinity): DetailProfile {
+export function detailProfile(
+  altitude: number,
+  frameWidth = Infinity,
+  ground = 0,
+  previous?: DetailProfile,
+): DetailProfile {
   if (frameWidth <= 520) return MACRO;
   if (frameWidth <= 1_070) return TELEPHOTO;
   if (frameWidth <= 2_120) return PORTRAIT;
   if (frameWidth <= 3_970) return ESTABLISHING;
+  if (frameWidth === Infinity) {
+    if (altitude - Math.max(0, ground) <= (previous === APPROACH ? 1_250 : 1_000)) return APPROACH;
+  } else if (altitude <= DETAIL_CLOSE_ALTITUDE_M) return WIDE_SURVEY;
   return altitude <= DETAIL_CLOSE_ALTITUDE_M
     ? CLOSE
     : altitude <= DETAIL_ALTITUDE_SWITCH_M
@@ -87,10 +136,15 @@ export function tileLayout(geo: GeoTransform, profile: DetailProfile) {
   const detailColor = imageryZoom(geo.latDeg, fit(profile.window, 22, profile.zoom));
   const farDem = [far, far - 1];
   const farColors = [far - 1, far];
-  const midColors = [...farColors, mid, midColor];
+  const midColors = farColors.slice();
+  if (profile === HIGH && mid > far + 1) midColors.push(mid - 1);
+  midColors.push(mid, midColor);
   const detailColors = midColors.slice();
   for (let z = midColor + 1; z <= detailColor; z++) detailColors.push(z);
   return {
+    approach: profile === APPROACH,
+    cruise: profile === HIGH || profile === LOW,
+    flightLead: profile.bias,
     far,
     mid,
     midColor,

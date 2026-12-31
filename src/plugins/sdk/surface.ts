@@ -28,6 +28,7 @@ import {
   normalize,
 } from 'three/tsl';
 import type { RiderContext } from './index';
+export { proceduralBumpNormal } from '@engine/three/procedural-bump';
 
 type Direct = Parameters<PhysicalLightingModel['direct']>;
 type Response = (towardsLight: Node<'vec3'>) => Node<'vec3'>;
@@ -112,6 +113,8 @@ function coveredColor(value: Node<'vec4'>) {
 
 export const paintedColor = coveredColor(vertexColor());
 
+export const decodedPaint = paintedColor.rgb.pow2();
+
 export function surface(
   source: MeshStandardMaterial,
   { scatter, transfer, sky = 1, skyFill }: Layers = {},
@@ -145,12 +148,13 @@ export function surface(
 export function reflection(
   reflectSky: RiderContext['reflectSky'],
   tint: readonly [number, number, number],
+  source?: 'glazing',
 ) {
   if (!reflectSky) return vec3(0);
   const view = normalize(cameraPosition.sub(positionWorld));
   const normal = normalize(normalWorld);
   const ray = reflect(view.negate(), normal);
-  const radiance = reflectSky(positionWorld, ray).max(0).min(8);
+  const radiance = reflectSky(positionWorld, ray, source).max(0).min(8);
   const grazing = dot(normal, view).clamp().oneMinus().pow(5);
   const f0 = vec3(...tint);
   return radiance.mul(f0.add(f0.oneMinus().mul(grazing)));
@@ -181,7 +185,11 @@ function hideHeadgear(node: Object3D) {
 }
 
 export function dressCrew(
-  { model, reflectSky }: Pick<RiderContext, 'model' | 'reflectSky'>,
+  {
+    model,
+    reflectSky,
+    bag,
+  }: Pick<RiderContext, 'model' | 'reflectSky'> & Partial<Pick<RiderContext, 'bag'>>,
   tint: readonly [number, number, number],
 ) {
   dressSurfaces(model.scene, (source, transfer) => {
@@ -192,7 +200,7 @@ export function dressCrew(
       skyFill: visor ? undefined : vec3(3.16, 2.95, 2.36),
     });
     if (visor) material.emissiveNode = reflection(reflectSky, tint);
-    return material;
+    return bag?.track(material) ?? material;
   });
   model.scene.traverse(hideHeadgear);
 }
