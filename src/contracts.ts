@@ -1,4 +1,5 @@
 import type { RadioStationId, RadioStatus, RadioPlaybackState } from '@/config/radio.catalog';
+import type { MotionControls } from '@/config/vehicle-motion';
 import type { PhotoCapture } from '@/capture/activity-camera';
 import type { OrbitView } from '@/config/celestial';
 import type { AircraftId, RiderId } from '@/config/fleet.catalog';
@@ -479,8 +480,13 @@ export type {
   RiderSelectionOptions,
 } from '@/aircraft/hangar-controls';
 
+export type TouchFlightAxes = Partial<
+  Pick<MotionControls, 'rollAxis' | 'pitchAxis' | 'throttleAxis'>
+>;
+
 export interface FlightRuntime
   extends PhotoCapture, FlightCommands, AircraftActionControls, HangarControls, AirspaceControls {
+  setTouchAxes(axes: TouchFlightAxes): void;
   canWave(): boolean;
   wave(): boolean;
   startCourse(course: import('@/gameplay/timed-course').TimedCourse): void;

@@ -575,6 +575,57 @@ describe('gamepad photography and activity controls', () => {
 });
 
 describe('flight input sampling', () => {
+  it('mixes both touch controls with held keys and a gamepad, clamping each flight axis', () => {
+    const { input, key } = controls();
+    const pad = { rollAxis: 0.25, pitchAxis: 0.5, throttleAxis: -0.5, rudderAxis: -0.4 };
+    const sample = () => readManualFlightAxes(input.sampleKeys(1 / 60), pad, input.touchAxes);
+    expect(sample()).toMatchObject(pad);
+    input.setTouchAxes({ rollAxis: 0.5, pitchAxis: -0.75 });
+    input.setTouchAxes({ throttleAxis: -0.8 });
+    key('keydown', 'KeyD');
+    expect(sample()).toMatchObject({
+      rollAxis: 1,
+      pitchAxis: -0.25,
+      rudderAxis: -0.4,
+      throttleAxis: -1,
+    });
+    input.setTouchAxes({ throttleAxis: 0 });
+    expect(sample()).toMatchObject({ pitchAxis: -0.25, throttleAxis: -0.5 });
+    input.dispose();
+  });
+
+  it('drops touch axes across pause, focus loss, activity and pilot changes', () => {
+    let actor: object | undefined;
+    const { input, events, pause, transferControl } = controls(undefined, {
+      getMotionTarget: () => actor,
+    });
+    const steer = () => input.setTouchAxes({ rollAxis: 0.8, throttleAxis: 1 });
+    const sample = () => readManualFlightAxes(input.sampleKeys(1 / 60), null, input.touchAxes);
+    const neutral = { rollAxis: 0, throttleAxis: 0 };
+    steer();
+    pause(true);
+    expect(sample()).toMatchObject(neutral);
+    steer();
+    pause(false);
+    expect(sample()).toMatchObject(neutral);
+    steer();
+    events.dispatchEvent(new Event('blur'));
+    events.dispatchEvent(new Event('focus'));
+    expect(sample()).toMatchObject(neutral);
+    steer();
+    actor = {};
+    expect(sample()).toMatchObject(neutral);
+    steer();
+    actor = undefined;
+    expect(sample()).toMatchObject(neutral);
+    steer();
+    transferControl(false);
+    expect(sample()).toMatchObject(neutral);
+    transferControl(true);
+    expect(sample()).toMatchObject(neutral);
+    input.dispose();
+  });
+
   it('maps W/S and the arrow keys to pitch, with throttle on = and -', () => {
     const keys = (...codes: string[]) => new Set(codes);
     for (const code of ['ArrowUp', 'KeyW'])

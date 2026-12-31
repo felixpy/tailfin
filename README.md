@@ -107,6 +107,8 @@ Choose **Esc → Flyby → Share** to send a friend your view. They can paste th
 
 In **Hangar → Livery studio**, rotate the aircraft to preview each paint scheme. Each aircraft remembers its own finish. On all ten [A350-1000](docs/assets.md#a350-1000-visual-references) schemes you can enter GitHub and X handles and choose which to show. Four also let you set your airline name. The other six keep their original names and emblems. On the C-17, the tail emblem also appears on the parachutes. Custom names use the first and last initials, or the first two characters of a single word.
 
+**Touch flight** · Pull the left stick down to raise the nose, push up to lower it, or drag sideways to roll. Hold the right slider up or down to increase or decrease throttle. Release to stop adjusting. Drag elsewhere to look around.
+
 Tap for small corrections. Hold <kbd>L</kbd> to level the wings. In Advanced, you still control pitch.
 
 | Flight controls              | Keyboard & mouse                                      | Gamepad (Xbox / PlayStation)                                |

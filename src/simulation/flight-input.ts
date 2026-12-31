@@ -9,7 +9,7 @@ import {
   STANDARD_PAD as pad,
   SPORT_PAD,
 } from '@/config/flight-controls';
-import type { CameraMode } from '@/contracts';
+import type { CameraMode, TouchFlightAxes } from '@/contracts';
 import { activityInput, sendActivityInput } from '@/platform/activity-input';
 import { held } from './flight-axes';
 import { actions, diveKey, riseKey, movementContacts, type CharacterMode } from './character-input';
@@ -35,6 +35,8 @@ export type ChannelSelector = () => ((direction: 'left' | 'right') => void) | un
 
 export interface FlightInputBindings {
   holdMovement: HoldMovement;
+  readonly touchAxes: TouchFlightAxes | undefined;
+  setTouchAxes(axes: TouchFlightAxes): void;
   sampleKeys(dt: number): ReadonlySet<string>;
   sampleGamepad(): GamepadState;
   clear(): void;
@@ -70,6 +72,7 @@ export function bindFlightInputListeners(
 
   const stopWatching = watchInputSource();
   const keysDown = new Set<string>();
+  let touch: TouchFlightAxes | undefined;
   const contacts = movementContacts(params.getMotionTarget);
   const pending = new Set<string>();
   const { consumed, extraDown, extraUp } = buttonContacts(
@@ -100,6 +103,7 @@ export function bindFlightInputListeners(
   function releaseMovement() {
     for (const [token, command] of consumed)
       if (!isTrickContact(command) || !params.holdingTechnique?.()) extraUp(token);
+    touch = undefined;
     contacts.clear();
     keysDown.clear();
     pending.clear();
@@ -137,6 +141,7 @@ export function bindFlightInputListeners(
   const sampleKeys = (dt: number): ReadonlySet<string> => {
     if (!acceptsInput()) return keysDown;
     if (isPaused()) releaseMovement();
+    if (touch && active()) touch = undefined;
     const down = contacts.merge(keysDown, mode);
     if (!pending.size || dt <= 0) return down;
     const sampled = new Set([...down, ...pending]);
@@ -432,6 +437,12 @@ export function bindFlightInputListeners(
   domElement.addEventListener('wheel', onWheel, { passive: false });
 
   return {
+    get touchAxes() {
+      return touch;
+    },
+    setTouchAxes(axes) {
+      touch = acceptsInput() && !blocked() && !active() ? { ...touch, ...axes } : undefined;
+    },
     holdMovement: (key) =>
       acceptsInput() &&
       !blocked() &&

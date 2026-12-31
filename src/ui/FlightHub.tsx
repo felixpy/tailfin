@@ -1,9 +1,10 @@
 import { photoAction } from '@/gameplay/aircraft-action';
 import { challengeCopy } from '@/i18n/challenges';
 import { Keycap } from './Keycap';
-import { useInputHints } from '@/ui/use-input-source';
+import { useCoarsePointer, useInputHints } from '@/ui/use-input-source';
 import { APP_KEYS, FLIGHT_KEYS, keycap } from '@/config/flight-controls';
 import { Instruments } from './Instruments';
+import { MobileControls } from './MobileControls';
 import { aircraftDefinition, aircraftModel } from '@/config/fleet.catalog';
 import { useUi } from '@/i18n/LanguageProvider';
 import { FlightToast, type FlightNotice } from './FlightToast';
@@ -195,6 +196,7 @@ export function FlightHub(props: HubProps) {
     open || hidden || !!report || chrome.cleanCaptureMode,
   );
   const { cap } = useInputHints();
+  const touch = useCoarsePointer();
   const entryKey = keycap(canChoose ? APP_KEYS.back : FLIGHT_KEYS.aircraftAction);
   const entryHint = cap(entryKey, canChoose ? 'flaps' : 'aircraftAction');
   const pauseHint = cap(monitor ? APP_KEYS.pause : 'Esc', 'menu');
@@ -370,6 +372,9 @@ export function FlightHub(props: HubProps) {
               status?.prompt &&
               (params.cameraMode === 'cockpit' || status.prompt.altitudeM !== undefined)
             ) && <Instruments {...props} />}
+          {touch && !vp.paused && !nav.isNavigating && !status?.following && (
+            <MobileControls key={params.aircraft} setAxes={handle.setTouchAxes} />
+          )}
           {note}
           {notice && !note && <RunNotice summary={notice} />}
           {vp.paused && (

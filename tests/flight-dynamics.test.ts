@@ -303,6 +303,20 @@ describe('flight dynamics and presentation', () => {
     expect(climb.vsiFpm).toBeGreaterThan(0);
     expect(climb.posY).toBeLessThan(6100);
   });
+  it('lets touch adjust throttle on autopilot and hands over when the stick moves', () => {
+    const { flight, step, onAutopilotChange } = simulator();
+    const cruise = step();
+    flight.setTouchAxes({ throttleAxis: 1 });
+    expect(step(0.1).throttle).toBeGreaterThan(cruise.throttle);
+    expect(onAutopilotChange).not.toHaveBeenCalled();
+    flight.setTouchAxes({ rollAxis: 0.75, pitchAxis: 0.65 });
+    for (let i = 0; i < 60; i++) step();
+    expect(onAutopilotChange).toHaveBeenCalledExactlyOnceWith(false);
+    const turn = step();
+    expect(turn.rollDeg).toBeGreaterThan(1);
+    expect(turn.pitchDeg).toBeGreaterThan(cruise.pitchDeg);
+  });
+
   it('gives a manual turn control once and preserves its course on re-engagement', () => {
     const { flight, step, key, onAutopilotChange } = simulator();
     flight.teleportToGlobalSpawn(fjord);

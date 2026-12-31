@@ -491,6 +491,7 @@ export async function createFlight(
     },
     ...activity,
     holdMovement: flightDynamics.holdMovement,
+    setTouchAxes: flightDynamics.setTouchAxes,
     ...wardrobe,
     canWave: fleet.canWave,
     wave: fleet.wave,

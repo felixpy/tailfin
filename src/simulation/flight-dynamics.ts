@@ -28,6 +28,7 @@ import {
   bindFlightInputListeners,
   readManualFlightAxes,
   type ChannelSelector,
+  type FlightInputBindings,
 } from './flight-input';
 import { readCharacterInput } from './character-input';
 import type { Direction } from '@/config/flight-controls';
@@ -102,6 +103,7 @@ export interface ExtendedFlightDynamicsHandle extends FlightDynamicsHandle {
   toggleGear(): void;
   releaseControls(): void;
   holdMovement: HoldMovement;
+  setTouchAxes: FlightInputBindings['setTouchAxes'];
 }
 
 const GEAR_TRANSIT_SECONDS = 4;
@@ -343,7 +345,7 @@ export function createFlightDynamics(
       ? readCharacterInput(pilot.locomotion, keys, gamepad, pilot.tricks)
       : undefined;
     const controls = piloted
-      ? (character?.controls ?? readManualFlightAxes(keys, gamepad))
+      ? (character?.controls ?? readManualFlightAxes(keys, gamepad, inputBindings.touchAxes))
       : NEUTRAL;
     if (pilot && controlDt > 0) pilot.control(controls);
     const { lookX, lookY } = character ?? gamepad;
@@ -463,6 +465,7 @@ export function createFlightDynamics(
     toggleGear,
     releaseControls: inputBindings.clear,
     holdMovement: inputBindings.holdMovement,
+    setTouchAxes: inputBindings.setTouchAxes,
     update,
     reset: () => {
       setRegion(initialRegion, 'cruise');

@@ -115,6 +115,7 @@ async function start(toast: FlightNotice | null = null) {
   const handle: Partial<FlightRuntime> = {
     canWave: () => false,
     getAircraftAction: getStatus,
+    setTouchAxes: vi.fn<FlightRuntime['setTouchAxes']>(),
     triggerAircraftAction: trigger,
     getGamepadConnected: gamepad,
     getTraffic: () => 'normal',
@@ -1024,6 +1025,10 @@ describe('aircraft action prompt', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
     try {
       const { getStatus, refresh, gamepad } = await start();
+      const stick = () => screen.queryByRole('group', { name: /Roll left/ });
+      const throttle = () => screen.queryByRole('slider', { name: 'Throttle' });
+      expect(stick()).not.toBeNull();
+      expect(throttle()).not.toBeNull();
       getStatus.mockReturnValue({
         ...swim,
         prompt: {
@@ -1033,6 +1038,8 @@ describe('aircraft action prompt', () => {
         },
       });
       refresh();
+      expect(stick()).toBeNull();
+      expect(throttle()).toBeNull();
       const hud = within(screen.getByRole('complementary'));
       expect(hud.getByText('Drag · Look around')).toBeDefined();
       expect(hud.queryByText('C to dive')).toBeNull();
