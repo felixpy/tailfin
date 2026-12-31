@@ -7,10 +7,17 @@
 </h1>
 
 <p align="center">
-  <strong><a href="https://tailfin.felixpy.com/#download">下载</a></strong>
-  · <a href="https://tailfin.felixpy.com/#sky-parks">空中乐园</a>
-  · <a href="#首次飞行">安装指南</a>
-  · <a href="README.md">English</a>
+  <a href="https://github.com/felixpy/tailfin/actions/workflows/ci.yml"><img alt="CI" height="20" src="https://img.shields.io/github/actions/workflow/status/felixpy/tailfin/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white"></a>
+  <a href="docs/architecture.md"><img alt="WebGPU · Three.js" src="https://img.shields.io/badge/WebGPU-Three.js-267494?logo=threedotjs" height="20"></a>
+  <a href="tsconfig.json"><img alt="TypeScript · strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white" height="20"></a>
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/github/license/felixpy/tailfin?label=License&color=536a7c" height="20"></a>
+  <a href="https://github.com/felixpy/tailfin/stargazers"><img alt="GitHub Star 数" src="https://img.shields.io/github/stars/felixpy/tailfin?style=flat&label=Stars&logo=github&color=c08532" height="20"></a>
+</p>
+
+<p align="center">
+  <a href="README.md">🇺🇸&nbsp; English</a>
+  &nbsp; · &nbsp;
+  <strong>🇨🇳&nbsp; 简体中文</strong>
 </p>
 
 **在 Tailfin，你能驾驶一整座空中乐园。** 把直径 3.2 公里的环形飞船「日冕」开到阿尔卑斯山上空，再穿上翼装，从甲板跃入云海。
@@ -21,14 +28,6 @@ Tailfin（尾翼）是一款在本机浏览器中运行的开源飞行模拟器�
   <a href="https://tailfin.felixpy.com/#wingsuit"><img src="website/photos/wingsuit-small.webp" width="32%" alt="从日冕跃下，穿着翼装在云端转弯"></a>
   <a href="https://tailfin.felixpy.com/#pool"><img src="website/photos/pool-small.webp" width="32%" alt="在天阙的云端泳池边，透过玻璃地板俯瞰云海"></a>
   <a href="https://tailfin.felixpy.com/#moonwake"><img src="website/photos/moonwake-small.webp" width="32%" alt="从望舒所在的轨道俯瞰地球弧线"></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/felixpy/tailfin/actions/workflows/ci.yml"><img alt="CI" height="20" src="https://img.shields.io/github/actions/workflow/status/felixpy/tailfin/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white"></a>
-  <a href="docs/architecture.md"><img alt="WebGPU · Three.js" src="https://img.shields.io/badge/WebGPU-Three.js-267494?logo=threedotjs" height="20"></a>
-  <a href="tsconfig.json"><img alt="TypeScript · strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white" height="20"></a>
-  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/github/license/felixpy/tailfin?label=License&color=536a7c" height="20"></a>
-  <a href="https://github.com/felixpy/tailfin/stargazers"><img alt="GitHub Star 数" src="https://img.shields.io/github/stars/felixpy/tailfin?style=flat&label=Stars&logo=github&color=c08532" height="20"></a>
 </p>
 
 ## 首次飞行

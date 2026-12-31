@@ -7,10 +7,17 @@
 </h1>
 
 <p align="center">
-  <strong><a href="https://tailfin.felixpy.com/#download">Download</a></strong>
-  · <a href="https://tailfin.felixpy.com/#sky-parks">Sky parks</a>
-  · <a href="#first-flight">Setup</a>
-  · <a href="README.zh-CN.md">简体中文</a>
+  <a href="https://github.com/felixpy/tailfin/actions/workflows/ci.yml"><img alt="CI" height="20" src="https://img.shields.io/github/actions/workflow/status/felixpy/tailfin/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white"></a>
+  <a href="docs/architecture.md"><img alt="WebGPU · Three.js" src="https://img.shields.io/badge/WebGPU-Three.js-267494?logo=threedotjs" height="20"></a>
+  <a href="tsconfig.json"><img alt="TypeScript · strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white" height="20"></a>
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/github/license/felixpy/tailfin?label=License&color=536a7c" height="20"></a>
+  <a href="https://github.com/felixpy/tailfin/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/felixpy/tailfin?style=flat&label=Stars&logo=github&color=c08532" height="20"></a>
+</p>
+
+<p align="center">
+  <strong>🇺🇸&nbsp; English</strong>
+  &nbsp; · &nbsp;
+  <a href="README.zh-CN.md">🇨🇳&nbsp; 简体中文</a>
 </p>
 
 **Fly an entire sky park.** Pilot Suncrown, a ring 3.2 km across, over the Swiss Alps. Then jump from the deck in a wingsuit.
@@ -21,14 +28,6 @@ Tailfin is an open-source flight simulator built with Three.js and WebGPU. It ru
   <a href="https://tailfin.felixpy.com/#wingsuit"><img src="website/photos/wingsuit-small.webp" width="32%" alt="Bank in a wingsuit after jumping from Suncrown"></a>
   <a href="https://tailfin.felixpy.com/#pool"><img src="website/photos/pool-small.webp" width="32%" alt="Look through the glass floor beside Cloudspan’s pool"></a>
   <a href="https://tailfin.felixpy.com/#moonwake"><img src="website/photos/moonwake-small.webp" width="32%" alt="See the curve of Earth from Moonwake’s orbit"></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/felixpy/tailfin/actions/workflows/ci.yml"><img alt="CI" height="20" src="https://img.shields.io/github/actions/workflow/status/felixpy/tailfin/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white"></a>
-  <a href="docs/architecture.md"><img alt="WebGPU · Three.js" src="https://img.shields.io/badge/WebGPU-Three.js-267494?logo=threedotjs" height="20"></a>
-  <a href="tsconfig.json"><img alt="TypeScript · strict" src="https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white" height="20"></a>
-  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/github/license/felixpy/tailfin?label=License&color=536a7c" height="20"></a>
-  <a href="https://github.com/felixpy/tailfin/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/felixpy/tailfin?style=flat&label=Stars&logo=github&color=c08532" height="20"></a>
 </p>
 
 ## First flight
