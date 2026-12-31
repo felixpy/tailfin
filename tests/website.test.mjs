@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
-import { expect, it, vi } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { copyInstallers, homePage } from '../scripts/build-website.mjs';
 import { assemble } from '../scripts/release-assets.mjs';
 import { desktopFiles, readManifest } from '../scripts/release-manifest.mjs';
@@ -22,7 +22,8 @@ function website(manifest, changelog, local) {
 it('shows the whole gallery, fleet and installers when index.html is opened directly', () => {
   const url = pathToFileURL('website/index.html');
   const { document } = new JSDOM(template, { url: url.href }).window;
-  expect(document.querySelectorAll('.photos a img')).toHaveLength(6);
+  expect(document.querySelectorAll('#gallery .photos a img')).toHaveLength(6);
+  expect(document.querySelectorAll('#sky-parks .photos a img')).toHaveLength(4);
   expect(document.querySelectorAll('#fleet figure img')).toHaveLength(5);
   expect(document.querySelector('#fleet :checked + label + figure img').src).toBeTruthy();
   const assets = document.querySelectorAll(
@@ -68,7 +69,7 @@ it('keeps initial resources local and every gallery flight importable with the i
   expect(video.dataset.src).toBe('./flight.mp4');
   expect(statSync('website/' + video.dataset.src).size).toBeLessThan(2_000_000);
   const photos = [...document.querySelectorAll('.photos a')];
-  expect(photos).toHaveLength(6);
+  expect(photos).toHaveLength(10);
   const frames = photos.map((photo) => {
     const parsed = parseFlyby(photo.dataset.flight);
     expect(parsed?.kind, photo.dataset.place).toBe('view');
@@ -82,7 +83,17 @@ it('keeps initial resources local and every gallery flight importable with the i
     return parsed.frame;
   });
   expect(new Set(frames.map((frame) => frame.aircraft))).toEqual(
-    new Set(['a350-1000', 'an-225', 'c-17', 'sr22t', 'vesper']),
+    new Set([
+      'a350-1000',
+      'an-225',
+      'c-17',
+      'sr22t',
+      'vesper',
+      'corona',
+      'sky-gate',
+      'nadir',
+      'selene',
+    ]),
   );
   expect(frames.find((frame) => frame.aircraft === 'an-225')).toMatchObject({
     livery: 'bourget',
@@ -93,7 +104,7 @@ it('keeps initial resources local and every gallery flight importable with the i
     rider: 'pilot',
     shotId: 2,
   });
-  expect(new Set(photos.map((photo) => photo.dataset.place)).size).toBe(6);
+  expect(new Set(photos.map((photo) => photo.dataset.place)).size).toBe(photos.length);
 });
 
 it('shares the same public cover on Open Graph and X without loading it on the page', () => {
@@ -115,9 +126,7 @@ it('shares the same public cover on Open Graph and X without loading it on the p
   expect([...document.images].map((image) => image.src)).not.toContain(og('image'));
 });
 
-it('derives all download links from one published manifest, independent of the checkout version', ({
-  onTestFinished,
-}) => {
+it('derives all download links from one published manifest, independent of the checkout version', () => {
   const directory = mkdtempSync(join(tmpdir(), 'tailfin-site-'));
   onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
   const path = join(directory, 'latest.json');
@@ -162,9 +171,7 @@ it('derives all download links from one published manifest, independent of the c
   expect(() => website(path)).toThrow(/stable/);
 });
 
-it('previews the three exact local installers without sending a visitor to GitHub', async ({
-  onTestFinished,
-}) => {
+it('previews the three exact local installers without sending a visitor to GitHub', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'tailfin-installers-'));
   onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
   for (const name of Object.values(desktopFiles)) writeFileSync(join(folder, name), name);
@@ -189,6 +196,7 @@ it('previews the three exact local installers without sending a visitor to GitHu
 it('keeps the fleet, release notes, installation and FAQ reachable on the page', () => {
   const { document } = website().window;
   expect([...document.querySelectorAll('main h2')].map((h) => h.textContent)).toEqual([
+    'Sky parks and orbit',
     'Explore the world',
     'Meet your fleet',
     'Capture the moment',
@@ -222,22 +230,66 @@ it('keeps the fleet, release notes, installation and FAQ reachable on the page',
   }
 });
 
-it('opens a photo, wraps with the keyboard and copies only the selected flight, even without clipboard access', async () => {
-  const { window } = new JSDOM(template, {
-    url: pathToFileURL('website/index.html').href,
-    runScripts: 'outside-only',
-  });
+function openGallery(url) {
+  const { window } = new JSDOM(template, { url, runScripts: 'outside-only' });
+  onTestFinished(() => window.close());
   const { document } = window;
-  const dialog = document.querySelector('dialog');
+  const dialog = document.querySelector('#photograph');
   dialog.showModal = () => {
     dialog.open = true;
   };
+  window.eval(readFileSync('website/site.js', 'utf8'));
+  return { window, document, dialog };
+}
+
+it('keeps section links separate from shared photographs', () => {
+  const { dialog } = openGallery(base + '#sky-parks');
+  expect(dialog.open).toBe(false);
+});
+
+it.each([
+  ['wingsuit', 'corona', 9540],
+  ['pool', 'sky-gate', 8970],
+  ['promenade', 'nadir', 9640],
+  ['moonwake', 'selene', 380000],
+])('opens the shared %s scene with its own ship and altitude', (id, aircraft, altM) => {
+  const { document, dialog } = openGallery(base + '#' + id);
+  const photo = document.getElementById(id);
+  expect(dialog.open).toBe(true);
+  expect(document.querySelector('#still').src).toBe(photo.href);
+  expect(document.querySelector('#place').textContent).toBe(photo.dataset.place);
+  expect(parseFlyby(dialog.querySelector('input').value)).toMatchObject({
+    kind: 'view',
+    frame: { aircraft, altM },
+  });
+});
+
+it.each(['README.md', 'README.zh-CN.md'])(
+  'keeps the scene links in %s usable on the website',
+  (path) => {
+    const { document } = website().window;
+    const guide = JSDOM.fragment(readFileSync(path, 'utf8'));
+    const previews = guide.querySelectorAll('img[src^="website/photos/"]');
+    expect(previews.length).toBeGreaterThan(0);
+    for (const image of previews) {
+      const url = new URL(image.closest('a').href);
+      expect(url.origin + url.pathname).toBe(base);
+      const photo = document.getElementById(url.hash.slice(1));
+      expect(photo?.dataset.flight, url.href).toBeTruthy();
+      expect(image.getAttribute('src')).toBe(
+        'website' + new URL(photo.querySelector('img').src).pathname,
+      );
+    }
+  },
+);
+
+it('opens a photo, wraps with the keyboard and copies only the selected flight, even without clipboard access', async () => {
+  const { window, document, dialog } = openGallery(pathToFileURL('website/index.html').href);
   const writeText = vi
     .fn()
     .mockResolvedValueOnce(undefined)
     .mockRejectedValueOnce(new Error('denied'));
   window.navigator.clipboard = { writeText };
-  window.eval(readFileSync('website/site.js', 'utf8'));
   const photos = [...document.querySelectorAll('.photos a')];
   photos[0].click();
   expect(dialog.open).toBe(true);
@@ -255,5 +307,4 @@ it('opens a photo, wraps with the keyboard and copies only the selected flight, 
   expect(field.value).toBe(photos[0].dataset.flight);
   document.querySelector('#previous').click();
   expect(field.hidden).toBe(true);
-  window.close();
 });

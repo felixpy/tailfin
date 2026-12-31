@@ -130,9 +130,15 @@ function show(index) {
   document.querySelector('#place').textContent = photo.dataset.place;
   document.querySelector('#aircraft').textContent = photo.dataset.caption;
   document.querySelector('#position').textContent = current + 1 + ' / ' + photos.length;
-  feedback.textContent = 'Paste into Flyby → Import to fly nearby.';
+  feedback.textContent = 'In Tailfin, open Esc → Flyby → Import and paste the code.';
   fallback.hidden = true;
   fallback.value = photo.dataset.flight;
+}
+
+const scene = photos.findIndex((photo) => photo.id && '#' + photo.id === location.hash);
+if (scene >= 0 && dialog.showModal) {
+  show(scene);
+  dialog.showModal();
 }
 
 function openPhotograph(event, index) {
