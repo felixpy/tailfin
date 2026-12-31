@@ -1,22 +1,27 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-type="software">
   <head>
     <meta charset="UTF-8" />
+    <meta name="page-type" content="software" />
+    <meta name="site-kind" content="gaming" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Tailfin — An open-source flight simulator</title>
+    <title>Tailfin — An open-source flight simulator from the Alps to orbit</title>
     <meta
       name="description"
-      content="Explore Earth in Tailfin. Fly four aircraft or ride a wyvern, change the weather and photograph the world below. Free for macOS and Windows."
+      content="Fly anywhere on Earth, jump from a sky park in a wingsuit or ride the space elevator to Moonwake. Free for macOS and Windows."
     />
     <meta name="theme-color" content="#0b1623" />
     <link rel="canonical" href="https://tailfin.felixpy.com/" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://tailfin.felixpy.com/" />
     <meta property="og:site_name" content="Tailfin" />
-    <meta property="og:title" content="Tailfin — An open-source flight simulator" />
+    <meta
+      property="og:title"
+      content="Tailfin — An open-source flight simulator from the Alps to orbit"
+    />
     <meta
       property="og:description"
-      content="Fly four aircraft or ride a wyvern anywhere on Earth. Download Tailfin free for macOS and Windows."
+      content="Fly anywhere on Earth, jump from a sky park in a wingsuit or ride the space elevator to Moonwake. Free for macOS and Windows."
     />
     <meta property="og:image" content="https://tailfin.felixpy.com/photos/tailfin.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
@@ -24,14 +29,14 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="An Airbus A350 over a glacier at sunset, with the Tailfin wordmark above and a yellow “Free download” button below."
+      content="Suncrown, a ring-shaped sky park, flies above sunlit clouds under the Tailfin wordmark."
     />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:creator" content="@gofelixpy" />
     <meta name="twitter:image" content="https://tailfin.felixpy.com/photos/tailfin.jpg" />
     <meta
       name="twitter:image:alt"
-      content="An Airbus A350 over a glacier at sunset, with the Tailfin wordmark above and a yellow “Free download” button below."
+      content="Suncrown, a ring-shaped sky park, flies above sunlit clouds under the Tailfin wordmark."
     />
     <link rel="icon" href="./tailfin.svg" />
     <link rel="stylesheet" href="./style.css" />
@@ -48,23 +53,24 @@
       </symbol>
     </svg>
     <main>
-      <section class="hero" id="download" aria-label="Tailfin">
+      <section class="hero" id="download" data-enter aria-label="Tailfin">
         <picture>
           <source
             media="(max-aspect-ratio: 4/5)"
-            srcset="./photos/fjords.webp"
-            width="1080"
+            srcset="./photos/canopy-small.webp 768w, ./photos/canopy.webp 1536w"
+            sizes="80svh"
+            width="1536"
             height="1920"
           />
           <img
             class="cover"
             width="2560"
             height="1440"
-            src="./photos/glacier.webp"
-            srcset="./photos/glacier-small.webp 1280w, ./photos/glacier.webp 2560w"
+            src="./photos/suncrown.webp"
+            srcset="./photos/suncrown-small.webp 1280w, ./photos/suncrown.webp 2560w"
             sizes="(max-aspect-ratio: 16/9) 178vh, 100vw"
             fetchpriority="high"
-            alt="An Airbus A350 above snow-covered mountains at sunset"
+            alt="Sunlight over a sea of clouds in Tailfin"
           />
         </picture>
         <video
@@ -93,6 +99,7 @@
             </svg>
             <span>Tailfin</span>
           </a>
+          <a href="#sky-parks">Sky parks</a>
           <a href="#gallery">Gallery</a>
           <a href="#changelog">Changelog</a>
           <a href="#faq">FAQ</a>
@@ -102,7 +109,7 @@
         </nav>
         <div class="identity">
           <h1>
-            <span class="sr">Tailfin</span>
+            <span class="sr">Tailfin, an open-source flight simulator</span>
             <svg
               class="wordmark"
               viewBox="0 0 714 100"
@@ -122,7 +129,7 @@
               </g>
             </svg>
           </h1>
-          <p>Fly anywhere on Earth.</p>
+          <p>From the Alps to orbit.</p>
         </div>
         <div class="invitation">
           <a class="primary" href="#installers">
@@ -158,7 +165,7 @@
             <a href="https://github.com/felixpy/tailfin/archive/refs/heads/main.zip">Source code</a>
           </div>
           <p class="metadata">
-            <a href="#changelog"><!-- version --></a>Free · Open source
+            <a href="#changelog"><!-- version --></a>Free · Open-source flight simulator
           </p>
         </div>
         <button type="button" id="motion" hidden aria-label="Pause background video">
@@ -167,6 +174,97 @@
             <path d="M6 4l13 8-13 8z" />
           </svg>
         </button>
+      </section>
+      <section id="sky-parks" class="wrap chapter" aria-labelledby="parks-title">
+        <header>
+          <h2 id="parks-title">Sky parks and orbit</h2>
+          <p>
+            Jump from a 3.2 km ring or visit Moonwake, 380 km above Earth. Open a photo to copy the
+            ship’s flight code.
+          </p>
+        </header>
+        <div class="photos parks">
+          <a
+            id="wingsuit"
+            href="./photos/wingsuit.webp"
+            data-flight="tf:version=1;lat=48.92373;lon=6.71058;alt=9540;hdg=340;aircraft=corona;shot=1;weather=golden-cumulus;cloud=0.54;sunEl=12;sunAz=173"
+            data-place="Suncrown"
+            data-caption="Press F and choose Wingsuit. On the jump deck, press F again to leap from the rim."
+            aria-label="Wingsuit · Suncrown"
+            aria-haspopup="dialog"
+          >
+            <img
+              width="800"
+              height="450"
+              src="./photos/wingsuit-small.webp"
+              srcset="./photos/wingsuit-thumb.webp 384w, ./photos/wingsuit-small.webp 800w"
+              sizes="(max-width: 680px) 90vw, (max-width: 960px) 61vw, min(44vw, 864px)"
+              loading="lazy"
+              alt="An orange wingsuit banking over a break in the clouds"
+            />
+            <span><small>Suncrown</small>Wingsuit</span>
+          </a>
+          <a
+            id="pool"
+            href="./photos/pool.webp"
+            data-flight="tf:version=1;lat=48.92373;lon=6.71058;alt=8970;hdg=340;aircraft=sky-gate;shot=1;weather=golden-cumulus;cloud=0.544;sunEl=14.6;sunAz=122"
+            data-place="Cloudspan"
+            data-caption="Press F and choose Sky pool. Walk across the glass floor to the water and hold C to dive."
+            aria-label="Sky pool · Cloudspan"
+            aria-haspopup="dialog"
+          >
+            <img
+              width="800"
+              height="450"
+              src="./photos/pool-small.webp"
+              srcset="./photos/pool-thumb.webp 384w, ./photos/pool-small.webp 800w"
+              sizes="(max-width: 680px) 90vw, (max-width: 960px) 61vw, min(44vw, 864px)"
+              loading="lazy"
+              alt="Sunlight streaming across a pool and the glass floor above the clouds"
+            />
+            <span><small>Cloudspan</small>Sky pool</span>
+          </a>
+          <a
+            id="promenade"
+            href="./photos/promenade.webp"
+            data-flight="tf:version=1;lat=48.92373;lon=6.71058;alt=9640;hdg=340;aircraft=nadir;shot=1;weather=golden-cumulus;cloud=0.49;sunEl=32;sunAz=90"
+            data-place="Deepneedle"
+            data-caption="Press F and choose Promenade. Follow the windows around the tower to the tea counter."
+            aria-label="Promenade · Deepneedle"
+            aria-haspopup="dialog"
+          >
+            <img
+              width="800"
+              height="450"
+              src="./photos/promenade-small.webp"
+              srcset="./photos/promenade-thumb.webp 384w, ./photos/promenade-small.webp 800w"
+              sizes="(max-width: 680px) 90vw, (max-width: 960px) 61vw, min(44vw, 864px)"
+              loading="lazy"
+              alt="A curved gallery with floor-to-ceiling windows overlooking a sea of clouds"
+            />
+            <span><small>Deepneedle</small>Promenade</span>
+          </a>
+          <a
+            id="moonwake"
+            href="./photos/moonwake.webp"
+            data-flight="tf:version=1;lat=48.92373;lon=6.71058;alt=12000;actualAlt=380000;hdg=340;aircraft=selene;shot=1;weather=golden-cumulus;cloud=0.37;sunEl=31;sunAz=192"
+            data-place="Moonwake"
+            data-caption="You’re 380 km above Earth. Press F to visit the 10 m platform or ride the space elevator back down."
+            aria-label="Earth orbit · Moonwake"
+            aria-haspopup="dialog"
+          >
+            <img
+              width="800"
+              height="450"
+              src="./photos/moonwake-small.webp"
+              srcset="./photos/moonwake-thumb.webp 384w, ./photos/moonwake-small.webp 800w"
+              sizes="(max-width: 680px) 90vw, (max-width: 960px) 61vw, min(44vw, 864px)"
+              loading="lazy"
+              alt="The rotating rings of Moonwake against the curve of Earth"
+            />
+            <span><small>Moonwake</small>Earth orbit</span>
+          </a>
+        </div>
       </section>
       <section id="gallery" class="wrap chapter" aria-labelledby="gallery-title">
         <header>
@@ -194,7 +292,7 @@
             href="./photos/buran.webp"
             data-flight="tf:version=1;lat=68;lon=13;alt=5000;hdg=72;aircraft=an-225;livery=bourget;shot=4;weather=golden-cumulus;cloud=0.43;sunEl=17;sunAz=152;yaw=-0.3;pitch=0.26;zoom=0.81"
             data-place="Norwegian coast"
-            data-caption="Antonov An-225 &amp; Buran · Press V to launch Buran."
+            data-caption="Antonov An-225 &amp; Buran · Press F to launch Buran."
             aria-label="Norwegian coast · Antonov An-225 &amp; Buran"
             aria-haspopup="dialog"
           >
@@ -226,7 +324,7 @@
             href="./photos/lofoten.webp"
             data-flight="tf:version=1;lat=68.054;lon=13.237;alt=4600;hdg=45;aircraft=c-17;livery=ash;shot=4;weather=clear-alpine;cloud=0.38;sunEl=30;sunAz=252"
             data-place="Lofoten"
-            data-caption="C-17 Globemaster III · Press V to drop supplies."
+            data-caption="C-17 Globemaster III · Press F to drop supplies."
             aria-label="Lofoten · C-17 Globemaster III"
             aria-haspopup="dialog"
           >
@@ -275,7 +373,7 @@
       <section id="fleet" class="wrap chapter" aria-labelledby="fleet-title">
         <header>
           <h2 id="fleet-title">Meet your fleet</h2>
-          <p>Choose from four aircraft and a wyvern.</p>
+          <p>Drop supplies from a C-17 or breathe fire from the back of a wyvern.</p>
         </header>
         <div class="hangar" role="radiogroup" aria-labelledby="fleet-title">
           <input
@@ -301,7 +399,7 @@
               alt="Vesper spreads its red wings and breathes fire above the clouds at sunset"
             />
             <figcaption id="tip-vesper-sunset">
-              Hold the minus key to glide. Press V to breathe fire.
+              Hold the minus key to glide. Press F to breathe fire.
             </figcaption>
           </figure>
           <input
@@ -370,7 +468,7 @@
               alt="A C-17 cargo plane approaching with its landing gear retracted"
             />
             <figcaption id="tip-c17">
-              Press V to open the cargo ramp and send twelve supply bundles down by parachute.
+              Press F to open the cargo ramp and send twelve supply bundles down by parachute.
             </figcaption>
           </figure>
           <input
@@ -395,7 +493,7 @@
               alt="The Buran shuttle on the back of the six-engine Antonov"
             />
             <figcaption id="tip-buran">
-              Press V for an imaginary air launch. Buran lifts off while you keep flying the An-225.
+              Press F for an imaginary air launch. Buran lifts off while you keep flying the An-225.
             </figcaption>
           </figure>
         </div>
@@ -406,16 +504,15 @@
           height="1215"
           src="./photos/first-bend.webp"
           srcset="./photos/first-bend-small.webp 1056w, ./photos/first-bend.webp 2160w"
-          sizes="100vw"
+          sizes="(max-width: 680px) 139vw, 100vw"
           loading="lazy"
           alt="An airliner follows a winding river reflecting the last light of the day"
         />
         <div class="wrap">
           <h2 id="capture-title">Capture the moment</h2>
           <p>
-            Press <kbd>M</kbd> to change the weather and <kbd>T</kbd> to move the sun. Choose a view
-            with <kbd>1–7</kbd>, pause with <kbd>Space</kbd> and drag to frame the shot. Press
-            <kbd>K</kbd> to save it to your album.
+            In flight, press <kbd>K</kbd> to save a photo. During an activity, press <kbd>K</kbd> to
+            freeze the action. Move the camera, then press <kbd>K</kbd> again to save your shot.
           </p>
         </div>
       </section>
@@ -541,7 +638,8 @@
             <p>
               Open a <a href="#gallery">photograph</a> and copy its flight code. In Tailfin, press
               Esc, choose Flyby → Import, paste the code and select Fly here. You’ll start near the
-              scene with the aircraft and camera already set.
+              scene with the aircraft and camera already set. On a sky park or Moonwake, press F to
+              choose an activity.
             </p>
           </details>
           <details>
@@ -565,6 +663,9 @@
               <code>pnpm dev</code>.
             </p>
           </details>
+          <a class="primary" href="#download"
+            >Back to downloads <span aria-hidden="true">↑</span></a
+          >
         </div>
       </section>
     </main>

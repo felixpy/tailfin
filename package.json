@@ -11,7 +11,7 @@
     "type": "git",
     "url": "https://github.com/felixpy/tailfin.git"
   },
-  "description": "An open-source flight simulator that runs locally in your browser using Three.js and WebGPU. Fly anywhere on Earth and share aerial photos.",
+  "description": "An open-source flight simulator built with Three.js and WebGPU. Fly anywhere on Earth, jump from a sky park in a wingsuit or ride a space elevator to orbit.",
   "engines": {
     "node": ">=22"
   },

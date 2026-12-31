@@ -82,31 +82,27 @@ describe('flight control bindings', () => {
     },
   );
 
-  it.each(['README.md', 'README.zh-CN.md'])(
-    'pairs the same keyboard and controller actions in %s',
-    (file) => {
-      const rows = readFileSync(file, 'utf8')
-        .replaceAll(/<\/?kbd>|`|\*/g, '')
-        .replaceAll('十字键', 'D-pad')
-        .split('\n')
-        .filter((line) => line.startsWith('|'))
-        .map((line) => line.split('|').map((cell) => cell.trim().replaceAll(/\s+/g, ' ')));
-      const shortcuts = [
-        ...flightShortcuts(jet, 'airdrop', true),
-        ...appShortcuts().filter(([, action]) => action === 'menu.photograph'),
-      ];
-      for (const layout of ['standard', 'sony'] as const) {
-        const controller = new Map<string, string>(
-          gamepadShortcuts(jet, 'airdrop', layout).map(([key, action]) => [action, key]),
-        );
-        for (const [keyboard, action] of shortcuts) {
-          const row = rows.find((cells) => cells[2] === keyboard);
-          expect(row, `Missing ${action} (${keyboard})`).toBeDefined();
-          for (const key of controller.get(action)?.split(' / ') ?? []) {
-            expect(` ${row?.[3]} `, `${action} (${layout})`).toContain(` ${key} `);
-          }
+  it('pairs the same keyboard and controller actions in the flight reference', () => {
+    const rows = readFileSync('docs/flight.md', 'utf8')
+      .replaceAll(/<\/?kbd>|`|\*/g, '')
+      .split('\n')
+      .filter((line) => line.startsWith('|'))
+      .map((line) => line.split('|').map((cell) => cell.trim().replaceAll(/\s+/g, ' ')));
+    const shortcuts = [
+      ...flightShortcuts(jet, 'airdrop', true),
+      ...appShortcuts().filter(([, action]) => action === 'menu.photograph'),
+    ];
+    for (const layout of ['standard', 'sony'] as const) {
+      const controller = new Map<string, string>(
+        gamepadShortcuts(jet, 'airdrop', layout).map(([key, action]) => [action, key]),
+      );
+      for (const [keyboard, action] of shortcuts) {
+        const row = rows.find((cells) => cells[2] === keyboard);
+        expect(row, `Missing ${action} (${keyboard})`).toBeDefined();
+        for (const key of controller.get(action)?.split(' / ') ?? []) {
+          expect(` ${row?.[3]} `, `${action} (${layout})`).toContain(` ${key} `);
         }
       }
-    },
-  );
+    }
+  });
 });

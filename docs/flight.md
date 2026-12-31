@@ -42,6 +42,34 @@ Crossing between atmosphere and orbit keeps location and heading and sets speed,
 - A saved view restores the camera height independently of the selector. A transfer or an older photo can start above the new limit. The simulation eases back into range as time advances. Pausing preserves the frame.
 - `getMetrics().cruiseAltitudeMeters` gives the reference. `getAltitudeState()` exposes `selectedAltM`, `effectiveTargetAltM`, `currentAltM` and `msaFloorM`.
 
+## Controls
+
+**Touch flight** · Pull the left stick down to raise the nose, push up to lower it, or drag sideways to roll. Hold the right slider up or down to increase or decrease throttle. Release to stop adjusting. Drag elsewhere to look around.
+
+Tap for small corrections. Hold <kbd>L</kbd> to level the wings. In Advanced, you still control pitch.
+
+| Flight controls              | Keyboard & mouse                                      | Gamepad (Xbox / PlayStation)                                |
+| ---------------------------- | ----------------------------------------------------- | ----------------------------------------------------------- |
+| Pitch up / down              | <kbd>W</kbd> <kbd>S</kbd> / <kbd>↑</kbd> <kbd>↓</kbd> | <kbd>LS</kbd> <kbd>↓</kbd> <kbd>↑</kbd>                     |
+| Rapid climb / dive           | <kbd>⇧</kbd> <kbd>W</kbd> / <kbd>⇧</kbd> <kbd>S</kbd> | —                                                           |
+| Roll left / right            | <kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> | <kbd>LS</kbd> <kbd>←</kbd> <kbd>→</kbd>                     |
+| Yaw left / right             | <kbd>Q</kbd> <kbd>E</kbd>                             | <kbd>LB RB</kbd> / <kbd>L1 R1</kbd> or <kbd>D-pad ← →</kbd> |
+| Increase / decrease throttle | <kbd>=</kbd> <kbd>-</kbd>                             | <kbd>RT LT</kbd> / <kbd>R2 L2</kbd>                         |
+| Level aircraft               | <kbd>L</kbd>                                          | —                                                           |
+| Autopilot                    | <kbd>P</kbd>                                          | <kbd>A</kbd> / <kbd>×</kbd>                                 |
+| Landing gear                 | <kbd>G</kbd>                                          | <kbd>X</kbd> / <kbd>□</kbd>                                 |
+| Flaps                        | <kbd>X</kbd>                                          | <kbd>B</kbd> / <kbd>○</kbd>                                 |
+| Aircraft-specific action     | <kbd>F</kbd>                                          | <kbd>D-pad</kbd> <kbd>↓</kbd>                               |
+| Wave on Vesper               | <kbd>J</kbd>                                          | —                                                           |
+| Change view                  | <kbd>1–7</kbd>                                        | <kbd>Y</kbd> / <kbd>△</kbd>                                 |
+| Photograph                   | <kbd>K</kbd>                                          | <kbd>D-pad</kbd> <kbd>↑</kbd>                               |
+| Look around                  | <kbd>Drag</kbd>                                       | <kbd>RS</kbd>                                               |
+| Reset                        | <kbd>R</kbd>                                          | —                                                           |
+
+Hold <kbd>Shift</kbd> with <kbd>W</kbd> to pull up quickly or <kbd>S</kbd> to dive. Keep steering with <kbd>A</kbd> and <kbd>D</kbd>. In Assisted, each aircraft retains its own pitch limits. Try the [vertical flight plan](../examples/vertical-flight.json).
+
+Pull the left stick (LS) back to raise the nose. Push it forward to lower the nose. Use the right stick (RS) to look around. On fixed-gear planes, <kbd>G</kbd> or **X / □** also cycles the flaps. Use D-pad up or down on its own. Diagonal presses control yaw.
+
 ## A motion driver in another repository
 
 A package can use the [SDK](../src/plugins/sdk/index.ts) alone. The [test package](../tests/fixtures/vector-flight/src/manifest.ts) hovers, translates sideways and returns to a remembered point under its own guidance. To exercise the external builder with the same package and an existing test airframe, run these commands in the Tailfin checkout.
