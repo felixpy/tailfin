@@ -77,12 +77,20 @@ Set `TAILFIN_RELEASE_MANIFEST` to a local copy of `latest.json` for versioned li
 
 To test actual downloads before publishing, put all three installers, `latest.json` and `notes.md` from the same release build in `.local/desktop/`. Run `pnpm website:build --local`. This preview copies and verifies the three installers under `.local/website/downloads/`. Keep that preview local. The next normal website build removes the copies.
 
+## Release notes
+
+Write for players upgrading from the last stable version. Start with `### Highlights`, the only section shown in the game and on the website. Use `### Improvements` and `### Fixes` for additional changes when needed. GitHub shows the full entry.
+
+Include `### Upgrade Notes` only when a release breaks compatibility, requires a migration or changes system requirements. State who is affected, what changed and what they need to do. Keep routine installation, signing and browser guidance in [Installation](#installation) and [Updates](#updates).
+
+Review any `### Breaking changes` in the generated draft. Handwritten notes replace the generated list, so carry over any steps players need to take.
+
 ## Publish a release
 
 **One-time setup** — Enable GitHub Actions. In [Settings → Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site), choose **GitHub Actions** as the source. Restrict `v*` tag creation to maintainers. If the [github-pages environment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) limits deployments, allow the `main` branch and `v*` tags.
 
 1. **Branch from main.** In a full clone run `git fetch origin --tags` and `git switch -c codex/release-0.1.0 origin/main`. Preview Conventional Commits since the last reachable stable tag with `pnpm changelog --dry-run`. Running `pnpm changelog` refreshes only the generated block.
-2. **Write the notes.** Under `## Unreleased` in [CHANGELOG.md](../CHANGELOG.md), put `### Highlights` above the commit markers. Use one plain-text bullet per line for the in-game list. Run `pnpm release:prepare 0.1.0 --dry-run`, then repeat without `--dry-run`. Review `package.json` and the new `## 0.1.0` section. Without handwritten notes, the script uses commit suggestions that need editing.
+2. **Write the notes.** Add the [release notes](#release-notes) under `## Unreleased` in [CHANGELOG.md](../CHANGELOG.md), above the commit markers. Use one plain-text bullet per line in `### Highlights`. Run `pnpm release:prepare 0.1.0 --dry-run`, then repeat without `--dry-run`. Review `package.json` and the new `## 0.1.0` section. Without handwritten notes, the script uses commit suggestions that need editing.
 3. **Merge and tag.** Run the checks above and merge the reviewed PR into `main`. Fetch the merged commit. Substitute its SHA in `git tag -a v0.1.0 MERGED_SHA -m "Tailfin 0.1.0"`, then run `git push origin refs/tags/v0.1.0`. [Desktop release](../.github/workflows/release.yml) validates the tag, ancestry, package version and notes, runs CI and creates a draft.
 4. **Publish manually.** Inspect the notes, EXE, both DMGs, `checksums.txt` and `latest.json`. Test the downloads. [Set the stable release as latest and publish](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository). [Website](../.github/workflows/pages.yml) rebuilds from `main` using the published manifest. Test the live links and check for updates from an older build.
 
